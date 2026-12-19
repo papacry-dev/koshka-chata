@@ -1,0 +1,132 @@
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { config } from './src/config.js';
+import { openDb } from './src/db.js';
+import { Game, GameError } from './src/game.js';
+import { validateInitData, decodeChat, getBotUsername, appLink } from './src/telegram.js';
+import { createNotifier, startBot, verifyMembership } from './src/bot.js';
+
+const db = openDb();
+let game;
+game = new Game(db, { notify: createNotifier(() => game) });
+
+const PUBLIC = path.resolve('public');
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json' };
+
+function send(res, status, body) {
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+  res.end(JSON.stringify(body));
+}
+
+async function readBody(req) {
+  let size = 0;
+  const chunks = [];
+  for await (const c of req) { size += c.length; if (size > 64e3) throw new GameError('Слишком большой запрос'); chunks.push(c); }
+  if (!chunks.length) return {};
+  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new GameError('Плохой JSON'); }
+}
+
+/** Identify the Telegram user from initData (or a fake user in DEV mode). */
+function auth(req) {
+  const h = req.headers.authorization || '';
+  if (h.startsWith('tma ')) {
+    const data = validateInitData(h.slice(4));
+    if (data?.user?.id) return { user: data.user, startParam: data.start_param };
+  }
+  if (config.dev && req.headers['x-dev-user']) {
+    const [id, ...name] = String(req.headers['x-dev-user']).split(':');
+    if (/^\d+$/.test(id)) return { user: { id: Number(id), first_name: decodeURIComponent(name.join(':') || `Игрок ${id}`) }, startParam: req.headers['x-dev-start'] };
+  }
+  return null;
+}
+
+// tiny per-user rate limit
+const hits = new Map();
+function rateLimited(userId) {
+  const now = Date.now();
+  const h = hits.get(userId) || { t: now, n: 0 };
+  if (now - h.t > 10e3) { h.t = now; h.n = 0; }
+  h.n++;
+  hits.set(userId, h);
+  return h.n > 80;
+}
+
+const verified = new Map(); // `${chat}:${user}` -> expires
+async function requireChat(chatIdRaw, user) {
+  const chatId = Number(chatIdRaw);
+  if (!Number.isSafeInteger(chatId) || chatId >= 0) throw new GameError('Не выбран чат');
+  const key = `${chatId}:${user.id}`;
+  if ((verified.get(key) || 0) > Date.now()) return chatId;
+  let ok = false;
+  if (config.dev && !config.botToken) {
+    if (!game.getChat(chatId)) game.upsertChat(chatId, `Тестовый чат ${String(-chatId).slice(-3)}`);
+    ok = true;
+  } else {
+    ok = await verifyMembership(game, chatId, user);
+  }
+  if (!ok) throw new GameError('Ты не участник этого чата (или бота там нет)');
+  game.touchMember(chatId, user);
+  verified.set(key, Date.now() + 30 * 60e3);
+  return chatId;
+}
+
+const routes = {
+  'GET /api/me': async ({ user, startParam }) => ({
+    user: { id: user.id, name: user.first_name },
+    startChat: decodeChat(startParam),
+    chats: game.userChats(user.id),
+    bot: getBotUsername(),
+  }),
+  'GET /api/state': async ({ user, q }) => { const c = await requireChat(q.chat, user); return { ...game.state(c, user.id), link: getBotUsername() ? appLink(c) : null }; },
+  'POST /api/create': async ({ user, body }) => { const c = await requireChat(body.chat, user); game.createPet(c, user.id, body); return game.state(c, user.id); },
+  'POST /api/warm': async ({ user, body }) => { const c = await requireChat(body.chat, user); const r = game.warmEgg(c, user.id); return { ...r, state: game.state(c, user.id) }; },
+  'POST /api/act': async ({ user, body }) => { const c = await requireChat(body.chat, user); const r = game.act(c, user.id, body.kind, body); return { ...r, state: game.state(c, user.id) }; },
+  'POST /api/buy': async ({ user, body }) => { const c = await requireChat(body.chat, user); game.buy(c, user.id, body.item); return game.state(c, user.id); },
+  'POST /api/equip': async ({ user, body }) => { const c = await requireChat(body.chat, user); game.equip(c, user.id, body.item, !!body.on); return game.state(c, user.id); },
+  'POST /api/game/start': async ({ user, body }) => game.startGame(await requireChat(body.chat, user), user.id, body.game),
+  'POST /api/game/finish': async ({ user, body }) => game.finishGame(user.id, String(body.sid || ''), body.score),
+  'GET /api/tournament': async ({ user, q }) => game.tournament(await requireChat(q.chat, user), user.id),
+  'GET /api/fair': async ({ user, q }) => game.fair(await requireChat(q.chat, user), user.id),
+  'POST /api/fair/register': async ({ user, body }) => { const c = await requireChat(body.chat, user); game.fairRegister(c); return game.fair(c, user.id); },
+  'GET /api/fair/pair': async ({ user, q }) => game.fairPair(await requireChat(q.chat, user), user.id),
+  'POST /api/fair/vote': async ({ user, body }) => { const c = await requireChat(body.chat, user); return game.fairVote(c, user.id, Number(body.winner)); },
+};
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://x');
+  try {
+    if (url.pathname.startsWith('/api/')) {
+      const route = routes[`${req.method} ${url.pathname}`];
+      if (!route) return send(res, 404, { error: 'Не найдено' });
+      const a = auth(req);
+      if (!a) return send(res, 401, { error: 'Открой игру из Telegram' });
+      if (rateLimited(a.user.id)) return send(res, 429, { error: 'Слишком быстро 🙂' });
+      const body = req.method === 'POST' ? await readBody(req) : {};
+      const result = await route({ ...a, body, q: Object.fromEntries(url.searchParams) });
+      return send(res, 200, result);
+    }
+    // static files
+    let p = decodeURIComponent(url.pathname);
+    if (p === '/') p = '/index.html';
+    const file = path.join(PUBLIC, path.normalize(p));
+    if (!file.startsWith(PUBLIC + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+      res.writeHead(404); return res.end('Not found');
+    }
+    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-cache' });
+    fs.createReadStream(file).pipe(res);
+  } catch (e) {
+    if (e instanceof GameError) return send(res, 400, { error: e.message });
+    console.error(e);
+    send(res, 500, { error: 'Ошибка сервера' });
+  }
+});
+
+server.listen(config.port, () => {
+  console.log(`Сервер: http://localhost:${config.port}${config.dev ? '  (DEV: открой в браузере с ?dev=1)' : ''}`);
+  if (!config.botToken) {
+    // without a bot, still run periodic jobs (results, reminders → console)
+    setInterval(() => { try { game.tick(); } catch (e) { console.error('tick', e); } }, 5 * 60e3);
+  }
+});
+startBot(game).catch((e) => { console.error('Бот не запустился:', e.message); });

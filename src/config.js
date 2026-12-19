@@ -1,0 +1,62 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
+// Minimal .env loader (no dependencies)
+const envFile = path.resolve('.env');
+if (fs.existsSync(envFile)) {
+  for (const line of fs.readFileSync(envFile, 'utf8').split('\n')) {
+    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
+    if (m && process.env[m[1]] === undefined) process.env[m[1]] = m[2].replace(/^['"]|['"]$/g, '');
+  }
+}
+
+export const config = {
+  botToken: process.env.BOT_TOKEN || '',
+  publicUrl: (process.env.PUBLIC_URL || '').replace(/\/$/, ''),
+  appShortName: process.env.APP_SHORT_NAME || '',
+  port: Number(process.env.PORT || 8080),
+  tzOffset: Number(process.env.TZ_OFFSET || 5),
+  hatchWarmers: Math.max(1, Number(process.env.HATCH_WARMERS || 2)),
+  dev: process.env.DEV === '1',
+  dbPath: process.env.DB_PATH || path.resolve('data/game.db'),
+};
+
+// ---- time helpers (game-local time = UTC + tzOffset) ----
+const H = 3600e3;
+export const HOUR = H;
+export const DAY = 24 * H;
+
+function local(ts) { return new Date(ts + config.tzOffset * H); }
+const pad = (n) => String(n).padStart(2, '0');
+
+export function dayKey(ts = Date.now()) {
+  const d = local(ts);
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+}
+export function monthKey(ts = Date.now()) {
+  const d = local(ts);
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}`;
+}
+/** Week key = local date of that week's Monday */
+export function weekKey(ts = Date.now()) {
+  const d = local(ts);
+  const dow = (d.getUTCDay() + 6) % 7; // 0 = Monday
+  const mon = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - dow));
+  return `${mon.getUTCFullYear()}-${pad(mon.getUTCMonth() + 1)}-${pad(mon.getUTCDate())}`;
+}
+export function prevWeekKey(ts = Date.now()) { return weekKey(ts - 7 * DAY); }
+export function prevMonthKey(ts = Date.now()) {
+  const d = local(ts);
+  const p = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 15));
+  return `${p.getUTCFullYear()}-${pad(p.getUTCMonth() + 1)}`;
+}
+/** UTC timestamp when the current local week ends */
+export function weekEndsAt(ts = Date.now()) {
+  const [y, m, d] = weekKey(ts).split('-').map(Number);
+  return Date.UTC(y, m - 1, d + 7) - config.tzOffset * H;
+}
+export function monthEndsAt(ts = Date.now()) {
+  const [y, m] = monthKey(ts).split('-').map(Number);
+  return Date.UTC(y, m, 1) - config.tzOffset * H;
+}
+export function localHour(ts = Date.now()) { return local(ts).getUTCHours(); }

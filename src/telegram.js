@@ -1,0 +1,58 @@
+import crypto from 'node:crypto';
+import { config } from './config.js';
+
+export async function tg(method, params = {}) {
+  const res = await fetch(`https://api.telegram.org/bot${config.botToken}/${method}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(params),
+    signal: AbortSignal.timeout(method === 'getUpdates' ? 40e3 : 15e3),
+  });
+  const data = await res.json();
+  if (!data.ok) {
+    const err = new Error(`${method}: ${data.description}`);
+    err.code = data.error_code;
+    err.parameters = data.parameters;
+    throw err;
+  }
+  return data.result;
+}
+
+/**
+ * Validate Telegram Mini App initData (https://core.telegram.org/bots/webapps#validating-data-received-via-the-mini-app).
+ * Returns parsed { user, start_param, ... } or null.
+ */
+export function validateInitData(initData, botToken = config.botToken, maxAgeSec = 24 * 3600) {
+  if (!initData || !botToken) return null;
+  const params = new URLSearchParams(initData);
+  const hash = params.get('hash');
+  if (!hash) return null;
+  params.delete('hash');
+  const checkString = [...params.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k}=${v}`).join('\n');
+  const secret = crypto.createHmac('sha256', 'WebAppData').update(botToken).digest();
+  const calc = crypto.createHmac('sha256', secret).update(checkString).digest('hex');
+  if (calc.length !== hash.length || !crypto.timingSafeEqual(Buffer.from(calc), Buffer.from(hash))) return null;
+  const authDate = Number(params.get('auth_date'));
+  if (!authDate || Date.now() / 1000 - authDate > maxAgeSec) return null;
+  const out = {};
+  for (const [k, v] of params.entries()) {
+    try { out[k] = ['user', 'chat', 'receiver'].includes(k) ? JSON.parse(v) : v; } catch { return null; }
+  }
+  return out;
+}
+
+// start_param <-> chat id. Group ids are negative; start_param allows only [A-Za-z0-9_-].
+export const encodeChat = (chatId) => `g${-chatId}`;
+export function decodeChat(param) {
+  const m = /^g(\d{1,20})$/.exec(param || '');
+  return m ? -Number(m[1]) : null;
+}
+
+let botUsername = '';
+export function setBotUsername(u) { botUsername = u; }
+export function getBotUsername() { return botUsername; }
+
+export function appLink(chatId) {
+  const p = chatId ? `?startapp=${encodeChat(chatId)}` : '';
+  return config.appShortName ? `https://t.me/${botUsername}/${config.appShortName}${p}` : `https://t.me/${botUsername}${p ? p : '?startapp'}`;
+}

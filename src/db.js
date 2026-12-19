@@ -1,0 +1,159 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { config } from './config.js';
+
+export function openDb(file = config.dbPath) {
+  if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
+  const db = new DatabaseSync(file);
+  db.exec(`
+    PRAGMA journal_mode = WAL;
+    PRAGMA foreign_keys = ON;
+
+    CREATE TABLE IF NOT EXISTS chats (
+      chat_id INTEGER PRIMARY KEY,
+      title TEXT NOT NULL DEFAULT 'Чат',
+      created_at INTEGER NOT NULL,
+      bot_active INTEGER NOT NULL DEFAULT 1,
+      last_hungry_alert INTEGER NOT NULL DEFAULT 0,
+      last_report_day TEXT NOT NULL DEFAULT '',
+      last_overtake_alert INTEGER NOT NULL DEFAULT 0,
+      chatter_hour INTEGER NOT NULL DEFAULT 0,
+      chatter_bonus REAL NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS members (
+      chat_id INTEGER NOT NULL,
+      user_id INTEGER NOT NULL,
+      name TEXT NOT NULL,
+      username TEXT,
+      last_seen INTEGER NOT NULL,
+      PRIMARY KEY (chat_id, user_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS pets (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      chat_id INTEGER NOT NULL,
+      status TEXT NOT NULL DEFAULT 'egg',      -- egg | alive | gone
+      name TEXT NOT NULL,
+      look TEXT NOT NULL,                       -- JSON appearance
+      created_by INTEGER,
+      created_at INTEGER NOT NULL,
+      hatched_at INTEGER,
+      gone_at INTEGER,
+      updated_at INTEGER NOT NULL,              -- last time decay was applied
+      hunger REAL NOT NULL DEFAULT 80,
+      mood REAL NOT NULL DEFAULT 80,
+      clean REAL NOT NULL DEFAULT 80,
+      energy REAL NOT NULL DEFAULT 80,
+      health REAL NOT NULL DEFAULT 100,
+      sleep_until INTEGER NOT NULL DEFAULT 0,
+      xp INTEGER NOT NULL DEFAULT 0,
+      stage INTEGER NOT NULL DEFAULT 0,         -- 0 egg,1 baby,2 teen,3 adult,4 legend
+      branch TEXT NOT NULL DEFAULT '',
+      strength REAL NOT NULL DEFAULT 5,
+      agility REAL NOT NULL DEFAULT 5,
+      coins INTEGER NOT NULL DEFAULT 50,
+      counters TEXT NOT NULL DEFAULT '{}',      -- JSON: sweet, sport, wash, neglect
+      items TEXT NOT NULL DEFAULT '[]',         -- owned shop items
+      equipped TEXT NOT NULL DEFAULT '{}',      -- slot -> item id
+      medals TEXT NOT NULL DEFAULT '[]',        -- [{type, label, period}]
+      stat_month TEXT NOT NULL DEFAULT '',
+      mood_sum REAL NOT NULL DEFAULT 0,
+      clean_sum REAL NOT NULL DEFAULT 0,
+      stat_hours REAL NOT NULL DEFAULT 0,
+      prev_stats TEXT NOT NULL DEFAULT '{}',    -- {month, mood, clean} of the previous month
+      alerted_sick INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS pets_chat ON pets(chat_id, status);
+
+    CREATE TABLE IF NOT EXISTS actions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      pet_id INTEGER NOT NULL,
+      chat_id INTEGER NOT NULL,
+      user_id INTEGER NOT NULL,
+      kind TEXT NOT NULL,
+      detail TEXT,
+      day TEXT NOT NULL,
+      month TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS actions_user_day ON actions(chat_id, user_id, day, kind);
+    CREATE INDEX IF NOT EXISTS actions_chat ON actions(chat_id, created_at);
+
+    CREATE TABLE IF NOT EXISTS game_sessions (
+      sid TEXT PRIMARY KEY,
+      chat_id INTEGER NOT NULL,
+      user_id INTEGER NOT NULL,
+      game TEXT NOT NULL,
+      started_at INTEGER NOT NULL,
+      finished INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS game_scores (
+      week TEXT NOT NULL,
+      chat_id INTEGER NOT NULL,
+      user_id INTEGER NOT NULL,
+      game TEXT NOT NULL,
+      best INTEGER NOT NULL,
+      plays INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (week, chat_id, user_id, game)
+    );
+
+    CREATE TABLE IF NOT EXISTS week_results (
+      week TEXT NOT NULL,
+      chat_id INTEGER NOT NULL,
+      rank INTEGER NOT NULL,
+      score INTEGER NOT NULL,
+      PRIMARY KEY (week, chat_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS fair_entries (
+      month TEXT NOT NULL,
+      chat_id INTEGER NOT NULL,
+      pet_id INTEGER NOT NULL,
+      elo REAL NOT NULL DEFAULT 1000,
+      votes INTEGER NOT NULL DEFAULT 0,
+      registered_at INTEGER NOT NULL,
+      PRIMARY KEY (month, chat_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS fair_votes (
+      month TEXT NOT NULL,
+      user_id INTEGER NOT NULL,
+      day TEXT NOT NULL,
+      a INTEGER NOT NULL,
+      b INTEGER NOT NULL,
+      winner INTEGER NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS fair_votes_user ON fair_votes(user_id, day);
+
+    CREATE TABLE IF NOT EXISTS fair_results (
+      month TEXT NOT NULL,
+      chat_id INTEGER NOT NULL,
+      pet_id INTEGER NOT NULL,
+      pet_name TEXT NOT NULL,
+      look TEXT NOT NULL,
+      beauty REAL, fitness REAL, joy REAL, friendship REAL, total REAL,
+      rank INTEGER NOT NULL,
+      awards TEXT NOT NULL DEFAULT '[]',
+      PRIMARY KEY (month, chat_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);
+  `);
+  return db;
+}
+
+export function tx(db, fn) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const r = fn();
+    db.exec('COMMIT');
+    return r;
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
+}
