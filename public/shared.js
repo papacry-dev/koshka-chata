@@ -204,9 +204,24 @@ export const STAGES = [
 export const stageForGrowth = (n) => (n >= 8 ? 4 : n >= 3 ? 3 : n >= 1 ? 2 : 1);
 
 // Привычки появляются с возрастом (day — с какого дня после того, как приютили)
+/** What the cat does during the day (src/routine.js plans it; the app draws the timeline). */
+export const ACTIVITIES = {
+  sleep:  { emoji: '😴', name: 'Спит', color: '#7c83c9' },
+  nap:    { emoji: '💤', name: 'Дремлет', color: '#a3a8e0' },
+  groom:  { emoji: '🧼', name: 'Умывается', color: '#8fd0e8' },
+  eat:    { emoji: '🍗', name: 'Ест и ждёт добавки', color: '#f3b24c' },
+  window: { emoji: '🪟', name: 'Смотрит в окно на птиц', color: '#9bd3c2' },
+  chill:  { emoji: '😌', name: 'Валяется и наслаждается жизнью', color: '#d9cbb8' },
+  walk:   { emoji: '🌳', name: 'Гуляет на улице', color: '#5cb85c' },
+  play:   { emoji: '🧶', name: 'Носится и играет', color: '#f08a7e' },
+  cuddle: { emoji: '🤲', name: 'Ищет, кто погладит', color: '#e8a0c8' },
+  zoom:   { emoji: '🌪', name: 'Тыгыдык по квартире', color: '#e86a5c' },
+};
+
 export const HABITS = [
   { id: 'meow', day: 0, emoji: '🐾', name: 'Мяукает в чат, когда что-то нужно' },
   { id: 'naps', day: 0, emoji: '😴', name: 'Засыпает где попало' },
+  { id: 'walk', day: 0, emoji: '🌳', name: 'Гуляет на улице — у настоящих деревьев' },
   { id: 'door', day: 5, emoji: '🚪', name: 'Просится на балкон и залезает на шкаф' },
   { id: 'mischief', day: 7, emoji: '😼', name: 'Шалит, когда скучно или обидно' },
   { id: 'gifts', day: 10, emoji: '🎁', name: 'Приносит подарки любимчикам и ждёт похвалы' },

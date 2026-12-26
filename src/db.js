@@ -230,6 +230,13 @@ export function openDb(file = config.dbPath) {
   addColumn('chats', 'post_n', 'INTEGER NOT NULL DEFAULT 0');
   addColumn('chats', 'post_extra', 'INTEGER NOT NULL DEFAULT 0');
   addColumn('chats', 'egg_reminded', 'INTEGER NOT NULL DEFAULT 0');
+  // распорядок дня: прогулки на улице (src/routine.js, src/outdoors.js)
+  addColumn('pets', 'outside_until', 'INTEGER NOT NULL DEFAULT 0');
+  db.exec(`CREATE TABLE IF NOT EXISTS walks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, pet_id INTEGER NOT NULL, chat_id INTEGER NOT NULL,
+    spot TEXT NOT NULL, started_at INTEGER NOT NULL, ends_at INTEGER NOT NULL, ended_at INTEGER, story TEXT
+  );
+  CREATE INDEX IF NOT EXISTS walks_pet ON walks (pet_id, id);`);
   return db;
 }
 

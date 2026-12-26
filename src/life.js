@@ -2,6 +2,7 @@
 import { tx } from './db.js';
 import { HOUR, dayKey, WANTS_PER_DAY, POTTY_DIRT } from './config.js';
 import { WANTS, ITEMS, g } from '../public/shared.js';
+import { hhmm } from './routine.js';
 import { fail, clamp, pick } from './util.js';
 
 const MIN = 60e3;
@@ -122,7 +123,7 @@ export function installLife(Game) {
           const now = Date.now();
           if (!viaApp) {
             switch (w.kind) {
-              case 'food': this.applyFood(pet, ITEMS.kibble); pet.mood = clamp(pet.mood + 5); break;
+              case 'food': this.applyFood(pet, ITEMS.kibble); pet.hunger = clamp(pet.hunger + 15); pet.mood = clamp(pet.mood + 5); break; // a full meal
               case 'play': pet.mood = clamp(pet.mood + 15 * aloof); pet.energy = clamp(pet.energy - 8); pet.agility = clamp(pet.agility + 0.2); break;
               case 'litter': pet.clean = 100; pet.counters.wash = (pet.counters.wash || 0) + 1; break;
               default: break;
@@ -199,24 +200,10 @@ export function installLife(Game) {
       }
       const asleep = now < pet.sleep_until;
 
-      // --- sleep: cats nap a lot, mostly at night
-      if (!asleep && !open && now - pet.sleep_until > 45 * MIN) {
-        const night = hourLocal >= 1 && hourLocal < 8;
-        let p = night ? 0.03 : 0.0025;
-        if (pet.energy < 40) p *= 3;
-        if (this.trait(pet, 'sleepy')) p *= 1.6;
-        if (this.rnd() < p) {
-          let dur;
-          if (night) {
-            const hoursTo8 = (8 - hourLocal + 24) % 24;
-            dur = hoursTo8 * HOUR - (now % HOUR) + this.rnd() * HOUR;
-          } else dur = (40 + this.rnd() * 110) * MIN * (this.trait(pet, 'sleepy') ? 1.3 : 1);
-          pet.sleep_until = now + dur;
-          this.savePet(pet); // naps are quiet: the app shows where she sleeps, the chat isn't pinged
-          return;
-        }
-      }
-      if (asleep || !daytime) return;
+      // --- the day's routine: sleep, naps and walks outside (src/routine.js)
+      if (this.routineTick(chat, pet, now)) return;
+      if (now < pet.outside_until) return;
+      if (now < pet.sleep_until || !daytime) return;
 
       // --- «мяу»: the cat asks for something
       if (!open && now >= pet.next_want_at) {
@@ -228,8 +215,9 @@ export function installLife(Game) {
         if (!wantsToday && hourLocal === 9 && now - pet.next_want_at > HOUR) { pet.next_want_at = now + this.rnd() * 75 * MIN; this.savePet(pet); return; }
         if (wantsToday < WANTS_PER_DAY) {
           let kind = this.chooseWant(pet);
-          if (wantsToday !== 1) kind = 'food'; // feeding twice a day is the backbone
-          else if (this.litterDue(pet, now)) kind = 'litter'; // the midday «мяу» is the tray's, once it's been used 3 times
+          const due = this.litterDue(pet, now); // the tray's been used 3 times: she asks once, in the next «мяу»
+          if (wantsToday !== 1) kind = due && pet.hunger >= 60 ? 'litter' : 'food'; // feeding twice a day is the backbone
+          else if (due) kind = 'litter';
           else if (kind === 'food' && pet.hunger >= 40) kind = 'play';
           this.spawnWant(pet, kind, now);
         }
@@ -313,7 +301,8 @@ export function installLife(Game) {
         if (now - chat.last_kis < 10 * MIN) return;
         this.db.prepare('UPDATE chats SET last_kis = ? WHERE chat_id = ?').run(now, chatId);
         let t;
-        if (asleep) t = `💤 ${pet.name} спит и только {повёл|повела} ухом`;
+        if (now < pet.outside_until) t = `🌳 ${pet.name} гуляет на улице и не слышит. Вернётся к ${hhmm(pet.outside_until)}`;
+        else if (asleep) t = `💤 ${pet.name} спит и только {повёл|повела} ухом`;
         else if (now < pet.offended_until) t = `😾 ${pet.name} услышал{|а}, но демонстративно отвернул{ся|ась}. Обижается.`;
         else {
           t = pick([`😺 ${uname} позвал(а) — ${pet.name} прибежал{|а} и трётся об ноги`, `🐈 ${uname} позвал(а) — ${pet.name} {пришёл и лёг|пришла и легла} рядом. Мрр`,

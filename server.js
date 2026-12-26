@@ -8,6 +8,8 @@ import { fail } from './src/util.js';
 import { validateInitData, decodeChat, getBotUsername, appLink, inviteLink } from './src/telegram.js';
 import { createIO, startBot, verifyMembership } from './src/bot.js';
 import { tg } from './src/telegram.js';
+import { outdoorsKeyOk } from './src/outdoors.js';
+import { petSVG } from './public/pet.js';
 
 const db = openDb();
 let game;
@@ -195,6 +197,19 @@ const routes = {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   try {
+    // «Тут Дарахт»: кто из кошек сейчас на улице (по ключу DARAKHT_KEY) и как она выглядит (SVG)
+    if (url.pathname === '/api/outdoors' && req.method === 'GET') {
+      if (!outdoorsKeyOk(req.headers.authorization)) return send(res, 401, { error: 'Нужен ключ' });
+      return send(res, 200, { cats: game.catsOutside() });
+    }
+    const svgMatch = /^\/api\/outdoors\/cat\/(\d+)\.svg$/.exec(url.pathname);
+    if (svgMatch && req.method === 'GET') {
+      const pet = game.db.prepare(`SELECT chat_id FROM pets WHERE id = ? AND status = 'alive'`).get(Number(svgMatch[1]));
+      const p = pet && game.loadPet(pet.chat_id);
+      if (!p) { res.writeHead(404); return res.end('Not found'); }
+      res.writeHead(200, { 'content-type': 'image/svg+xml', 'cache-control': 'max-age=300', 'access-control-allow-origin': '*' });
+      return res.end(petSVG({ ...p, sleeping: false, want: null }, { size: Math.min(600, Math.max(40, Number(url.searchParams.get('size')) || 200)), animate: false }));
+    }
     if (url.pathname.startsWith('/api/')) {
       const route = routes[`${req.method} ${url.pathname}`] || (config.dev ? devRoutes[`${req.method} ${url.pathname}`] : null);
       if (!route) return send(res, 404, { error: 'Не найдено' });

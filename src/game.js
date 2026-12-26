@@ -13,17 +13,19 @@ import { installLife } from './life.js';
 import { installTravel } from './travel.js';
 import { installAge } from './age.js';
 import { installPairs } from './pairs.js';
+import { installRoutine } from './routine.js';
+import { refreshSpots } from './outdoors.js';
 
 export { GameError };
 const JSON_FIELDS = ['look', 'counters', 'items', 'equipped', 'medals', 'prev_stats', 'inv', 'toys', 'boosts', 'traits'];
 const MUTABLE = ['status', 'name', 'look', 'hatched_at', 'gone_at', 'updated_at', 'hunger', 'mood', 'clean', 'energy',
   'health', 'sleep_until', 'xp', 'stage', 'branch', 'strength', 'agility', 'coins', 'counters', 'items', 'equipped',
   'medals', 'stat_month', 'mood_sum', 'clean_sum', 'stat_hours', 'prev_stats', 'alerted_sick',
-  'inv', 'toys', 'boosts', 'traits', 'offended_until', 'next_want_at', 'last_mischief', 'last_gift', 'last_nap_post', 'last_moved_at', 'gender', 'breed'];
+  'inv', 'toys', 'boosts', 'traits', 'offended_until', 'next_want_at', 'last_mischief', 'last_gift', 'last_nap_post', 'last_moved_at', 'gender', 'breed', 'outside_until'];
 
 // Needs decay per hour (awake / asleep). clean = чистота лотка.
 const DECAY = {
-  awake: { hunger: 4, mood: 1.8, energy: 4, potty: 1 / 5.5 }, // mood: 3 «мяу» a day + a little play in the app keep her happy
+  awake: { hunger: 3, mood: 1.8, energy: 4, potty: 1 / 5.5 }, // hunger: two «мяу»-meals a day (+40 each) feed her // mood: 3 «мяу» a day + a little play in the app keep her happy
   asleep: { hunger: 1.5, mood: 0, energy: -25, potty: 0.04 },
 };
 
@@ -360,6 +362,7 @@ export class Game {
       if (!pet) fail('Питомца нет');
       if (pet.status !== 'alive') fail('Котёнка ещё не приютили');
       const now = Date.now();
+      this.assertHome(pet, kind, now);
       const asleep = now < pet.sleep_until;
       if (asleep && (kind === 'feed' || kind === 'play')) fail(`${pet.name} спит 😴 Тсс!`);
       if (LIMITS[kind] !== undefined && this.usedToday(chatId, userId, kind) >= LIMITS[kind]) {
@@ -867,6 +870,7 @@ export class Game {
         id: pet.id, name: pet.name, gender: pet.gender, breed: pet.breed, status: pet.status, look: pet.look, stage: pet.stage, branch: pet.branch,
         hunger: pet.hunger, mood: pet.mood, clean: pet.clean, energy: pet.energy, health: pet.health,
         sleeping: now < pet.sleep_until, sleep_until: pet.sleep_until,
+        outside: now < pet.outside_until, outside_until: pet.outside_until,
         offended: now < pet.offended_until,
         xp: pet.xp, age: this.ageInfo(pet, now),
         strength: pet.strength, agility: pet.agility, coins: pet.coins,
@@ -885,6 +889,8 @@ export class Game {
       if (pet.status === 'alive') {
         out.history = this.petHistory(pet, userId);
         out.move = this.moveCheck(pet, userId, now);
+        const r = this.routine(pet, now);
+        out.routine = { current: r.current, blocks: r.blocks, walks: this.recentWalks(pet) };
       }
     }
     return out;
@@ -892,6 +898,7 @@ export class Game {
 
   // ------------------------------------------------------------------ periodic jobs (run every minute)
   tick(now = Date.now()) {
+    refreshSpots(now);
     this.finalizeWeekIfNeeded();
     this.finalizeMonthIfNeeded();
     this.expireWants(now);
@@ -903,7 +910,7 @@ export class Game {
       if (!pet) continue;
       if (pet.status === 'alive') {
         this.lifeTick(chat, pet, now, hourLocal);
-        if (daytime && now >= pet.sleep_until && now - chat.last_hungry_alert > 6 * HOUR && !this.openWant(chat.chat_id) && this.canPost(chat.chat_id, 'extra', now)) {
+        if (daytime && now >= pet.sleep_until && now >= pet.outside_until && now - chat.last_hungry_alert > 6 * HOUR && !this.openWant(chat.chat_id) && this.canPost(chat.chat_id, 'extra', now)) {
           let text = null;
           if (pet.health < 25) text = `🤒 ${pet.name} совсем плоха... Срочно нужен ветеринар — откройте игру и дайте лекарство!`;
           else if (pet.hunger < 15) text = `🥺 ${pet.name} очень голодная и уже не мяукает, а просто лежит у миски...`;
@@ -965,3 +972,4 @@ installLife(Game);
 installTravel(Game);
 installAge(Game);
 installPairs(Game);
+installRoutine(Game);
