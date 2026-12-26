@@ -9,6 +9,7 @@
   "scripts": {
     "start": "node --no-warnings server.js",
     "dev": "DEV=1 node --no-warnings --watch server.js",
+    "report": "node --no-warnings scripts/report.js",
     "test": "node --no-warnings --test test/*.test.js"
   }
 }
