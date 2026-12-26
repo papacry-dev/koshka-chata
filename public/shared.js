@@ -53,6 +53,66 @@ export function randomName(rnd = Math.random, gender = 'f') {
   return list[Math.floor(rnd() * list.length)];
 }
 
+// ---------- Породы ----------
+// Большинство котиков беспородные или метисы; породистые выпадают редко. Внешность — по стандартам пород.
+// look: для каждого признака список допустимых значений (выбирается случайно). big — крупная порода (рисуется больше).
+export const BREED_TIERS = {
+  none:      { name: 'Без породы', note: 'единственн{ый такой|ая такая}', color: '#e07a5f', chance: 0.70 },
+  mix:       { name: 'Метис', note: 'необычн{ый|ая}', color: '#2a9d8f', chance: 0.16 },
+  rare:      { name: 'Редкая порода', note: 'редк{ий|ая}', color: '#3a86ff', chance: 0.09 },
+  veryrare:  { name: 'Очень редкая порода', note: 'очень редк{ий|ая}', color: '#9d4edd', chance: 0.04 },
+  legendary: { name: 'Легендарная порода', note: 'встречается 1 раз из 100', color: '#f4a100', chance: 0.01 },
+};
+const SKIN = '#eec4b4';
+export const BREEDS = {
+  british:  { tier: 'rare', name: 'Британская короткошёрстная', gen: 'британца', look: { fur: ['#8c9db0'], pattern: ['solid'], eyes: ['#d98a2b', '#f2c230'], ears: ['normal'], coat: ['short'], tail: ['normal'], nose: ['#3b2b2b'] } },
+  fold:     { tier: 'rare', name: 'Шотландская вислоухая', gen: 'шотландца', look: { fur: ['#8c9db0', '#e8c9a0', '#9a9a9a', '#f39a4c'], pattern: ['solid', 'tabby'], eyes: ['#d98a2b', '#f2c230'], ears: ['fold'], coat: ['short'], tail: ['normal'] } },
+  siamese:  { tier: 'rare', name: 'Сиамская', gen: 'сиамца', look: { fur: ['#7a4a2e', '#8c9db0', '#c9b3a3'], pattern: ['pointed'], eyes: ['#5aa9e6'], ears: ['big'], coat: ['short'], tail: ['normal'], nose: ['#3b2b2b'] } },
+  russian:  { tier: 'rare', name: 'Русская голубая', gen: 'русской голубой', look: { fur: ['#8c9db0'], pattern: ['solid'], eyes: ['#7cc45a'], ears: ['big'], coat: ['short'], tail: ['normal'], nose: ['#3b2b2b'] } },
+  abyssin:  { tier: 'rare', name: 'Абиссинская', gen: 'абиссинца', look: { fur: ['#c8783e', '#d9a066'], pattern: ['solid'], eyes: ['#7cc45a', '#f2c230'], ears: ['big'], coat: ['short'], tail: ['normal'], nose: ['#f59aab'] } },
+  persian:  { tier: 'rare', name: 'Персидская', gen: 'перса', look: { fur: ['#f7f3ee', '#e8c9a0', '#8c9db0', '#2e2a2b'], pattern: ['solid'], eyes: ['#d98a2b'], ears: ['normal'], coat: ['fluffy'], tail: ['fluffy'] } },
+  siberian: { tier: 'rare', name: 'Сибирская', gen: 'сибирской', look: { fur: ['#9a9a9a', '#f39a4c', '#7a4a2e'], pattern: ['tabby'], eyes: ['#7cc45a', '#f2c230'], ears: ['lynx', 'normal'], coat: ['fluffy'], tail: ['fluffy'] }, big: 1.05 },
+  bengal:   { tier: 'veryrare', name: 'Бенгальская', gen: 'бенгала', look: { fur: ['#e0a35a', '#c9b3a3'], pattern: ['spots'], eyes: ['#7cc45a', '#f2c230'], ears: ['normal'], coat: ['short'], tail: ['normal'], nose: ['#3b2b2b'] } },
+  norwegian:{ tier: 'veryrare', name: 'Норвежская лесная', gen: 'норвежской лесной', look: { fur: ['#9a9a9a', '#f7f3ee', '#2e2a2b', '#f39a4c'], pattern: ['tabby', 'tuxedo'], eyes: ['#7cc45a', '#f2c230'], ears: ['lynx'], coat: ['fluffy'], tail: ['fluffy'] }, big: 1.08 },
+  ragdoll:  { tier: 'veryrare', name: 'Рэгдолл', gen: 'рэгдолла', look: { fur: ['#8c9db0', '#7a4a2e', '#c9b3a3'], pattern: ['pointed'], eyes: ['#5aa9e6'], ears: ['normal'], coat: ['fluffy'], tail: ['fluffy'] }, big: 1.08 },
+  oriental: { tier: 'veryrare', name: 'Ориентальная', gen: 'ориентала', look: { fur: ['#2e2a2b', '#7a4a2e', '#8c9db0', '#f7f3ee'], pattern: ['solid'], eyes: ['#7cc45a'], ears: ['big'], coat: ['short'], tail: ['normal'] } },
+  angora:   { tier: 'veryrare', name: 'Турецкая ангора', gen: 'ангоры', look: { fur: ['#f7f3ee'], pattern: ['solid'], eyes: ['odd', '#5aa9e6', '#f2c230'], ears: ['big'], coat: ['fluffy'], tail: ['fluffy'], nose: ['#f59aab'] } },
+  mainecoon:{ tier: 'legendary', name: 'Мейн-кун', gen: 'мейн-куна', look: { fur: ['#7a4a2e', '#9a9a9a', '#f39a4c', '#2e2a2b'], pattern: ['tabby', 'tabby', 'solid'], eyes: ['#7cc45a', '#f2c230', '#d98a2b'], ears: ['lynx'], coat: ['fluffy'], tail: ['fluffy'] }, big: 1.12 },
+  sphynx:   { tier: 'legendary', name: 'Сфинкс', gen: 'сфинкса', look: { fur: [SKIN], pattern: ['solid', 'spots'], eyes: ['#7cc45a', '#5aa9e6'], ears: ['big'], coat: ['short'], tail: ['normal'], nose: ['#f59aab'] } },
+};
+
+/** Roll a breed for a kitten from the box. Returns {breed, look}. breed: '' | 'mix:<id>' | '<id>'. */
+export function rollBreed(rnd = Math.random) {
+  const pickL = (a) => a[Math.floor(rnd() * a.length)];
+  const look = randomLook(rnd);
+  let r = rnd();
+  let tier = 'none';
+  for (const [k, t] of Object.entries(BREED_TIERS)) { if (r < t.chance) { tier = k; break; } r -= t.chance; }
+  if (tier === 'none') return { breed: '', look };
+  const pool = Object.entries(BREEDS).filter(([, b]) => b.tier === (tier === 'mix' ? 'rare' : tier) || (tier === 'mix' && b.tier !== 'legendary'));
+  const [id, b] = pickL(pool);
+  if (tier === 'mix') {
+    // a mix inherits 2 of the breed's signature features
+    const keys = Object.keys(b.look).filter((k) => b.look[k].length < 4).sort(() => rnd() - 0.5).slice(0, 2);
+    for (const k of keys) look[k] = pickL(b.look[k]);
+    return { breed: `mix:${id}`, look };
+  }
+  for (const [k, opts] of Object.entries(b.look)) look[k] = pickL(opts);
+  return { breed: id, look };
+}
+
+/** Human label for a breed: {title, note, color, tier, big}. */
+export function breedInfo(breed) {
+  if (!breed) return { tier: 'none', title: BREED_TIERS.none.name, ...BREED_TIERS.none };
+  if (breed.startsWith('mix:')) {
+    const b = BREEDS[breed.slice(4)];
+    return { tier: 'mix', ...BREED_TIERS.mix, title: b ? `Метис ${b.gen}` : 'Метис' };
+  }
+  const b = BREEDS[breed];
+  if (!b) return { tier: 'none', title: BREED_TIERS.none.name, ...BREED_TIERS.none };
+  return { tier: b.tier, ...BREED_TIERS[b.tier], title: b.name, big: b.big || 1 };
+}
+
 // ---------- Характер ----------
 export const TRAITS = {
   cuddly:  { name: 'Ласков{ый|ая}', emoji: '🥰', desc: 'Часто просится на ручки' },

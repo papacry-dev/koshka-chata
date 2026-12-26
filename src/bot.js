@@ -1,6 +1,6 @@
 import { config } from './config.js';
 import { tg, appLink, setBotUsername, getBotUsername } from './telegram.js';
-import { STAGES, BRANCHES, TRAITS, g } from '../public/shared.js';
+import { STAGES, BRANCHES, TRAITS, breedInfo, g } from '../public/shared.js';
 import { GameError, isPairId } from './util.js';
 
 const isGroup = (chat) => chat.type === 'group' || chat.type === 'supergroup';
@@ -212,7 +212,8 @@ async function handleUpdate(game, u) {
     else {
       const b = BRANCHES[pet.branch];
       const tr = pet.traits.map((k) => TRAITS[k]?.emoji).join('');
-      t = `${Date.now() < pet.sleep_until ? '😴' : '🐈'} ${pet.name} ${tr} · ${STAGES[pet.stage].name}${pet.branch ? ` · ${b.emoji} ${b.name}` : ''}\n🍗 ${Math.round(pet.hunger)}  😸 ${Math.round(pet.mood)}  🚽 ${Math.round(pet.clean)}  ⚡ ${Math.round(pet.energy)}  ❤️ ${Math.round(pet.health)}\n🪙 ${pet.coins} в копилке\n🎂 ${game.ageInfo(pet).days} дн · 📏 ${game.ageInfo(pet).size} см`;
+      const bi = breedInfo(pet.breed);
+      t = `${Date.now() < pet.sleep_until ? '😴' : '🐈'} ${pet.name} ${tr} · ${bi.title}${bi.tier === 'none' ? '' : ` (${bi.note})`} · ${STAGES[pet.stage].name}${pet.branch ? ` · ${b.emoji} ${b.name}` : ''}\n🍗 ${Math.round(pet.hunger)}  😸 ${Math.round(pet.mood)}  🚽 ${Math.round(pet.clean)}  ⚡ ${Math.round(pet.energy)}  ❤️ ${Math.round(pet.health)}\n🪙 ${pet.coins} в копилке\n🎂 ${game.ageInfo(pet).days} дн · 📏 ${game.ageInfo(pet).size} см`;
       const fav = game.favorites(msg.chat.id, 1)[0];
       if (fav) t += `\n💞 Любимый человек: ${fav.name}`;
       t = g(pet.gender, t);

@@ -71,6 +71,7 @@ export function openDb(file = config.dbPath) {
       last_nap_post INTEGER NOT NULL DEFAULT 0,
       last_moved_at INTEGER NOT NULL DEFAULT 0,
       gender TEXT NOT NULL DEFAULT 'f',          -- f кошка | m кот
+      breed TEXT NOT NULL DEFAULT '',            -- '' без породы | 'mix:<id>' метис | '<id>' порода
       equipped TEXT NOT NULL DEFAULT '{}',      -- slot -> item id
       medals TEXT NOT NULL DEFAULT '[]',        -- [{type, label, period}]
       stat_month TEXT NOT NULL DEFAULT '',
@@ -218,6 +219,7 @@ export function openDb(file = config.dbPath) {
   };
   addColumn('pets', 'last_moved_at', 'INTEGER NOT NULL DEFAULT 0');
   addColumn('pets', 'gender', "TEXT NOT NULL DEFAULT 'f'");
+  addColumn('pets', 'breed', "TEXT NOT NULL DEFAULT ''");
   addColumn('wants', 'messages', "TEXT NOT NULL DEFAULT '[]'");
   addColumn('chats', 'kind', "TEXT NOT NULL DEFAULT 'group'"); // group | pair («котёнок на двоих»)
   addColumn('chats', 'invite', 'TEXT');

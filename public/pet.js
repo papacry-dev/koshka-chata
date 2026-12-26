@@ -1,3 +1,4 @@
+import { breedInfo } from './shared.js';
 // Procedural SVG renderer for the cat. Pure function: data in, SVG string out.
 // Coordinates: viewBox 0 0 200 220, ground at y=200. The head is drawn in local
 // coordinates centred at (0,0) and translated into place, so the same head works
@@ -335,7 +336,7 @@ export function petSVG(p, o = {}) {
   }
 
   const stage = [0, 1, 2, 3, 4].includes(p.stage) ? p.stage : 3;
-  const sc = [1, 0.72, 0.86, 1, 1][stage];
+  const sc = [1, 0.72, 0.86, 1, 1][stage] * (p.big || breedInfo(p.breed).big || 1); // large breeds (Maine Coon…) are drawn bigger
   const hs = [1, 1.16, 1.07, 1, 1][stage];
   const chub = p.branch === 'sweet' ? 1.16 : 1;
   const eq = p.equipped || {};

@@ -281,3 +281,9 @@ input { font: inherit; }
 .invite-card { background: linear-gradient(135deg, #ffe3ef, #f1e4ff); border: 2px solid #ffc6e0; }
 .grow-note { color: var(--muted); font-size: 12px; text-align: center; margin: 8px 0 0; opacity: .85; }
 .item2.locked { opacity: .55; }
+
+/* breed badge */
+.breed { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center; font-size: 14px; margin: 2px 0 6px; color: var(--text); }
+.breed .tier { font-size: 11px; font-weight: 800; color: #fff; background: var(--bc); border-radius: 999px; padding: 3px 9px; text-transform: lowercase; }
+.breed-none .tier, .breed-mix .tier { background: none; color: var(--bc); border: 1.5px solid var(--bc); }
+.breed-legendary .tier { background: linear-gradient(135deg, #ffd166, #f4a100); box-shadow: 0 0 10px rgba(244, 161, 0, .45); }

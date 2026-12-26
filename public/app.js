@@ -1,7 +1,7 @@
 import { petSVG } from './pet.js';
 import { runGame } from './games.js';
 import {
-  LOOK, LOOK_LABELS, randomLook, randomName, randomGender, g, MOVE, ITEMS, SHOP_TABS, RARITY, TRAITS, WANTS, LIMITS, STAGES, HABITS, BRANCHES, GAMES, GROW_DAYS, FAIR_CATEGORIES, FAIR_WEIGHTS, REWARDED_GAMES_PER_DAY,
+  LOOK, LOOK_LABELS, randomLook, randomName, randomGender, g, MOVE, ITEMS, SHOP_TABS, RARITY, TRAITS, WANTS, LIMITS, STAGES, HABITS, BRANCHES, GAMES, GROW_DAYS, breedInfo, FAIR_CATEGORIES, FAIR_WEIGHTS, REWARDED_GAMES_PER_DAY,
 } from './shared.js';
 
 const tg = window.Telegram?.WebApp;
@@ -232,6 +232,7 @@ function customScreen() {
     <div class="card"><div class="ctor-preview"><div class="pet-wrap">${petSVG({ look: c.look, stage: 1, mood: 85 }, { size: 170 })}</div></div>
       <div class="opt-row"><div class="lbl">Кто это</div><div class="chips">${[['f', '🐈 Кошечка'], ['m', '🐈‍⬛ Котик']].map(([v, t]) => `<button class="chip ${c.gender === v ? 'on' : ''}" style="flex-direction:row;padding:10px 14px;font-size:14px" data-a="setGender" data-v="${v}">${t}</button>`).join('')}</div></div>
       ${['fur', 'pattern', 'eyes', 'ears', 'coat', 'tail', 'nose'].map(optChips).join('')}</div>
+    <p class="grow-note" style="margin:-4px 0 10px">Котёнок, собранный своими руками, — без породы (зато единственный такой). Породистые попадаются только в коробке 🎲</p>
     <div class="row"><button class="btn secondary" style="flex:1" data-a="customCancel">Отмена</button><button class="btn" style="flex:2" data-a="customSave">✅ Готово</button></div>
   </div>`;
 }
@@ -247,6 +248,7 @@ function eggScreen() {
     <div class="card pet-stage">
       <div class="pet-wrap ${jump}" data-a="poke">${petSVG({ ...pet, status: 'alive', stage: 1, mood: 70 }, { size: 210 })}</div>
       <h2 class="pet-name">${esc(pet.name)}</h2>
+      ${breedBadge(pet)}
       <p class="muted" style="margin:4px 0 12px">{Выпрыгнул|Выпрыгнула} из коробки и осторожно осматривается. Чтобы {он остался|она осталась} в чате, {его|её} должны приласкать ${egg.need} разных человека</p>
       <div style="width:80%;margin-bottom:12px">${bar((egg.warmers.length / egg.need) * 100, 'linear-gradient(90deg,#ffb703,#ff4d8d)')}<div class="center muted" style="margin-top:4px">🤲 ${egg.warmers.length} / ${egg.need}${egg.warmers.length ? ` · ${egg.warmers.map(esc).join(', ')}` : ''}</div></div>
       ${egg.iWarmed ? `<button class="btn block" data-a="shareEgg">📣 Позвать чат приласкать</button>` : `<button class="btn block big-cta" data-a="warm">🤲 Приласкать</button>`}
@@ -292,6 +294,13 @@ function wantBanner(pet) {
     ${w.mine ? `<div class="center muted" style="margin-top:8px">✅ Ты откликнулся(ась)${left ? ` — нужно ещё ${left}. Позови чат!` : ''}</div>` : `<button class="btn block" style="margin-top:10px" data-a="want" data-v="${w.id}">${def.button}</button>`}</div>`;
 }
 
+function breedBadge(pet) {
+  const b = breedInfo(pet.breed);
+  const icon = { none: '🐾', mix: '🧬', rare: '🏅', veryrare: '💎', legendary: '👑' }[b.tier];
+  const tag = b.tier === 'none' ? b.note : b.tier === 'mix' ? b.note : `${b.name.replace(' порода', '')}${b.tier === 'legendary' ? ' · 1 из 100' : ''}`;
+  return `<div class="breed breed-${b.tier}" style="--bc:${b.color}">${icon} <b>${esc(b.title)}</b><span class="tier">${tag}</span></div>`;
+}
+
 function ageText(d) {
   if (d < 7) return `${d} ${d % 10 === 1 && d % 100 !== 11 ? 'день' : [2, 3, 4].includes(d % 10) && ![12, 13, 14].includes(d % 100) ? 'дня' : 'дней'}`;
   const w = Math.floor(d / 7);
@@ -332,6 +341,7 @@ function petTab() {
   <div class="card pet-stage">
     <div class="pet-wrap" data-a="poke">${petSVG(petData(pet), { size: 210 })}</div>
     <h2 class="pet-name">${esc(pet.name)}</h2>
+    ${breedBadge(pet)}
     <div class="badges"><span class="badge">${STAGES[pet.stage].name}</span>${pet.branch ? `<span class="badge">${b.emoji} ${b.name}</span>` : ''}${pet.traits.map((t) => `<span class="badge" title="${esc(TRAITS[t]?.desc)}">${TRAITS[t]?.emoji} ${TRAITS[t]?.name}</span>`).join('')}</div>
     <div class="badges">${pet.sleeping ? `<span class="badge">😴 спит ещё ${sleepLeft}</span>` : ''}${pet.offended ? '<span class="badge">😾 обидел{ся|ась}</span>' : ''}${pet.boosts.feast ? '<span class="badge">🎉 праздник</span>' : ''}</div>
     ${pet.medals.length ? `<div class="medals">${pet.medals.slice(-4).map((m) => `<span class="medal">${esc(m.label)}</span>`).join('')}</div>` : ''}
@@ -540,10 +550,10 @@ const handlers = {
     haptic(); render();
   },
   openBox: () => guarded(async () => {
-    S.state = await api('/api/create', { chat: S.chat, look: S.boxLook });
-    S.boxLook = null; S.jump = true; hapticN('success'); render();
+    S.state = await api('/api/create', { chat: S.chat, random: true });
+    S.boxLook = null; S.jump = true; hapticN('success'); render(); rareToast();
   }),
-  reroll: () => guarded(async () => { S.state = await api('/api/restyle', { chat: S.chat, random: true }); S.jump = true; haptic('medium'); render(); }),
+  reroll: () => guarded(async () => { S.state = await api('/api/restyle', { chat: S.chat, random: true }); S.jump = true; haptic('medium'); render(); rareToast(); }),
   rename: () => {
     const pet = S.state.pet;
     openSheet(`<h3>✏️ Как назовём?</h3><input class="name-input" id="newName" maxlength="20" value="${esc(pet.name)}">
@@ -627,6 +637,11 @@ const handlers = {
     S.pair = null; render();
   }),
 };
+
+function rareToast() {
+  const b = breedInfo(S.state.pet?.breed);
+  if (['rare', 'veryrare', 'legendary'].includes(b.tier)) { hapticN('success'); toast(`${b.tier === 'legendary' ? '👑 Невероятно!' : '✨ Повезло!'} ${b.title} — ${b.name.toLowerCase()}`); }
+}
 
 function buyStars(item, thanks) {
   return guarded(async () => {

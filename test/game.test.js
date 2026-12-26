@@ -342,3 +342,22 @@ test('kitten for two: invite, both get every «мяу» privately, both copies a
   assert.deepEqual(ed, [11, 12]);
   assert.match(edits.at(-1).text, /Дима/);
 });
+
+test('breeds: most kittens have no breed, pedigrees are rare, hand-made ones have no breed', async () => {
+  const { rollBreed, breedInfo, BREEDS } = await import('../public/shared.js');
+  const count = {};
+  for (let i = 0; i < 5000; i++) { const t = breedInfo(rollBreed().breed).tier; count[t] = (count[t] || 0) + 1; }
+  assert.ok(count.none > 3200 && count.none < 3800, JSON.stringify(count));
+  assert.ok((count.legendary || 0) < 120, 'legendary ≈ 1%');
+  const mc = rollBreed(() => 0.999);
+  assert.equal(breedInfo(mc.breed).tier, 'legendary');
+  assert.ok(BREEDS[mc.breed].look.ears.includes(mc.look.ears));
+
+  const { game } = setup();
+  game.upsertChat(-1, 'A');
+  game.rnd = (() => { let n = 0; return () => (n++ < 20 ? 0.999 : Math.random()); })(); // the luckiest box
+  game.createPet(-1, 1, { random: true });
+  assert.equal(breedInfo(game.loadPet(-1).breed).tier, 'legendary');
+  game.restyle(-1, 1, { look: { fur: '#9a9a9a' } });
+  assert.equal(game.loadPet(-1).breed, '', 'a hand-made look has no breed');
+});

@@ -5,7 +5,7 @@ import {
 } from './config.js';
 import {
   ITEMS, TRAITS, LIMITS, REWARDED_GAMES_PER_DAY, BRANCHES, GAMES, FAIR_WEIGHTS,
-  sanitizeLook, randomLook, randomName, randomGender, isStockName, g,
+  sanitizeLook, randomLook, randomName, randomGender, isStockName, rollBreed, breedInfo, g,
 } from '../public/shared.js';
 
 import { GameError, fail, clamp, pick, isPairId } from './util.js';
@@ -19,7 +19,7 @@ const JSON_FIELDS = ['look', 'counters', 'items', 'equipped', 'medals', 'prev_st
 const MUTABLE = ['status', 'name', 'look', 'hatched_at', 'gone_at', 'updated_at', 'hunger', 'mood', 'clean', 'energy',
   'health', 'sleep_until', 'xp', 'stage', 'branch', 'strength', 'agility', 'coins', 'counters', 'items', 'equipped',
   'medals', 'stat_month', 'mood_sum', 'clean_sum', 'stat_hours', 'prev_stats', 'alerted_sick',
-  'inv', 'toys', 'boosts', 'traits', 'offended_until', 'next_want_at', 'last_mischief', 'last_gift', 'last_nap_post', 'last_moved_at', 'gender'];
+  'inv', 'toys', 'boosts', 'traits', 'offended_until', 'next_want_at', 'last_mischief', 'last_gift', 'last_nap_post', 'last_moved_at', 'gender', 'breed'];
 
 // Needs decay per hour (awake / asleep). clean = чистота лотка.
 const DECAY = {
@@ -84,7 +84,7 @@ export class Game {
     return !!this.db.prepare('SELECT 1 FROM members WHERE chat_id = ? AND user_id = ?').get(chatId, userId);
   }
   userChats(userId) {
-    return this.db.prepare(`SELECT c.chat_id, c.title, c.kind, p.name AS pet_name, p.look, p.status, p.stage, p.gender
+    return this.db.prepare(`SELECT c.chat_id, c.title, c.kind, p.name AS pet_name, p.look, p.status, p.stage, p.gender, p.breed
       FROM members m JOIN chats c ON c.chat_id = m.chat_id
       LEFT JOIN pets p ON p.chat_id = c.chat_id AND p.status != 'gone'
       WHERE m.user_id = ? ORDER BY m.last_seen DESC`).all(userId)
@@ -210,7 +210,9 @@ export class Game {
   createPet(chatId, userId, { name, look, random, gender } = {}) {
     return tx(this.db, () => {
       if (this.loadPet(chatId)) fail('У этого чата уже есть питомец');
-      const finalLook = random ? randomLook(this.rnd) : sanitizeLook(look);
+      // from the box comes a random kitten (maybe a rare breed); a hand-made one has no breed
+      const rolled = random || !look ? rollBreed(this.rnd) : { breed: '', look: sanitizeLook(look) };
+      const finalLook = rolled.look;
       const finalGender = gender === 'm' || gender === 'f' ? gender : randomGender(this.rnd);
       let finalName = String(name || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 20);
       if (!finalName) finalName = randomName(this.rnd, finalGender);
@@ -219,8 +221,8 @@ export class Game {
       let t2 = pick(keys, this.rnd);
       while (t2 === t1) t2 = pick(keys, this.rnd);
       const now = Date.now();
-      this.db.prepare(`INSERT INTO pets (chat_id, name, look, created_by, created_at, updated_at, stat_month, traits, gender)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(chatId, finalName, JSON.stringify(finalLook), userId, now, now, monthKey(now), JSON.stringify([t1, t2]), finalGender);
+      this.db.prepare(`INSERT INTO pets (chat_id, name, look, created_by, created_at, updated_at, stat_month, traits, gender, breed)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(chatId, finalName, JSON.stringify(finalLook), userId, now, now, monthKey(now), JSON.stringify([t1, t2]), finalGender, rolled.breed);
       this.logAction(this.loadPet(chatId), userId, 'create');
       return this.loadPet(chatId);
     });
@@ -242,7 +244,9 @@ export class Game {
         Object.assign(pet.counters, { size: 10, grown: 0, seenDay: 0, wk_sum: 0, wk_h: 0 });
         this.savePet(pet);
         const tr = pet.traits.map((k) => `${TRAITS[k].emoji} ${TRAITS[k].name}`).join(', ');
-        this.notify(chatId, `🏠 Вы приютили ${pet.name}! Теперь {он — кот|она — кошка} этого чата 🐈\n\nХарактер: ${tr}\n\n{Он|Она} будет писать сюда «мяу», когда {ему|ей} что-то нужно — откликайтесь кнопкой! Кормите, играйте, убирайте лоток — у каждого свой лимит заботы в день.`, { button: 'Познакомиться' });
+        const bi = breedInfo(pet.breed);
+        const breedLine = ['rare', 'veryrare', 'legendary'].includes(bi.tier) ? `\n🏅 Порода: ${bi.title} — ${bi.name.toLowerCase()}${bi.tier === 'legendary' ? ', встречается 1 раз из 100!' : '!'}` : bi.tier === 'mix' ? `\n🧬 ${bi.title}` : '';
+        this.notify(chatId, `🏠 Вы приютили ${pet.name}! Теперь {он — кот|она — кошка} этого чата 🐈${breedLine}\n\nХарактер: ${tr}\n\n{Он|Она} будет писать сюда «мяу», когда {ему|ей} что-то нужно — откликайтесь кнопкой! Кормите, играйте, убирайте лоток — у каждого свой лимит заботы в день.`, { button: 'Познакомиться' });
         return { hatched: true };
       }
       return { hatched: false, warmers: warmers.length, need: config.hatchWarmers };
@@ -254,10 +258,12 @@ export class Game {
     const pet = this.loadPet(chatId);
     if (!pet || pet.status !== 'egg') fail('Котёнка уже приютили — внешность больше не меняется');
     if (random) {
-      pet.look = randomLook(this.rnd);
+      const r = rollBreed(this.rnd);
+      pet.look = r.look;
+      pet.breed = r.breed;
       pet.gender = randomGender(this.rnd);
       if (name === undefined) pet.name = randomName(this.rnd, pet.gender);
-    } else if (look) pet.look = sanitizeLook(look);
+    } else if (look) { pet.look = sanitizeLook(look); pet.breed = ''; }
     if ((gender === 'm' || gender === 'f') && gender !== pet.gender) {
       // a stock name of the other gender follows the switch: Мурка → Барсик
       if (name === undefined && isStockName(pet.name, pet.gender)) pet.name = randomName(this.rnd, gender);
@@ -740,7 +746,7 @@ export class Game {
     this.pendingPairs.set(userId, { month, a, b, exp: Date.now() + 10 * 60e3 });
     const card = (id) => {
       const p = this.getPet(id);
-      return p && { chat_id: id, name: p.name, gender: p.gender, look: p.look, stage: p.stage, branch: p.branch, equipped: p.equipped, mood: p.mood, clean: p.clean, health: p.health, medals: p.medals, title: this.getChat(id)?.title };
+      return p && { chat_id: id, name: p.name, gender: p.gender, breed: p.breed, look: p.look, stage: p.stage, branch: p.branch, equipped: p.equipped, mood: p.mood, clean: p.clean, health: p.health, medals: p.medals, title: this.getChat(id)?.title };
     };
     const ca = card(a), cb = card(b);
     if (!ca || !cb) return { pair: null };
@@ -835,7 +841,7 @@ export class Game {
     if (pet) {
       const w = this.openWant(chatId);
       out.pet = {
-        id: pet.id, name: pet.name, gender: pet.gender, status: pet.status, look: pet.look, stage: pet.stage, branch: pet.branch,
+        id: pet.id, name: pet.name, gender: pet.gender, breed: pet.breed, status: pet.status, look: pet.look, stage: pet.stage, branch: pet.branch,
         hunger: pet.hunger, mood: pet.mood, clean: pet.clean, energy: pet.energy, health: pet.health,
         sleeping: now < pet.sleep_until, sleep_until: pet.sleep_until,
         offended: now < pet.offended_until,
