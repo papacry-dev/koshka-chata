@@ -211,6 +211,8 @@ export function openDb(file = config.dbPath) {
     );
 
     CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);
+    -- people who pressed Start in the bot's private chat: they get game news there
+    CREATE TABLE IF NOT EXISTS subscribers (user_id INTEGER PRIMARY KEY, name TEXT, source TEXT, created_at INTEGER NOT NULL, active INTEGER NOT NULL DEFAULT 1);
   `);
   // lightweight migrations for databases created by older versions
   const addColumn = (table, col, def) => {

@@ -152,7 +152,7 @@ function bind() {
 }
 
 // ------------------------------------------------------------------ screens
-const channelBtn = () => (S.me?.channel ? `<button class="btn secondary block channel-btn" data-a="openChannel">📣 Подписаться на разработчика</button>` : '');
+const channelBtn = () => (S.me?.bot ? `<button class="btn secondary block channel-btn" data-a="openChannel">📣 Подписаться на разработчика</button>` : '');
 
 function chatsScreen() {
   const chats = S.me.chats;
@@ -512,7 +512,7 @@ async function loadPair() {
 // ------------------------------------------------------------------ handlers
 const handlers = {
   pickChat: (v) => guarded(async () => { S.chat = Number(v); S.ctor = null; S.boxLook = null; S.tour = S.fair = S.pair = null; S.tab = 'pet'; await loadState(); }),
-  openChannel: () => { const u = S.me.channel; haptic(); u.startsWith('https://t.me/') && tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u, '_blank'); },
+  openChannel: () => { const u = `https://t.me/${S.me.bot}?start=sub`; haptic(); u.startsWith('https://t.me/') && tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u, '_blank'); },
   switchChat: () => { S.chat = null; S.state = null; render(); },
   addToGroup: () => {
     const url = `https://t.me/${S.me.bot}?startgroup=cat`;

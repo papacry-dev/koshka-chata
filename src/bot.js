@@ -191,11 +191,19 @@ async function handleUpdate(game, u) {
   }
 
   if (msg.chat.type === 'private') {
+    if (command !== 'start' && command !== 'help') return; // no auto-replies to random private messages
+    const payload = /^\/start\s+(\S+)/.exec(text)?.[1] || '';
+    const isNew = game.subscribe(msg.from, payload);
+    const hi = payload === 'sub' || isNew
+      ? `🐾 Привет${msg.from.first_name ? `, ${msg.from.first_name}` : ''}! Теперь ты в списке новостей «Кошки чата»: сюда буду присылать, когда появятся новые игры, породы и вещи. Нечасто, обещаю 🙂\n\n`
+      : '';
     await tg('sendMessage', {
       chat_id: msg.chat.id,
-      text: '🐈 «Кошка чата» — общий тамагочи для вашей группы!\n\n1. Добавь меня в групповой чат\n2. Откройте коробку с котёнком и приютите его всем чатом\n3. Откликайтесь на «мяу», кормите, играйте и соревнуйтесь с другими чатами\n\nКнопка «Кошка» внизу покажет всех твоих кошек.',
+      text: `${hi}🐈 «Кошка чата» — общий котик для вашей группы.\n\n1. Отправь коробку с котёнком в групповой чат\n2. Приютите котёнка всем чатом\n3. Откликайтесь на его «мяу», кормите, играйте и соревнуйтесь с другими чатами\n\nКнопка «Кошка» внизу покажет всех твоих кошек.`,
       reply_markup: { inline_keyboard: [
         [{ text: '📦 Отправить коробку в группу', url: `https://t.me/${getBotUsername()}?startgroup=cat` }],
+        ...(config.publicUrl ? [[{ text: '🐈 Открыть игру', web_app: { url: config.publicUrl } }]] : []),
+        ...(config.devChannel ? [[{ text: '📣 Канал с новостями', url: config.devChannel.startsWith('http') ? config.devChannel : `https://t.me/${config.devChannel.replace(/^@/, '')}` }]] : []),
       ] },
     });
     return;

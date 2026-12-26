@@ -57,6 +57,16 @@ export class Game {
   }
 
   // ------------------------------------------------------------------ chats & members
+  /** Pressed Start in the bot's private chat → gets news there. Returns true for a first-time subscriber. */
+  subscribe(user, source = '') {
+    if (!user?.id || user.is_bot) return false;
+    const name = [user.first_name, user.last_name].filter(Boolean).join(' ').slice(0, 60);
+    const had = this.db.prepare('SELECT active FROM subscribers WHERE user_id = ?').get(user.id);
+    if (had) { this.db.prepare('UPDATE subscribers SET active = 1, name = ? WHERE user_id = ?').run(name, user.id); return !had.active; }
+    this.db.prepare('INSERT INTO subscribers (user_id, name, source, created_at) VALUES (?, ?, ?, ?)').run(user.id, name, String(source).slice(0, 32), Date.now());
+    return true;
+  }
+
   upsertChat(chatId, title) {
     this.db.prepare(`INSERT INTO chats (chat_id, title, created_at) VALUES (?, ?, ?)
       ON CONFLICT(chat_id) DO UPDATE SET title = excluded.title, bot_active = 1`).run(chatId, title || 'Чат', Date.now());
