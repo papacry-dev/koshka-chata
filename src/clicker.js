@@ -1,8 +1,8 @@
 // Tapping: the chat's cat has one purr counter and level, each person has their own energy.
-// Purrs live apart from coins and needs: nothing here changes care, prices or chat messages.
+// Purrs live apart from coins and needs: tapping changes no needs, prices or chat messages.
 import { tx } from './db.js';
 import { fail, HOUR_MS } from './util.js';
-import { CLICK_LEVELS, CLICK_UPGRADES } from '../public/shared.js';
+import { CARE_PURRS, CLICK_LEVELS, CLICK_UPGRADES } from '../public/shared.js';
 
 export const ENERGY = 300;
 export const ENERGY_REFILL = 30 * 60e3; // empty → full
@@ -43,6 +43,15 @@ export function installClicker(Game) {
       if (got) { c.purrs += got; c.total += got; }
       if (got || !c.motor) c.idle_at = now;
       return got;
+    },
+    /** Care and games feed the same counter as taps: one level for everything the chat does. */
+    creditCare(pet, userId, now = Date.now()) {
+      const c = this.clickRow(pet.id, now);
+      c.purrs += CARE_PURRS;
+      c.total += CARE_PURRS;
+      this.saveClick(c);
+      this.db.prepare(`INSERT INTO clicker_users (pet_id, chat_id, user_id, energy, energy_at, taps, golden_at, care) VALUES (?, ?, ?, 0, 0, 0, 0, ?)
+        ON CONFLICT(pet_id, chat_id, user_id) DO UPDATE SET care = care + excluded.care`).run(pet.id, pet.chat_id, userId, CARE_PURRS);
     },
     clickPet(chatId) {
       const pet = this.getPet(chatId);

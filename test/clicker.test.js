@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { openDb } from '../src/db.js';
 import { Game } from '../src/game.js';
 import { ENERGY, ENERGY_REFILL, GOLDEN_PAUSE, GOLDEN_TAPS, MAX_BATCH, clickLevel, upgradeCost } from '../src/clicker.js';
-import { CLICK_LEVELS } from '../public/shared.js';
+import { CLICK_LEVELS, GAMES } from '../public/shared.js';
 
 const T = Date.now();
 const HOUR = 3600e3;
@@ -18,6 +18,7 @@ function setup() {
   game.createPet(-1, 1, { name: 'Луна' });
   game.warmEgg(-1, 1); game.warmEgg(-1, 2);
   assert.equal(game.getPet(-1).status, 'alive');
+  game.db.exec('DELETE FROM clicker; DELETE FROM clicker_users'); // forget the purrs for adopting: tests count from zero
   posts.length = 0;
   return { game, posts };
 }
@@ -125,12 +126,12 @@ test('care given before tapping existed becomes purrs once, for everyone who car
   game.act(-5, 1, 'pet'); game.act(-5, 2, 'pet'); game.act(-5, 2, 'pet');
   game.tap(-5, 1, { n: 7 });
   const before = game.state(-5, 1).clicker;
-  db.exec(`DELETE FROM kv WHERE k = 'clicker_old_care'`); db.close(); // as if the update had just arrived
+  db.exec(`DELETE FROM kv WHERE k = 'clicker_old_care'; UPDATE clicker_users SET care = 0; UPDATE clicker SET purrs = purrs - 50, total = total - 50`); db.close(); // as if the update had just arrived
   for (let i = 0; i < 2; i++) {
     db = openDb(file); game = new Game(db);
     const c = game.state(-5, 1).clicker;
-    assert.equal(c.total, before.total + 50); // two hugs of the box and three of the cat
-    assert.equal(c.purrs, before.purrs + 50);
+    assert.equal(c.total, before.total); // two hugs of the box and three of the cat
+    assert.equal(c.purrs, before.purrs);
     assert.deepEqual(c.top.map((x) => [x.name, x.taps]), [['U2', 30], ['U1', 27]]);
     assert.ok(game.state(-5, 2).clicker.energy > 299);
     db.close();
@@ -139,4 +140,33 @@ test('care given before tapping existed becomes purrs once, for everyone who car
   game.tap(-5, 2, { n: 1 });
   assert.equal(game.state(-5, 2).clicker.top[0].taps, 31); // a tap does not erase it
   db.close();
+});
+
+test('care and rewarded games raise the same level as taps', () => {
+  const { game } = setup();
+  const was = game.state(-1, 1).clicker.total;
+  game.act(-1, 1, 'pet');
+  assert.equal(game.state(-1, 1).clicker.total, was + 10);
+  for (let i = 0; i < 8; i++) {
+    const { sid } = game.startGame(-1, 2, Object.keys(GAMES)[0]);
+    game.finishGame(2, sid, 0);
+  }
+  assert.equal(game.state(-1, 1).clicker.total, was + 10 + 60); // only the six rewarded games
+  assert.equal(game.state(-1, 2).clicker.energy, ENERGY);
+});
+
+test('one person in several chats: every chat keeps its own cat, level, energy and top', () => {
+  const { game } = setup();
+  game.upsertChat(-2, 'Другой');
+  for (const id of [1, 3]) game.touchMember(-2, { id, first_name: `U${id}` });
+  game.createPet(-2, 1, {}); game.warmEgg(-2, 1); game.warmEgg(-2, 3);
+  const other = JSON.stringify([game.getPet(-2), game.state(-2, 1).clicker.total, game.state(-2, 1).clicker.top]);
+  game.tap(-1, 1, { n: 100 }); game.tap(-1, 1, { n: 50 });
+  game.act(-1, 1, 'pet');
+  game.clickUpgrade(-1, 1, 'paw', 0);
+  assert.equal(JSON.stringify([game.getPet(-2), game.state(-2, 1).clicker.total, game.state(-2, 1).clicker.top]), other);
+  assert.equal(game.state(-2, 1).clicker.energy, ENERGY);
+  assert.equal(game.state(-2, 1).clicker.upgrades.paw.level, 0);
+  assert.ok(!game.state(-2, 1).clicker.top.some((x) => x.name === 'U2'));
+  assert.notEqual(game.getPet(-1).id, game.getPet(-2).id);
 });
