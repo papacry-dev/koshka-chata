@@ -377,3 +377,16 @@ export function petSVG(p, o = {}) {
     </g>
     ${zzz}${meow}`);
 }
+
+/**
+ * Just the cat's head (same fur, pattern, breed ears as the full drawing) — for mini-games.
+ * Head is centred at (0,0) with radius ~52; the viewBox leaves room for ears/tufts above.
+ */
+export function catHeadSVG(p, o = {}) {
+  const look = { ...DEF, ...(p.look || {}) };
+  const id = `h${++uid}`;
+  const P = palette(look);
+  const st = { sleeping: false, sad: false, happy: !!o.happy, content: !!o.happy, droopy: false, tear: false, sick: false, meow: !!o.meow };
+  const size = o.size || 160;
+  return `<svg viewBox="-80 -104 160 168" width="${size}" height="${size * 1.05}" xmlns="http://www.w3.org/2000/svg">${head(look, P, st, id, { equipped: {}, branch: p.branch })}</svg>`;
+}

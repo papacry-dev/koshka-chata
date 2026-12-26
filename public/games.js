@@ -1,5 +1,21 @@
 // Canvas mini-games. runGame(name, {color, onEnd(score)}) shows a fullscreen overlay.
 
+import { catHeadSVG } from './pet.js';
+
+// The player's own cat (same fur, pattern and breed as on the main screen), pre-rendered to images
+function makeFace(pet) {
+  const img = (happy) => { const i = new Image(); i.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(catHeadSVG(pet, { size: 320, happy }))}`; return i; };
+  return { normal: img(false), happy: img(true) };
+}
+/** Draw the cat's head centred at (x, y) with radius r. Returns false if images are not ready yet. */
+function drawFace(ctx, face, x, y, r, happy = false) {
+  const im = face && (happy ? face.happy : face.normal);
+  if (!im || !im.complete || !im.naturalWidth) return false;
+  const k = r / 52; // head radius in the SVG is ~52 units; viewBox is -80..80 × -104..64
+  ctx.drawImage(im, x - 80 * k, y - 104 * k, 160 * k, 168 * k);
+  return true;
+}
+
 const haptic = (t = 'light') => { try { window.Telegram?.WebApp?.HapticFeedback?.impactOccurred(t); } catch {} };
 const hapticN = (t) => { try { window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred(t); } catch {} };
 
@@ -40,7 +56,8 @@ export function runGame(name, opts) {
   let n = 3;
   center.innerHTML = `<div class="countdown">${n}</div>`;
   const draw0 = { catch: catchGame, power: powerGame, laser: laserGame, mice: miceGame, memory: memoryGame }[name] || catchGame;
-  const game = draw0({ ctx, get W() { return W; }, get H() { return H; }, color: opts.color, hudL, hudR, finish, isStopped: () => stopped, canvas });
+  const face = opts.pet ? makeFace(opts.pet) : null;
+  const game = draw0({ ctx, get W() { return W; }, get H() { return H; }, color: opts.color, face, hudL, hudR, finish, isStopped: () => stopped, canvas });
   game.preview();
   const iv = setInterval(() => {
     n--;
@@ -68,14 +85,23 @@ function catchGame(g) {
   let items = [], score = 0, combo = 0, px = g.W / 2, targetX = px, t0 = 0, last = 0, spawnAcc = 0, shake = 0, floaters = [];
   const R = 30;
 
-  const move = (e) => { const r = g.canvas.getBoundingClientRect(); targetX = (e.touches ? e.touches[0].clientX : e.clientX) - r.left; };
-  g.canvas.addEventListener('pointermove', move);
-  g.canvas.addEventListener('pointerdown', move);
-  g.canvas.addEventListener('touchmove', (e) => { move(e); e.preventDefault(); }, { passive: false });
+  // relative control, like a trackpad: drag anywhere — the cat moves by the same distance, the finger never covers it
+  let dragFrom = null, dragStart = 0;
+  const clientX = (e) => (e.touches ? e.touches[0].clientX : e.clientX);
+  g.canvas.addEventListener('pointerdown', (e) => { dragFrom = clientX(e); dragStart = targetX; });
+  g.canvas.addEventListener('pointermove', (e) => {
+    if (dragFrom === null) { if (e.pointerType === 'mouse') { const r = g.canvas.getBoundingClientRect(); targetX = e.clientX - r.left; } return; }
+    targetX = Math.max(R, Math.min(g.W - R, dragStart + (clientX(e) - dragFrom) * 1.3));
+  });
+  const end = () => { dragFrom = null; };
+  g.canvas.addEventListener('pointerup', end);
+  g.canvas.addEventListener('pointercancel', end);
+  g.canvas.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
 
   function drawPlayer() {
     const { ctx, H } = g;
-    const y = H - 90;
+    const y = H - 150; // room below for the finger
+    if (drawFace(ctx, g.face, px, y, R * 1.25, combo >= 3)) return;
     ctx.save();
     catEars(ctx, px, y, R, g.color);
     ctx.fillStyle = g.color; ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.lineWidth = 4;
@@ -107,7 +133,7 @@ function catchGame(g) {
       items.push({ x: 24 + Math.random() * (W - 48), y: -30, v: 170 + el * 9 + Math.random() * 80, type, e: type === 'star' ? '⭐' : type === 'bomb' ? '🥒' : FOODS[Math.floor(Math.random() * FOODS.length)], rot: Math.random() * 6 });
     }
 
-    const py = H - 90;
+    const py = H - 150;
     for (const it of items) {
       it.y += it.v * dt; it.rot += dt * 2;
       if (!it.hit && Math.abs(it.x - px) < R + 14 && Math.abs(it.y - py) < R + 10) {
@@ -143,7 +169,7 @@ function catchGame(g) {
   }
 
   return {
-    preview() { g.hudL.textContent = 'Води пальцем'; g.hudR.textContent = `⏱ ${DURATION}`; drawPlayer(); },
+    preview() { g.hudL.textContent = 'Води пальцем где угодно'; g.hudR.textContent = `⏱ ${DURATION}`; drawPlayer(); },
     start() { t0 = performance.now(); last = t0; requestAnimationFrame(frame); },
   };
 }
@@ -190,12 +216,14 @@ function powerGame(g) {
     bounce = Math.max(0, bounce - dt * 3);
     ctx.fillStyle = '#b07d4f'; ctx.fillRect(W / 2 - 110, H * 0.12, 220, 26);
     ctx.fillStyle = '#8a5a33'; ctx.fillRect(W / 2 - 100, H * 0.12 + 26, 200, 12);
-    catEars(ctx, cx, cy, 52, g.color);
-    ctx.fillStyle = g.color; ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.arc(cx, cy, 52, 0, 7); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#2b2d42';
-    for (const dx of [-16, 16]) { ctx.beginPath(); ctx.arc(cx + dx, cy - 8, 6, 0, 7); ctx.fill(); }
-    ctx.beginPath(); ctx.arc(cx, cy + 16, 10, 0, Math.PI, combo === 0); ctx.strokeStyle = '#2b2d42'; ctx.lineWidth = 4; ctx.stroke();
+    if (!drawFace(ctx, g.face, cx, cy, 52, combo > 0)) {
+      catEars(ctx, cx, cy, 52, g.color);
+      ctx.fillStyle = g.color; ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(cx, cy, 52, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#2b2d42';
+      for (const dx of [-16, 16]) { ctx.beginPath(); ctx.arc(cx + dx, cy - 8, 6, 0, 7); ctx.fill(); }
+      ctx.beginPath(); ctx.arc(cx, cy + 16, 10, 0, Math.PI, combo === 0); ctx.strokeStyle = '#2b2d42'; ctx.lineWidth = 4; ctx.stroke();
+    }
 
     // the meter
     const bx = 24, bw = W - 48, by = H * 0.66, bh = 46;
@@ -252,8 +280,9 @@ function canvasXY(g, e) {
 }
 
 // The player's cat peeking from the bottom edge; eyes follow (lx, ly). paw: 0..1 raises the right paw.
-function peekCat(ctx, x, y, r, color, lx, ly, { paw = 0, happy = false } = {}) {
+function peekCat(ctx, x, y, r, color, lx, ly, { paw = 0, happy = false, face = null } = {}) {
   ctx.save();
+  if (drawFace(ctx, face, x, y, r, happy)) { drawPaws(ctx, x, y, r, color, paw); ctx.restore(); return; }
   catEars(ctx, x, y, r, color);
   ctx.fillStyle = color; ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.lineWidth = 4;
   ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -274,6 +303,11 @@ function peekCat(ctx, x, y, r, color, lx, ly, { paw = 0, happy = false } = {}) {
   for (const s of [-1, 1]) for (const k of [-1, 0, 1]) {
     ctx.beginPath(); ctx.moveTo(x + s * r * 0.3, y + r * 0.22 + k * 5); ctx.lineTo(x + s * r * 0.85, y + r * 0.16 + k * 9); ctx.stroke();
   }
+  drawPaws(ctx, x, y, r, color, paw);
+  ctx.restore();
+}
+
+function drawPaws(ctx, x, y, r, color, paw) {
   // paws resting on the bottom edge
   for (const s of [-1, 1]) {
     const up = s === 1 ? paw : 0;
@@ -283,7 +317,6 @@ function peekCat(ctx, x, y, r, color, lx, ly, { paw = 0, happy = false } = {}) {
     ctx.strokeStyle = 'rgba(0,0,0,.22)'; ctx.lineWidth = 2;
     for (const k of [-1, 1]) { ctx.beginPath(); ctx.moveTo(px + k * r * 0.09, py - r * 0.2); ctx.lineTo(px + k * r * 0.09, py - r * 0.04); ctx.stroke(); }
   }
-  ctx.restore();
 }
 
 function pawPrint(ctx, x, y, s, color, rot = 0) {
@@ -394,7 +427,7 @@ function laserGame(g) {
     ctx.globalAlpha = 1;
     bursts = bursts.filter((b) => b.a > 0);
     pawUp = Math.max(0, pawUp - dt * 4);
-    peekCat(ctx, W / 2, H - 48, 60, g.color, dot.x, dot.y, { paw: pawUp, happy: pawUp > 0.5 });
+    peekCat(ctx, W / 2, H - 48, 60, g.color, dot.x, dot.y, { paw: pawUp, happy: pawUp > 0.5, face: g.face });
     floaters = drawFloaters(ctx, floaters, dt);
     if (!running && el === 0) {
       ctx.fillStyle = '#6c757d'; ctx.font = '17px system-ui, sans-serif'; ctx.textAlign = 'center';
@@ -530,7 +563,7 @@ function miceGame(g) {
     });
     pawUp = Math.max(0, pawUp - dt * 4);
     const lk = look || { x: W / 2, y: H / 2 };
-    peekCat(ctx, W / 2, H - 46, 58, g.color, lk.x, lk.y, { paw: pawUp, happy: pawUp > 0.5 });
+    peekCat(ctx, W / 2, H - 46, 58, g.color, lk.x, lk.y, { paw: pawUp, happy: pawUp > 0.5, face: g.face });
     floaters = drawFloaters(ctx, floaters, dt);
     if (!running && el === 0) {
       ctx.fillStyle = '#6c757d'; ctx.font = '17px system-ui, sans-serif';
@@ -631,7 +664,7 @@ function memoryGame(g) {
     deck.forEach((c, i) => drawCard(ctx, c, L[i], dt));
     happy = Math.max(0, happy - dt);
     const lk = lookAt || { x: W / 2, y: H / 2 };
-    peekCat(ctx, W / 2, H - 42, 54, g.color, lk.x, lk.y, { paw: happy > 0.4 ? 1 : 0, happy: happy > 0 || result !== null });
+    peekCat(ctx, W / 2, H - 42, 54, g.color, lk.x, lk.y, { paw: happy > 0.4 ? 1 : 0, happy: happy > 0 || result !== null, face: g.face });
     floaters = drawFloaters(ctx, floaters, dt);
     if (result !== null) {
       ctx.fillStyle = '#2a9d8f'; ctx.font = 'bold 20px system-ui, sans-serif'; ctx.textAlign = 'center';

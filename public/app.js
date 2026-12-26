@@ -673,6 +673,7 @@ async function startGame(game) {
   try { ({ sid } = await api('/api/game/start', { chat: S.chat, game })); } catch (e) { toast(e.message); return; }
   runGame(game, {
     color: S.state.pet.look.fur,
+    pet: S.state.pet,
     onEnd: async (score) => {
       if (score === null) return;
       try {
