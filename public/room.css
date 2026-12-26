@@ -176,7 +176,7 @@
 .live-room:is([data-mood=idle],[data-mood=happy],[data-mood=pet],[data-mood=want]) .room-speech svg { display: block }
 .live-room[data-mood=sleep] .room-speech { top: 37%; left: 66%; transform: translateX(-50%) rotate(5deg) }
 .live-room[data-mood=eat] .room-speech { top: 35% }
-.room-stage .float-fx { z-index: 2; top: 56%; max-width: 90%; width: max-content; white-space: normal; text-align: center }
+.room-stage .float-fx { z-index: 2; top: 40%; paint-order: stroke fill; -webkit-text-stroke: 5px #fff; max-width: 90%; width: max-content; white-space: normal; text-align: center }
 
 .pet-panel {
   position: relative;

@@ -1,4 +1,5 @@
 import { petSVG } from './pet.js';
+import { catSVG, poseFor } from './cat-live.js';
 import { runGame } from './games.js';
 import { catSfx, sound } from './sfx.js';
 import {
@@ -66,12 +67,21 @@ function share(text) {
   if (tg?.openTelegramLink) tg.openTelegramLink(url); else window.open(url, '_blank');
 }
 
+// A still picture of a cat outside its room. The box with a kitten is still drawn by pet.js.
+let pics = 0;
+function catPic(pet, { size = 200, ...opts } = {}) {
+  if (pet.status === 'egg' || pet.stage === 0) return petSVG(pet, { size, ...opts });
+  const svg = catSVG({ health: 100, hunger: 100, ...pet }, poseFor({ health: 100, hunger: 100, mood: 60, ...pet }), `pic${++pics}`);
+  return svg.replace('<svg ', `<svg class="pet" width="${Math.round(size * 1.14)}" height="${Math.round(size * 1.055)}" `);
+}
+
 function floatFx(text, color = '#ff4d8d') {
   const wrap = document.querySelector('.pet-stage');
   if (!wrap) return;
   const el = document.createElement('div');
   el.className = 'float-fx';
   el.style.color = color;
+  el.style.marginLeft = `${Math.round(Math.random() * 120 - 60)}px`;
   el.textContent = text;
   wrap.appendChild(el);
   setTimeout(() => el.remove(), 1300);
@@ -218,7 +228,7 @@ function chatsScreen() {
   if (!chats.length) {
     // first visit: the whole screen is one action — send the box with a kitten to a group
     return `<div class="screen"><div class="card pet-stage box-stage" style="margin-top:20px">
-      <div class="pet-wrap rustle" data-a="addToGroup">${petSVG({ status: 'egg', look: randomLook() }, { size: 210, warmers: 0 })}</div>
+      <div class="pet-wrap rustle" data-a="addToGroup">${catPic({ status: 'egg', look: randomLook() }, { size: 210, warmers: 0 })}</div>
       <h2 class="pet-name">В коробке кто-то шуршит…</h2>
       <p class="muted" style="margin:4px 0 16px">Это котёнок, и ему нужен дом. Отправь коробку в свою группу — там котёнка приютят всем чатом: будете кормить, играть и откликаться на его «мяу».</p>
       <button class="btn block big-cta" data-a="addToGroup">📦 Отправить коробку в группу</button>
@@ -230,11 +240,11 @@ function chatsScreen() {
     </div></div>`;
   }
   return `<div class="screen">
-    <div class="center" style="margin:20px 0 10px">${petSVG({ look: randomLook(), stage: 3, mood: 90 }, { size: 150 })}</div>
+    <div class="center" style="margin:20px 0 10px">${catPic({ look: randomLook(), stage: 3, mood: 90 }, { size: 150 })}</div>
     <h2 class="center" style="margin:0 0 6px">Кошка чата</h2>
     <p class="center muted" style="margin:0 0 18px">Общая кошка для вашей группы. Она мяукает в чат, когда ей что-то нужно — выхаживайте её вместе и соревнуйтесь с другими чатами!</p>
     <div class="section-title">Твои котики</div>${chats.map((c) => `<button class="chat-item" data-a="pickChat" data-v="${c.chat_id}">
-      ${c.look ? petSVG({ look: c.look, stage: c.stage, status: c.status, mood: 80 }, { size: 46, animate: false }) : '<span style="font-size:36px">🐾</span>'}
+      ${c.look ? catPic({ look: c.look, stage: c.stage, status: c.status, mood: 80 }, { size: 46, animate: false }) : '<span style="font-size:36px">🐾</span>'}
       <div><b>${c.kind === 'pair' ? '💞 ' : ''}${esc(c.title)}</b><div class="muted">${c.pet_name ? esc(c.pet_name) : 'Пока без котика'}</div></div></button>`).join('')}
     <button class="btn block" style="margin-top:12px" data-a="addToGroup">📦 Отправить коробку в другую группу</button>
     ${PAIRS ? `<button class="btn blue block" style="margin-top:10px" data-a="createPair">💞 Котёнок на двоих</button>
@@ -253,14 +263,14 @@ function optChips(key) {
     return `<div class="opt-row"><div class="lbl">${L.title}: <b>${L[cur] || ''}</b></div><div class="chips" data-keep="${key}">${opts.map((v) => `<button class="swatch ${v === cur ? 'on' : ''}" title="${L[v] || ''}" style="background:${bg(v)}" data-a="setLook" data-v="${key}|${v}"></button>`).join('')}</div></div>`;
   }
   return `<div class="opt-row"><div class="lbl">${L.title}</div><div class="chips" data-keep="${key}">${opts.map((v) => `<button class="chip ${v === cur ? 'on' : ''}" data-a="setLook" data-v="${key}|${v}">
-    ${petSVG({ look: { ...S.ctor.look, [key]: v }, stage: 3, mood: 80 }, { size: 54, animate: false })}${L[v] || v}</button>`).join('')}</div></div>`;
+    ${catPic({ look: { ...S.ctor.look, [key]: v }, stage: 3, mood: 80 }, { size: 54, animate: false })}${L[v] || v}</button>`).join('')}</div></div>`;
 }
 
 function inviteScreen() {
   const inv = S.me.invite;
   if (inv.full) {
     const pet = inv.pet;
-    const art = pet && pet.status !== 'egg' ? petSVG({ ...pet, mood: 90 }, { size: 190 }) : petSVG({ status: 'egg', look: randomLook() }, { size: 200, warmers: 2 });
+    const art = pet && pet.status !== 'egg' ? catPic({ ...pet, mood: 90 }, { size: 190 }) : catPic({ status: 'egg', look: randomLook() }, { size: 200, warmers: 2 });
     return `<div class="screen"><div class="card pet-stage box-stage" style="margin-top:20px">
       <div class="pet-wrap">${art}</div>
       <h2 class="pet-name">💞 ${esc(inv.names.join(' и '))}</h2>
@@ -270,7 +280,7 @@ function inviteScreen() {
     </div></div>`;
   }
   return `<div class="screen"><div class="card pet-stage box-stage" style="margin-top:20px">
-    <div class="pet-wrap rustle">${petSVG({ status: 'egg', look: randomLook() }, { size: 200, warmers: 1 })}</div>
+    <div class="pet-wrap rustle">${catPic({ status: 'egg', look: randomLook() }, { size: 200, warmers: 1 })}</div>
     <h2 class="pet-name">💞 ${esc(inv.from)} зовёт тебя</h2>
     <p class="muted" style="margin:4px 0 14px">Растить котёнка вместе: кормить, играть, откликаться на его «мяу». Он будет писать вам обоим в личку.</p>
     <button class="btn block big-cta" data-a="acceptInvite">💞 Принять приглашение</button>
@@ -291,7 +301,7 @@ const askDm = () => { try { tg?.requestWriteAccess?.(() => {}); } catch {} };
 function departedCard() {
   const dep = S.state.departed || [];
   if (!dep.length) return '';
-  return `<div class="card"><h3>🧳 Уехали в другие группы</h3>${dep.map((d) => `<div class="hist-row">${petSVG({ look: d.look, stage: d.stage, status: 'alive', mood: 70 }, { size: 52, animate: false })}
+  return `<div class="card"><h3>🧳 Уехали в другие группы</h3>${dep.map((d) => `<div class="hist-row">${catPic({ look: d.look, stage: d.stage, status: 'alive', mood: 70 }, { size: 52, animate: false })}
     <div style="flex:1"><b>${esc(d.name)}</b> → «${esc(d.to)}»<div class="muted">${ago(d.at)} · унёс(ла): ${d.who ? `<b>${esc(d.who)}</b>` : '🔒 секрет'}</div></div>
     ${d.who ? '' : `<button class="btn small star" data-a="reveal" data-v="${d.id}">⭐ ${MOVE.revealStars}</button>`}</div>`).join('')}
     <p class="muted" style="margin:6px 0 0">Узнать, кто унёс, можно за звёзды — увидишь только ты 🤫</p></div>`;
@@ -304,14 +314,14 @@ function boxScreen() {
     <div class="topbar"><div class="chat-title"><b>${esc(S.state.chat?.title)}</b></div></div>
     ${pairInviteCard()}
     <div class="card pet-stage box-stage">
-      <div class="pet-wrap rustle" data-a="openBox">${petSVG({ status: 'egg', look: S.boxLook }, { size: 220, warmers: 0 })}</div>
+      <div class="pet-wrap rustle" data-a="openBox">${catPic({ status: 'egg', look: S.boxLook }, { size: 220, warmers: 0 })}</div>
       <h2 class="pet-name">Кто-то шуршит в коробке…</h2>
       <p class="muted" style="margin:4px 0 14px">${S.state.chat?.kind === 'pair' ? 'К вашему дому прибился бездомный котёнок и спрятался. Загляни — кто там?' : 'К вашему чату прибился бездомный котёнок и спрятался. Загляни — кто там?'}</p>
       <button class="btn block big-cta" data-a="openBox">📦 Открыть коробку</button>
       ${channelBtn()}
     </div>
     ${departedCard()}
-    ${mem.length ? `<div class="card"><h3>🕯️ Они жили у вас</h3><div class="memorial">${mem.map((m) => `<div class="m">${petSVG({ ...m, mood: 50 }, { size: 60, animate: false })}<div>${esc(m.name)}</div></div>`).join('')}</div><p class="muted" style="margin:6px 0 0">Ушли к соседке, которая их кормила. С новой кошкой будьте внимательнее 💛</p></div>` : ''}
+    ${mem.length ? `<div class="card"><h3>🕯️ Они жили у вас</h3><div class="memorial">${mem.map((m) => `<div class="m">${catPic({ ...m, mood: 50 }, { size: 60, animate: false })}<div>${esc(m.name)}</div></div>`).join('')}</div><p class="muted" style="margin:6px 0 0">Ушли к соседке, которая их кормила. С новой кошкой будьте внимательнее 💛</p></div>` : ''}
   </div>`;
 }
 
@@ -319,7 +329,7 @@ function customScreen() {
   const c = S.ctor;
   return `<div class="screen">
     <div class="topbar"><div class="chat-title">🎨 Собираем котёнка</div></div>
-    <div class="card"><div class="ctor-preview"><div class="pet-wrap">${petSVG({ look: c.look, stage: 1, mood: 85 }, { size: 170 })}</div></div>
+    <div class="card"><div class="ctor-preview"><div class="pet-wrap">${catPic({ look: c.look, stage: 1, mood: 85 }, { size: 170 })}</div></div>
       <div class="opt-row"><div class="lbl">Кто это</div><div class="chips">${[['f', '🐈 Кошечка'], ['m', '🐈‍⬛ Котик']].map(([v, t]) => `<button class="chip ${c.gender === v ? 'on' : ''}" style="flex-direction:row;padding:10px 14px;font-size:14px" data-a="setGender" data-v="${v}">${t}</button>`).join('')}</div></div>
       ${['fur', 'pattern', 'eyes', 'ears', 'coat', 'tail', 'nose'].map(optChips).join('')}</div>
     <p class="grow-note" style="margin:-4px 0 10px">Котёнок, собранный своими руками, — без породы (зато единственный такой). Породистые попадаются только в коробке 🎲</p>
@@ -336,7 +346,7 @@ function eggScreen() {
     <div class="topbar"><div class="chat-title"><b>${esc(S.state.chat?.title)}</b></div></div>
     ${invite}
     <div class="card pet-stage">
-      <div class="pet-wrap ${jump}" data-a="poke">${petSVG({ ...pet, status: 'alive', stage: 1, mood: 70 }, { size: 210 })}</div>
+      <div class="pet-wrap ${jump}" data-a="poke">${catPic({ ...pet, status: 'alive', stage: 1, mood: 70 }, { size: 210 })}</div>
       <h2 class="pet-name">${esc(pet.name)}</h2>
       ${breedBadge(pet)}
       <p class="muted" style="margin:4px 0 12px">{Выпрыгнул|Выпрыгнула} из коробки и осторожно осматривается. Чтобы {он остался|она осталась} в чате, {его|её} должны приласкать ${egg.need} разных человека</p>
@@ -515,7 +525,7 @@ function fairTab() {
     ${voteBlock()}
   </div>
   ${f.podium.length ? `<div class="card"><h3>🏅 Победители выставки ${MONTHS_GEN[prevIdx]}</h3>
-    <div class="podium">${[1, 0, 2].map((i) => f.podium[i]).map((r, j) => r ? `<div class="p">${petSVG({ look: r.look, stage: 3, mood: 90 }, { size: 74, animate: false })}<b>${esc(r.pet_name)}</b><span class="muted">${r.total}</span><div class="step" style="height:${[46, 64, 34][j]}px;background:${['#c0c0c0', '#ffc300', '#cd7f32'][j]}">${[2, 1, 3][j]}</div></div>` : '<div></div>').join('')}</div>
+    <div class="podium">${[1, 0, 2].map((i) => f.podium[i]).map((r, j) => r ? `<div class="p">${catPic({ look: r.look, stage: 3, mood: 90 }, { size: 74, animate: false })}<b>${esc(r.pet_name)}</b><span class="muted">${r.total}</span><div class="step" style="height:${[46, 64, 34][j]}px;background:${['#c0c0c0', '#ffc300', '#cd7f32'][j]}">${[2, 1, 3][j]}</div></div>` : '<div></div>').join('')}</div>
     ${f.myLast ? `<p style="margin:12px 0 0;font-weight:700">Ваш результат: ${f.myLast.rank} место · ${f.myLast.total} баллов</p>${JSON.parse(f.myLast.awards || '[]').map((a) => `<span class="medal">${esc(a.label)}</span>`).join(' ')}` : ''}
   </div>` : ''}
   <div class="card"><h3>📖 Как проходит выставка</h3>
@@ -529,7 +539,7 @@ function voteBlock() {
   if (p === undefined || p === null) { loadPair(); return '<p class="muted center">...</p>'; }
   if (!p.pair) return `<p class="muted center">Пока мало участников из других чатов. Позовите друзей завести кошек! 🐈</p><button class="btn secondary block" data-a="shareFair">📣 Пригласить</button>`;
   if (S.fair.votesToday >= S.fair.votesMax) return '<p class="center">На сегодня голоса закончились — возвращайся завтра! 💤</p>';
-  return `<div class="vote">${p.pair.map((c) => `<button class="vote-card" data-a="vote" data-v="${c.chat_id}">${petSVG({ ...c, status: 'alive', sleeping: false }, { size: 120, animate: false })}<span class="vn">${esc(c.name)}</span><span class="vc">${esc(c.title)}</span></button>`).join('')}</div>`;
+  return `<div class="vote">${p.pair.map((c) => `<button class="vote-card" data-a="vote" data-v="${c.chat_id}">${catPic({ ...c, status: 'alive', sleeping: false }, { size: 120, animate: false })}<span class="vn">${esc(c.name)}</span><span class="vc">${esc(c.title)}</span></button>`).join('')}</div>`;
 }
 
 function ownedInfo(pet, id, it) {
@@ -552,7 +562,7 @@ function shopTab() {
     wear: 'Наряд даёт баллы в категории «Красота» на выставке',
   };
   return `
-  <div class="card pet-stage"><div class="pet-wrap">${petSVG(petData(pet), { size: 150 })}</div></div>
+  <div class="card pet-stage"><div class="pet-wrap">${catPic(petData(pet), { size: 150 })}</div></div>
   <div class="shop-tabs" data-keep="shoptabs">${SHOP_TABS.map((t) => `<button class="chip ${t.kind === kind ? 'on' : ''}" data-a="shopTab" data-v="${t.kind}">${t.name}</button>`).join('')}</div>
   <p class="muted" style="margin:0 4px 6px">${hints[kind]}</p>
   <p class="grow-note" style="margin:0 4px 10px">🌱 Подрастёт — появятся новые вещи</p>

@@ -142,7 +142,7 @@ test('other messages: the news is on the first line and the cat adds its own wor
     const spoken = (moment, text) => pet.traits.some((t) => text.includes(g(gender, v.MOMENTS[moment][t])));
     const first = (text) => text.split('\n')[0];
     let m = sent.at(-1).text;
-    assert.match(first(m), /приютили Пельмень/);
+    assert.match(first(m), /Пельмень теперь дома/);
     assert.ok(spoken('hatched', m), m);
 
     game.mischief(game.getChat(-1), game.getPet(-1), Date.now());

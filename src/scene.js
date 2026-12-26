@@ -27,7 +27,7 @@ export function drawCat(pet, { x = W / 2, y = FLOOR, size = 2.95, pose = 'sit' }
   const state = calm && pet.mood < 30 ? 'sad' : { sit: 'idle', meow: 'want', content: 'happy' }[pose] ?? pose;
   const svg = catSVG(pet, state, 'chat');
   const inner = svg.slice(svg.indexOf('>') + 1, svg.lastIndexOf('</svg>'));
-  const k = size * 0.6; // the live cat is drawn on a larger grid
+  const k = size * 0.5; // the live cat is drawn on a larger grid
   return `<g transform="translate(${x} ${y}) scale(${k})" stroke-linejoin="round" stroke-linecap="round">${inner}</g>`;
 }
 

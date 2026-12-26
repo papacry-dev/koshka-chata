@@ -297,7 +297,7 @@ export class Game {
         const tr = pet.traits.map((k) => `${TRAITS[k].emoji} ${TRAITS[k].name}`).join(', ');
         const bi = breedInfo(pet.breed);
         const breedLine = ['rare', 'veryrare', 'legendary'].includes(bi.tier) ? `\n🏅 Порода: ${bi.title} — ${bi.name.toLowerCase()}${bi.tier === 'legendary' ? ', встречается 1 раз из 100!' : '!'}` : bi.tier === 'mix' ? `\n🧬 ${bi.title}` : '';
-        this.notify(chatId, `🏠 Вы приютили ${pet.name}!\n«${voice.own('hatched', pet, this.rnd)}»\n\nТеперь {он — кот|она — кошка} этого чата 🐈${breedLine}\nХарактер: ${tr}\n\nЖдите «мяу» и откликайтесь кнопкой. Кормите, играйте, убирайте лоток: у каждого свой лимит заботы в день.`, { button: 'Познакомиться', kind: 'always', moment: { kind: 'adopted' } });
+        this.notify(chatId, `🏠 ${pet.name} теперь дома!\n«${voice.own('hatched', pet, this.rnd)}»\n\nТеперь {он — кот|она — кошка} этого чата 🐈${breedLine}\nХарактер: ${tr}\n\nЖдите «мяу» и откликайтесь кнопкой. Кормите, играйте, убирайте лоток: у каждого свой лимит заботы в день.`, { button: 'Познакомиться', kind: 'always', moment: { kind: 'adopted' } });
         return { hatched: true };
       }
       return { hatched: false, warmers: warmers.length, need: config.hatchWarmers };
