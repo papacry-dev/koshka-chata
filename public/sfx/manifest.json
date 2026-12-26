@@ -1,0 +1,165 @@
+{
+ "theme": null,
+ "format": "webm",
+ "formats": [
+  "webm",
+  "mp3"
+ ],
+ "sounds": [
+  {
+   "name": "meow1",
+   "file": "meow1.webm",
+   "files": [
+    "meow1.webm",
+    "meow1.mp3"
+   ],
+   "sound": "cat/meow",
+   "dur_s": 1.656,
+   "lufs_max": -14.0,
+   "loop": false,
+   "ok": true,
+   "member": {
+    "n": 4,
+    "of": 5,
+    "recording": "recording 4 of 5"
+   }
+  },
+  {
+   "name": "meow2",
+   "file": "meow2.webm",
+   "files": [
+    "meow2.webm",
+    "meow2.mp3"
+   ],
+   "sound": "cat/meow",
+   "dur_s": 1.013,
+   "lufs_max": -14.0,
+   "loop": false,
+   "ok": true,
+   "member": {
+    "n": 1,
+    "of": 5,
+    "recording": "recording 1 of 5"
+   }
+  },
+  {
+   "name": "meow3",
+   "file": "meow3.webm",
+   "files": [
+    "meow3.webm",
+    "meow3.mp3"
+   ],
+   "sound": "cat/meow",
+   "dur_s": 2.043,
+   "lufs_max": -14.0,
+   "loop": false,
+   "ok": true,
+   "member": {
+    "n": 3,
+    "of": 5,
+    "recording": "recording 3 of 5"
+   }
+  },
+  {
+   "name": "purr",
+   "file": "purr.webm",
+   "files": [
+    "purr.webm",
+    "purr.mp3"
+   ],
+   "sound": "cat/purr",
+   "dur_s": 2.873,
+   "lufs_max": -15.0,
+   "loop": false,
+   "ok": true,
+   "member": {
+    "n": 1,
+    "of": 1,
+    "recording": "recording 1 of 1"
+   }
+  },
+  {
+   "name": "crunch",
+   "file": "crunch.webm",
+   "files": [
+    "crunch.webm",
+    "crunch.mp3"
+   ],
+   "sound": "step/gravel",
+   "dur_s": 0.314,
+   "lufs_max": -15.1,
+   "loop": false,
+   "ok": true
+  },
+  {
+   "name": "pour",
+   "file": "pour.webm",
+   "files": [
+    "pour.webm",
+    "pour.mp3"
+   ],
+   "sound": "coins/handful",
+   "dur_s": 0.607,
+   "lufs_max": -14.0,
+   "loop": false,
+   "ok": true
+  },
+  {
+   "name": "squeak",
+   "file": "squeak.webm",
+   "files": [
+    "squeak.webm",
+    "squeak.mp3"
+   ],
+   "sound": "toy/squeak",
+   "dur_s": 0.565,
+   "lufs_max": -14.0,
+   "loop": false,
+   "ok": true,
+   "member": {
+    "n": 1,
+    "of": 2,
+    "recording": "recording 1 of 2"
+   }
+  },
+  {
+   "name": "bell",
+   "file": "bell.webm",
+   "files": [
+    "bell.webm",
+    "bell.mp3"
+   ],
+   "sound": "keys/jingle",
+   "dur_s": 0.723,
+   "lufs_max": -14.0,
+   "loop": false,
+   "ok": true
+  },
+  {
+   "name": "litter",
+   "file": "litter.webm",
+   "files": [
+    "litter.webm",
+    "litter.mp3"
+   ],
+   "sound": "swipe/paper",
+   "dur_s": 0.672,
+   "lufs_max": -19.2,
+   "loop": false,
+   "ok": true
+  },
+  {
+   "name": "chirp",
+   "file": "chirp.webm",
+   "files": [
+    "chirp.webm",
+    "chirp.mp3"
+   ],
+   "sound": "ui_pop/blip",
+   "dur_s": 0.118,
+   "lufs_max": -19.2,
+   "loop": false,
+   "ok": true
+  }
+ ]
+}

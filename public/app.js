@@ -1,5 +1,6 @@
 import { petSVG } from './pet.js';
 import { runGame } from './games.js';
+import { catSfx, sound } from './sfx.js';
 import {
   LOOK, LOOK_LABELS, randomLook, randomName, randomGender, g, MOVE, ITEMS, SHOP_TABS, RARITY, TRAITS, WANTS, LIMITS, STAGES, HABITS, BRANCHES, GAMES, GROW_DAYS, breedInfo, FAIR_CATEGORIES, FAIR_WEIGHTS, REWARDED_GAMES_PER_DAY,
 } from './shared.js';
@@ -295,7 +296,7 @@ function mainScreen() {
   const body = { pet: petTab, games: gamesTab, fair: fairTab, shop: shopTab }[S.tab]();
   const tabs = [['pet', '🐈', 'Кошка'], ['games', '🎮', 'Игры'], ['fair', '🏆', 'Выставка'], ['shop', '🛍️', 'Магазин']];
   return `<div class="screen">
-    <div class="topbar"><div class="chat-title"><span data-a="switchChat">⇄ </span><b>${esc(S.state.chat?.title)}</b></div><div class="coins">🪙 ${S.state.pet.coins}</div></div>
+    <div class="topbar"><div class="chat-title"><span data-a="switchChat">⇄ </span><b>${esc(S.state.chat?.title)}</b></div><div class="row" style="gap:6px;align-items:center"><button class="sound-btn" data-a="toggleSound" title="Звук">${sound.on ? '🔊' : '🔇'}</button><div class="coins">🪙 ${S.state.pet.coins}</div></div></div>
     ${body}
   </div>
   <nav class="tabbar">${tabs.map(([k, e, t]) => `<button class="tab ${S.tab === k ? 'on' : ''}" data-a="tab" data-v="${k}"><span class="em">${e}</span>${t}</button>`).join('')}</nav>`;
@@ -513,6 +514,7 @@ async function loadPair() {
 const handlers = {
   pickChat: (v) => guarded(async () => { S.chat = Number(v); S.ctor = null; S.boxLook = null; S.tour = S.fair = S.pair = null; S.tab = 'pet'; await loadState(); }),
   openChannel: () => { const u = `https://t.me/${S.me.bot}?start=sub`; haptic(); u.startsWith('https://t.me/') && tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u, '_blank'); },
+  toggleSound: () => { sound.on = !sound.on; haptic(); render(); toast(sound.on ? '🔊 Звук включён' : '🔇 Без звука'); },
   switchChat: () => { S.chat = null; S.state = null; render(); },
   addToGroup: () => {
     const url = `https://t.me/${S.me.bot}?startgroup=cat`;
@@ -520,7 +522,7 @@ const handlers = {
     tg?.openTelegramLink ? tg.openTelegramLink(url) : window.open(url);
   },
   tab: (v) => { S.tab = v; haptic(); if (v === 'games') S.tour = null; if (v === 'fair') { S.fair = null; S.pair = null; } render(); window.scrollTo(0, 0); },
-  poke: () => { poke(); haptic('soft'); const p = S.state.pet; if (p.status === 'alive') floatFx(p.sleeping ? '💤' : ['💗', 'мрр', '✨', 'мяу'][Math.floor(Math.random() * 4)]); },
+  poke: () => { poke(); haptic('soft'); const p = S.state.pet; catSfx.tap(p); if (p.status === 'alive') floatFx(p.sleeping ? '💤' : ['💗', 'мрр', '✨', 'мяу'][Math.floor(Math.random() * 4)]); },
   shopTab: (v) => { S.shopTab = v; haptic(); render(); },
   createPair: () => guarded(async () => {
     askDm();
@@ -576,7 +578,7 @@ const handlers = {
   },
   want: (id) => guarded(async () => {
     const r = await api('/api/want', { chat: S.chat, id: Number(id) });
-    S.state = r.state; hapticN('success'); render(); poke(); floatFx(r.done ? '😻' : '💗'); toast(r.toast);
+    S.state = r.state; hapticN('success'); render(); r.done ? catSfx.pet(S.state.pet) : catSfx.tap(S.state.pet); poke(); floatFx(r.done ? '😻' : '💗'); toast(r.toast);
   }),
   buyStars: (id) => buyStars(id, '⭐ Спасибо! Подарок уже у {кота|кошки} 😻'),
 
@@ -587,9 +589,9 @@ const handlers = {
   },
   openBox: () => guarded(async () => {
     S.state = await api('/api/create', { chat: S.chat, random: true });
-    S.boxLook = null; S.jump = true; hapticN('success'); render(); rareToast();
+    S.boxLook = null; S.jump = true; hapticN('success'); render(); rareToast(); catSfx.hatch();
   }),
-  reroll: () => guarded(async () => { S.state = await api('/api/restyle', { chat: S.chat, random: true }); S.jump = true; haptic('medium'); render(); rareToast(); }),
+  reroll: () => guarded(async () => { S.state = await api('/api/restyle', { chat: S.chat, random: true }); S.jump = true; haptic('medium'); render(); rareToast(); catSfx.hatch(); }),
   rename: () => {
     const pet = S.state.pet;
     openSheet(`<h3>✏️ Как назовём?</h3><input class="name-input" id="newName" maxlength="20" value="${esc(pet.name)}">
@@ -635,6 +637,7 @@ const handlers = {
   warm: () => guarded(async () => {
     const r = await api('/api/warm', { chat: S.chat });
     S.state = r.state; hapticN('success'); render();
+    r.hatched ? catSfx.hatch() : catSfx.warm();
     toast(r.hatched ? '🏠 Приютили! Теперь это {кот|кошка} чата' : `🤲 Мрр! ${r.warmers}/${r.need}`);
   }),
   shareEgg: () => share(`🥺 К нашему чату прибился котёнок «${S.state.pet.name}»! Зайди приласкать — нужно, чтобы он решился остаться 🐈`),
@@ -697,6 +700,7 @@ async function doAct(kind, item) {
     S.state = r.state;
     render();
     hapticN('success');
+    catSfx[kind]?.(S.state.pet);
     poke();
     floatFx(r.msg);
     if (r.want?.toast) setTimeout(() => toast(`«Мяу» услышано! ${r.want.toast}`), 300);

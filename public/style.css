@@ -290,3 +290,6 @@ input { font: inherit; }
 
 /* «Подписаться на разработчика» — заметная, но второстепенная */
 .channel-btn { margin-top: 12px; font-size: 15px; }
+
+/* sound on/off */
+.sound-btn { background: none; border: 0; font-size: 20px; padding: 4px; cursor: pointer; line-height: 1; }
