@@ -48,11 +48,13 @@ test('neglected pet gets sick, then leaves; chat can start over', () => {
   const { game, sent, mk } = setup();
   const pet = mk(-1);
   const t0 = Date.now();
-  game.getPet(-1, t0 + 30 * HOUR);
-  assert.ok(game.loadPet(-1).health < 100);
-  assert.ok(sent.some((m) => /заболел/.test(m.text)));
-  game.getPet(-1, t0 + 6 * DAY);
+  game.getPet(-1, t0 + 24 * HOUR);
+  assert.ok(game.loadPet(-1), 'a day without care is not fatal');
+  let h = 24;
+  while (game.loadPet(-1) && h < 6 * 24) game.getPet(-1, t0 + ++h * HOUR); // somebody opens the app every hour, nobody cares
+  assert.ok(sent.some((m) => /заболел/.test(m.text)), 'the chat is warned first');
   assert.equal(game.loadPet(-1), null);
+  assert.ok(h >= 36 && h <= 72, `full neglect takes ~2–3 days, took ${h}h`);
   assert.ok(sent.some((m) => /ушла|ушёл/.test(m.text)));
   game.createPet(-1, 1, { random: true });
   assert.notEqual(game.loadPet(-1).id, pet.id);
@@ -185,6 +187,8 @@ test('shop: free basics, coins for uncommon, stars for rare; toys wear out', () 
   game.buy(-1, 1, 'scratcher');
   assert.throws(() => game.buy(-1, 1, 'scratcher'), /Уже есть/);
 
+  assert.throws(() => game.createPurchase(-1, 2, 'tray_smart'), /подрастёт/);
+  game.db.prepare('UPDATE pets SET hatched_at = ? WHERE chat_id = -1').run(Date.now() - 30 * DAY);
   const p = game.createPurchase(-1, 2, 'tray_smart');
   assert.equal(p.amount, ITEMS.tray_smart.price.stars);
   assert.equal(game.checkPurchase(p.id, 2, p.amount), null);
@@ -292,7 +296,7 @@ test('switching the kitten to a tomcat swaps a stock female name', () => {
   assert.equal(game.loadPet(-1).name, 'Зефир'); // custom names stay
 });
 
-test('age: kittens grow every week, stages follow age, habits and games unlock', () => {
+test('age: kittens grow every 5 days, stages follow age, habits and games unlock', () => {
   const { game, sent, mk } = setup();
   mk(-1);
   assert.throws(() => game.startGame(-1, 1, 'power'), /мал/);
@@ -308,7 +312,8 @@ test('age: kittens grow every week, stages follow age, habits and games unlock',
   assert.equal(grown.counters.grown, 1);
   assert.ok(grown.counters.size > 10);
   assert.ok(sent.some((m) => /День роста/.test(m.text) && /Подросток|подросток/.test(m.text)));
-  assert.equal(sent.filter((m) => /Лазерная точка/.test(m.text)).length, 1, 'day-3 game announced once');
+  assert.equal(sent.filter((m) => /Прыжок на шкаф/.test(m.text)).length, 1, 'day-5 game announced once');
+  assert.ok(sent.some((m) => /В магазине появилось/.test(m.text)), 'new shop items announced');
   assert.ok(game.hasHabit(grown, 'door'));
   assert.equal(game.state(-1, 1).pet.age.days, 8);
   game.lifeTick(game.getChat(-1), game.getPet(-1), t0 + 60e3, 12);

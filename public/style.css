@@ -279,3 +279,5 @@ input { font: inherit; }
 .dev-log .msg { background: #eef4ff; border-radius: 14px 14px 14px 4px; padding: 8px 10px; font-size: 13px; }
 .dev-log .msg span { display: block; color: var(--muted); font-size: 11px; margin-top: 4px; text-align: right; }
 .invite-card { background: linear-gradient(135deg, #ffe3ef, #f1e4ff); border: 2px solid #ffc6e0; }
+.grow-note { color: var(--muted); font-size: 12px; text-align: center; margin: 8px 0 0; opacity: .85; }
+.item2.locked { opacity: .55; }

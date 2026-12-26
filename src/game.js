@@ -171,7 +171,7 @@ export class Game {
       if (!asleep && pet.energy < 8) { pet.sleep_until = t + step + 2 * HOUR; asleep = true; }
 
       const low = [pet.hunger, pet.mood, pet.clean].filter((v) => v < 15).length;
-      if (low) pet.health = clamp(pet.health - 3 * low * h);
+      if (low) pet.health = clamp(pet.health - 1.2 * low * h); // full neglect → gone in ~2–3 days
       else if (Math.min(pet.hunger, pet.mood, pet.clean) > 40) pet.health = clamp(pet.health + (this.has(pet, 'fountain') ? 4 : 2) * h);
       if (pet.mood < 25) pet.counters.neglect = (pet.counters.neglect || 0) + h;
 
@@ -440,6 +440,7 @@ export class Game {
     if (!item || !item.price) fail('Это не продаётся');
     if (currency === 'coins' && !item.price.coins) fail('Это покупается за звёзды ⭐');
     if (currency === 'stars' && !item.price.stars) fail('Это покупается за монетки');
+    if (item.day && this.ageDays(pet) < item.day) fail(this.say(pet, `Появится, когда {котик|кошечка} подрастёт (с ${item.day}-го дня)`));
     if (['wear', 'home', 'tray'].includes(item.kind) && pet.items.includes(itemId)) fail('Уже есть');
     if (item.kind === 'toy' && item.uses === 0 && pet.toys[itemId] === -1) fail('Уже есть');
     return item;
@@ -527,7 +528,8 @@ export class Game {
   startGame(chatId, userId, game) {
     if (!GAMES[game]) fail('Нет такой игры');
     const pet = this.getPet(chatId);
-    if (!pet || pet.status !== 'alive') fail('Сначала приютите котёнка');
+    if (!pet || pet.status === 'gone') fail('Сначала приютите котёнка');
+    // while the kitten waits in the box, the first games are already playable
     if (!this.gameUnlocked(pet, game)) fail(this.say(pet, `${pet.name} ещё мал{|а} для этой игры — откроется на ${GAMES[game].day}-й день`));
     const sid = crypto.randomBytes(12).toString('hex');
     this.db.prepare('INSERT INTO game_sessions (sid, chat_id, user_id, game, started_at) VALUES (?, ?, ?, ?, ?)')

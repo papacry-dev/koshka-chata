@@ -1,6 +1,6 @@
-// Возраст: еженедельный «день роста», стадии по возрасту, привычки, которые появляются со временем.
+// Возраст: «день роста» каждые GROW_DAYS дней, стадии по возрасту, привычки, которые появляются со временем.
 import { DAY } from './config.js';
-import { STAGES, BRANCHES, HABITS, GAMES, stageForWeek, g } from '../public/shared.js';
+import { STAGES, BRANCHES, HABITS, GAMES, ITEMS, GROW_DAYS, stageForGrowth, g } from '../public/shared.js';
 
 const START_SIZE = 10; // см
 const FORTUNES = [
@@ -27,13 +27,13 @@ export function installAge(Game) {
     /** Weekly growth: size grows (more with good care), the stage follows the age. */
     grow(pet, now = Date.now()) {
       if (pet.status !== 'alive' || !pet.hatched_at) return false;
-      const weeks = Math.floor(this.ageDays(pet, now) / 7);
+      const periods = Math.floor(this.ageDays(pet, now) / GROW_DAYS);
       const c = pet.counters;
       c.grown ??= 0;
       c.size ??= START_SIZE;
-      if (c.grown >= weeks) return false;
-      const ageBefore = c.grown * 7;
-      while (c.grown < weeks) {
+      if (c.grown >= periods) return false;
+      const startedAt = c.grown;
+      while (c.grown < periods) {
         c.grown += 1;
         const care = c.wk_h > 0 ? c.wk_sum / c.wk_h : 60; // 0..100: average of mood, health, hunger during the week
         const base = c.grown <= 3 ? 4 : c.grown <= 8 ? 2 : 0.4;
@@ -41,8 +41,8 @@ export function installAge(Game) {
         c.size = Math.round((c.size + cm) * 10) / 10;
         c.wk_sum = 0; c.wk_h = 0;
         const oldStage = pet.stage;
-        pet.stage = Math.max(pet.stage, stageForWeek(c.grown));
-        let t = `📏 День роста! ${pet.name} уже ${c.grown} нед. — подрос{|ла} на ${cm} см (теперь ${c.size} см).`;
+        pet.stage = Math.max(pet.stage, stageForGrowth(c.grown));
+        let t = `📏 День роста! ${pet.name} уже ${c.grown * GROW_DAYS} дн. — подрос{|ла} на ${cm} см (теперь ${c.size} см).`;
         t += care >= 70 ? ' Отличный уход — растёт крепк{им|ой} 💪' : care >= 45 ? '' : ' Маловато заботы — растёт медленнее 😿';
         if (pet.stage !== oldStage) {
           t += `\n\n🎉 Теперь {он|она} — ${STAGES[pet.stage].name.toLowerCase()}!`;
@@ -52,14 +52,16 @@ export function installAge(Game) {
             if (pet.branch) t += ` По характеру — ${b.emoji} ${b.name} (${b.desc.toLowerCase()}).`;
           }
         }
-        const dayNow = c.grown * 7;
+        const dayNow = c.grown * GROW_DAYS;
         c.seenDay = Math.max(c.seenDay || 0, dayNow); // the weekly message already lists what opened this week
-        const prevDay = dayNow - 7;
+        const prevDay = dayNow - GROW_DAYS;
         const habits = HABITS.filter((h) => h.day > prevDay && h.day <= dayNow);
         const games = Object.values(GAMES).filter((gm) => gm.day > prevDay && gm.day <= dayNow);
         if (habits.length) t += `\n\n✨ Новые привычки:\n${habits.map((h) => `${h.emoji} ${h.name}`).join('\n')}`;
         if (games.length) t += `\n\n🎮 Открылась мини-игра: ${games.map((gm) => `${gm.emoji} ${gm.name}`).join(', ')}`;
-        if (c.grown > ageBefore / 7 + 3) continue; // after a long downtime don't spam the chat with every missed week
+        const items = Object.values(ITEMS).filter((it) => it.day > prevDay && it.day <= dayNow);
+        if (items.length) t += `\n\n🛍 В магазине появилось: ${items.map((it) => `${it.emoji} ${it.name}`).join(', ')}`;
+        if (c.grown > startedAt + 3) continue; // after a long downtime don't spam the chat with every missed week
         this.notify(pet.chat_id, g(pet.gender, t), { button: 'Посмотреть' });
       }
       return true;
@@ -72,9 +74,11 @@ export function installAge(Game) {
       c.seenDay ??= 0;
       if (day <= c.seenDay) return;
       const items = [
-        ...HABITS.filter((h) => h.day > c.seenDay && h.day <= day && h.day % 7 !== 0).map((h) => `✨ Новая привычка: ${h.emoji} ${h.name}`),
-        ...Object.values(GAMES).filter((gm) => gm.day > c.seenDay && gm.day <= day && gm.day % 7 !== 0).map((gm) => `🎮 Открылась мини-игра: ${gm.emoji} ${gm.name}`),
+        ...HABITS.filter((h) => h.day > c.seenDay && h.day <= day && h.day % GROW_DAYS !== 0).map((h) => `✨ Новая привычка: ${h.emoji} ${h.name}`),
+        ...Object.values(GAMES).filter((gm) => gm.day > c.seenDay && gm.day <= day && gm.day % GROW_DAYS !== 0).map((gm) => `🎮 Открылась мини-игра: ${gm.emoji} ${gm.name}`),
       ];
+      const newItems = Object.values(ITEMS).filter((it) => it.day > c.seenDay && it.day <= day && it.day % GROW_DAYS !== 0);
+      if (newItems.length) items.push(`🛍 В магазине появилось: ${newItems.map((it) => `${it.emoji} ${it.name}`).join(', ')}`);
       c.seenDay = day;
       if (items.length) this.notify(pet.chat_id, g(pet.gender, `🐾 ${pet.name} взрослеет!\n\n${items.join('\n')}`), { button: 'Посмотреть' });
     },
@@ -84,10 +88,10 @@ export function installAge(Game) {
     ageInfo(pet, now = Date.now()) {
       const days = this.ageDays(pet, now);
       const c = pet.counters;
-      const nextGrow = pet.hatched_at ? pet.hatched_at + (Math.floor(days / 7) + 1) * 7 * DAY : null;
+      const nextGrow = pet.hatched_at ? pet.hatched_at + (Math.floor(days / GROW_DAYS) + 1) * GROW_DAYS * DAY : null;
       return {
         days: Math.floor(days), size: c.size ?? START_SIZE, weeks: c.grown ?? 0,
-        nextGrowAt: nextGrow, weekProgress: (days % 7) / 7,
+        nextGrowAt: nextGrow, weekProgress: (days % GROW_DAYS) / GROW_DAYS,
         care: c.wk_h > 0 ? Math.round(c.wk_sum / c.wk_h) : null,
       };
     },

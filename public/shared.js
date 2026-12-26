@@ -75,6 +75,7 @@ export const RARITY = {
   legendary: { name: 'Легендарное', color: '#f4a100' },
 };
 
+// day: с какого дня жизни питомца вещь появляется в магазине (растёт — появляются новые вещи).
 // kind: food (расходуется, pack штук за покупку), toy (uses — сколько игр выдержит; 0 = вечная),
 // tray (лоток: множитель скорости загрязнения), boost (временный, days), home (мебель навсегда), wear (одежда).
 // price: { coins } или { stars }; без price — есть у каждой кошки с самого начала.
@@ -85,39 +86,39 @@ export const ITEMS = {
   chicken:  { kind: 'food', rarity: 'uncommon', name: 'Куриная грудка', emoji: '🍗', hunger: 35, mood: 8, health: 3, pack: 3, price: { coins: 25 }, desc: 'Белок на здоровье' },
   pate:     { kind: 'food', rarity: 'rare', name: 'Паштет из кролика', emoji: '🐇', hunger: 35, mood: 15, health: 6, pack: 5, price: { stars: 3 }, desc: 'Угощение для гурманов' },
   shrimp:   { kind: 'food', rarity: 'rare', name: 'Королевские креветки', emoji: '🍤', hunger: 25, mood: 22, pack: 5, price: { stars: 6 }, desc: 'Мурчит от восторга' },
-  salmon:   { kind: 'food', rarity: 'epic', name: 'Стейк лосося', emoji: '🐟', hunger: 45, mood: 28, health: 12, xp: 20, pack: 5, price: { stars: 15 }, desc: 'Рыбный ужин: опыт и крепкое здоровье' },
-  catnip:   { kind: 'food', rarity: 'epic', name: 'Кошачья мята', emoji: '🌿', hunger: 0, mood: 40, energy: 20, pack: 3, price: { stars: 9 }, desc: 'Кайф и тыгыдык на весь день' },
-  tuna:     { kind: 'food', rarity: 'legendary', name: 'Тунец блюфин', emoji: '🍣', hunger: 50, mood: 45, health: 20, xp: 50, feast: true, pack: 3, price: { stars: 39 }, desc: 'Праздник: сутки кошка почти не грустит и не голодает' },
+  salmon:   { day: 5, kind: 'food', rarity: 'epic', name: 'Стейк лосося', emoji: '🐟', hunger: 45, mood: 28, health: 12, xp: 20, pack: 5, price: { stars: 15 }, desc: 'Рыбный ужин: опыт и крепкое здоровье' },
+  catnip:   { day: 10, kind: 'food', rarity: 'epic', name: 'Кошачья мята', emoji: '🌿', hunger: 0, mood: 40, energy: 20, pack: 3, price: { stars: 9 }, desc: 'Кайф и тыгыдык на весь день. Котята к ней равнодушны' },
+  tuna:     { day: 15, kind: 'food', rarity: 'legendary', name: 'Тунец блюфин', emoji: '🍣', hunger: 50, mood: 45, health: 20, xp: 50, feast: true, pack: 3, price: { stars: 39 }, desc: 'Праздник: сутки кошка почти не грустит и не голодает' },
   // Игрушки
   paper:    { kind: 'toy', rarity: 'common', name: 'Бумажный шарик', emoji: '📄', mood: 10, desc: 'Шуршит, катится — восторг' },
   mouse:    { kind: 'toy', rarity: 'uncommon', name: 'Мышка-погремушка', emoji: '🐭', mood: 15, agility: 0.2, uses: 20, price: { coins: 30 }, desc: '20 игр' },
   feather:  { kind: 'toy', rarity: 'uncommon', name: 'Пёрышко', emoji: '🪶', mood: 16, agility: 0.25, uses: 25, price: { coins: 45 }, desc: '25 игр' },
-  wand:     { kind: 'toy', rarity: 'rare', name: 'Удочка-дразнилка', emoji: '🎣', mood: 22, agility: 0.4, uses: 40, price: { stars: 6 }, desc: '40 игр, тренирует прыжки' },
-  laser:    { kind: 'toy', rarity: 'rare', name: 'Лазерная указка', emoji: '🔴', mood: 25, agility: 0.5, uses: 50, price: { stars: 12 }, desc: '50 игр, сводит с ума' },
-  tunnel:   { kind: 'toy', rarity: 'epic', name: 'Шуршащий тоннель', emoji: '🌀', mood: 28, agility: 0.5, uses: 0, price: { stars: 25 }, desc: 'Прятки без конца' },
-  robofish: { kind: 'toy', rarity: 'legendary', name: 'Рыбка-робот', emoji: '🐠', mood: 35, agility: 0.8, strength: 0.4, uses: 0, price: { stars: 69 }, desc: 'Вечная любимица, лучшая из игрушек' },
+  wand:     { day: 3, kind: 'toy', rarity: 'rare', name: 'Удочка-дразнилка', emoji: '🎣', mood: 22, agility: 0.4, uses: 40, price: { stars: 6 }, desc: '40 игр, тренирует прыжки' },
+  laser:    { day: 5, kind: 'toy', rarity: 'rare', name: 'Лазерная указка', emoji: '🔴', mood: 25, agility: 0.5, uses: 50, price: { stars: 12 }, desc: '50 игр, сводит с ума' },
+  tunnel:   { day: 10, kind: 'toy', rarity: 'epic', name: 'Шуршащий тоннель', emoji: '🌀', mood: 28, agility: 0.5, uses: 0, price: { stars: 25 }, desc: 'Прятки без конца' },
+  robofish: { day: 20, kind: 'toy', rarity: 'legendary', name: 'Рыбка-робот', emoji: '🐠', mood: 35, agility: 0.8, strength: 0.4, uses: 0, price: { stars: 69 }, desc: 'Вечная любимица, лучшая из игрушек' },
   // Лотки
   tray:       { kind: 'tray', rarity: 'common', name: 'Обычный лоток', emoji: '🟫', dirt: 1, desc: 'Стоит в уголке и ждёт уборки' },
   tray_house: { kind: 'tray', rarity: 'uncommon', name: 'Лоток-домик', emoji: '🏠', dirt: 0.8, price: { coins: 100 }, desc: 'Уютнее, грязь копится на 20% дольше' },
   silica:     { kind: 'boost', rarity: 'rare', name: 'Силикагель на месяц', emoji: '💎', dirt: 0.6, days: 30, price: { stars: 9 }, desc: 'Месяц свежести: уборка нужна реже' },
-  tray_smart: { kind: 'tray', rarity: 'epic', name: 'Умный лоток', emoji: '🤖', dirt: 0.5, price: { stars: 35 }, desc: 'Пачкается вдвое реже' },
-  tray_gold:  { kind: 'tray', rarity: 'legendary', name: 'Золотой самоочищающийся трон', emoji: '👑', dirt: 0.25, price: { stars: 99 }, desc: 'Уборка почти не нужна. Роскошь!' },
+  tray_smart: { day: 10, kind: 'tray', rarity: 'epic', name: 'Умный лоток', emoji: '🤖', dirt: 0.5, price: { stars: 35 }, desc: 'Пачкается вдвое реже' },
+  tray_gold:  { day: 20, kind: 'tray', rarity: 'legendary', name: 'Золотой самоочищающийся трон', emoji: '👑', dirt: 0.25, price: { stars: 99 }, desc: 'Уборка почти не нужна. Роскошь!' },
   // Дом
   scratcher: { kind: 'home', rarity: 'uncommon', name: 'Когтеточка', emoji: '🪵', price: { coins: 60 }, desc: 'Больше не дерёт диван' },
   bed:       { kind: 'home', rarity: 'uncommon', name: 'Лежанка', emoji: '🛏️', price: { coins: 90 }, desc: 'Высыпается быстрее' },
-  window:    { kind: 'home', rarity: 'rare', name: 'Гамак на окне', emoji: '🪟', price: { stars: 15 }, desc: 'Смотрит на птичек: грустит медленнее' },
-  tree:      { kind: 'home', rarity: 'epic', name: 'Кошачье дерево', emoji: '🌳', price: { stars: 29 }, desc: 'Не скучает и почти не шалит' },
-  fountain:  { kind: 'home', rarity: 'epic', name: 'Фонтанчик для воды', emoji: '⛲', price: { stars: 19 }, desc: 'Здоровье восстанавливается вдвое быстрее' },
+  window:    { day: 10, kind: 'home', rarity: 'rare', name: 'Гамак на окне', emoji: '🪟', price: { stars: 15 }, desc: 'Смотрит на птичек: грустит медленнее' },
+  tree:      { day: 15, kind: 'home', rarity: 'epic', name: 'Кошачье дерево', emoji: '🌳', price: { stars: 29 }, desc: 'Не скучает и почти не шалит' },
+  fountain:  { day: 5, kind: 'home', rarity: 'epic', name: 'Фонтанчик для воды', emoji: '⛲', price: { stars: 19 }, desc: 'Здоровье восстанавливается вдвое быстрее' },
   // Одежда
   bow:     { kind: 'wear', slot: 'head', rarity: 'uncommon', name: 'Бантик', emoji: '🎀', price: { coins: 30 } },
   flower:  { kind: 'wear', slot: 'head', rarity: 'uncommon', name: 'Цветочек', emoji: '🌼', price: { coins: 35 } },
   bell:    { kind: 'wear', slot: 'neck', rarity: 'uncommon', name: 'Ошейник с бубенчиком', emoji: '🔔', price: { coins: 45 } },
   scarf:   { kind: 'wear', slot: 'neck', rarity: 'uncommon', name: 'Шарфик', emoji: '🧣', price: { coins: 50 } },
-  glasses: { kind: 'wear', slot: 'face', rarity: 'uncommon', name: 'Очки', emoji: '🕶️', price: { coins: 65 } },
-  bowtie:  { kind: 'wear', slot: 'neck', rarity: 'rare', name: 'Бабочка', emoji: '🎗️', price: { stars: 6 } },
-  tophat:  { kind: 'wear', slot: 'head', rarity: 'rare', name: 'Цилиндр', emoji: '🎩', price: { stars: 9 } },
-  monocle: { kind: 'wear', slot: 'face', rarity: 'epic', name: 'Монокль', emoji: '🧐', price: { stars: 19 } },
-  crown:   { kind: 'wear', slot: 'head', rarity: 'legendary', name: 'Корона', emoji: '👑', price: { stars: 55 } },
+  glasses: { day: 7, kind: 'wear', slot: 'face', rarity: 'uncommon', name: 'Очки', emoji: '🕶️', price: { coins: 65 } },
+  bowtie:  { day: 5, kind: 'wear', slot: 'neck', rarity: 'rare', name: 'Бабочка', emoji: '🎗️', price: { stars: 6 } },
+  tophat:  { day: 10, kind: 'wear', slot: 'head', rarity: 'rare', name: 'Цилиндр', emoji: '🎩', price: { stars: 9 } },
+  monocle: { day: 20, kind: 'wear', slot: 'face', rarity: 'epic', name: 'Монокль', emoji: '🧐', price: { stars: 19 } },
+  crown:   { day: 30, kind: 'wear', slot: 'head', rarity: 'legendary', name: 'Корона', emoji: '👑', price: { stars: 55 } },
 };
 export const SHOP_TABS = [
   { kind: 'food', name: '🍗 Еда' }, { kind: 'toy', name: '🧶 Игрушки' }, { kind: 'tray', name: '🚽 Лоток' },
@@ -131,27 +132,28 @@ export const MOVE = { cooldownHours: 24, minAffinity: 10, revealStars: 5 };
 export const LIMITS = { feed: 5, play: 4, pet: 8, litter: 3, heal: 1 };
 export const REWARDED_GAMES_PER_DAY = 6;
 
-// Возраст: котёнок растёт раз в неделю («день роста»); стадия зависит от возраста в неделях
+// Возраст: «день роста» каждые GROW_DAYS дней; стадия зависит от числа прошедших периодов роста
+export const GROW_DAYS = 5;
 export const STAGES = [
-  { name: 'В коробке', week: 0 },
-  { name: 'Котёнок', week: 0 },
-  { name: 'Подросток', week: 1 },
-  { name: 'Взросл{ый|ая}', week: 3 },
-  { name: 'Мудр{ый кот|ая кошка}', week: 8 },
+  { name: 'В коробке', grow: 0 },
+  { name: 'Котёнок', grow: 0 },
+  { name: 'Подросток', grow: 1 },
+  { name: 'Взросл{ый|ая}', grow: 3 },
+  { name: 'Мудр{ый кот|ая кошка}', grow: 8 },
 ];
-export const stageForWeek = (w) => (w >= 8 ? 4 : w >= 3 ? 3 : w >= 1 ? 2 : 1);
+export const stageForGrowth = (n) => (n >= 8 ? 4 : n >= 3 ? 3 : n >= 1 ? 2 : 1);
 
 // Привычки появляются с возрастом (day — с какого дня после того, как приютили)
 export const HABITS = [
   { id: 'meow', day: 0, emoji: '🐾', name: 'Мяукает в чат, когда что-то нужно' },
   { id: 'naps', day: 0, emoji: '😴', name: 'Засыпает где попало' },
-  { id: 'door', day: 7, emoji: '🚪', name: 'Просится на балкон и залезает на шкаф' },
-  { id: 'mischief', day: 10, emoji: '😼', name: 'Шалит, когда скучно или обидно' },
-  { id: 'gifts', day: 14, emoji: '🎁', name: 'Приносит подарки любимчикам и ждёт похвалы' },
-  { id: 'alarm', day: 21, emoji: '⏰', name: 'Будит чат по утрам: «Мяу! Завтрак!»' },
-  { id: 'keyboard', day: 28, emoji: '⌨️', name: 'Ходит по клавиатуре и «пишет» в чат' },
-  { id: 'zoomies', day: 42, emoji: '🌪', name: 'Вечерний тыгыдык в 22:00 — зовёт всех играть' },
-  { id: 'fortune', day: 60, emoji: '🔮', name: 'Мудрость: каждое утро предсказание для чата' },
+  { id: 'door', day: 5, emoji: '🚪', name: 'Просится на балкон и залезает на шкаф' },
+  { id: 'mischief', day: 7, emoji: '😼', name: 'Шалит, когда скучно или обидно' },
+  { id: 'gifts', day: 10, emoji: '🎁', name: 'Приносит подарки любимчикам и ждёт похвалы' },
+  { id: 'alarm', day: 15, emoji: '⏰', name: 'Будит чат по утрам: «Мяу! Завтрак!»' },
+  { id: 'keyboard', day: 20, emoji: '⌨️', name: 'Ходит по клавиатуре и «пишет» в чат' },
+  { id: 'zoomies', day: 30, emoji: '🌪', name: 'Вечерний тыгыдык в 22:00 — зовёт всех играть' },
+  { id: 'fortune', day: 45, emoji: '🔮', name: 'Мудрость: каждое утро предсказание для чата' },
 ];
 
 
@@ -187,10 +189,10 @@ export const WANTS = {
 // Мини-игры открываются с возрастом. par — результат «на отлично», max — потолок (античит), minSec — меньше нельзя
 export const GAMES = {
   catch:  { name: 'Рыбный дождь', emoji: '🐟', stat: 'agility', day: 0, par: 600, max: 1500, minSec: 20, desc: 'Лови рыбок, уворачивайся от огурцов. 30 секунд.' },
-  laser:  { name: 'Лазерная точка', emoji: '🔴', stat: 'agility', day: 3, par: 600, max: 1500, minSec: 20, desc: 'Лови красную точку, пока она не убежала. 30 секунд.' },
-  power:  { name: 'Прыжок на шкаф', emoji: '🐈', stat: 'strength', day: 10, par: 800, max: 6000, perSec: 100, desc: 'Жми, когда стрелка в зелёной зоне. 3 жизни.' },
-  mice:   { name: 'Охота на мышей', emoji: '🐭', stat: 'strength', day: 21, par: 600, max: 1500, minSec: 20, desc: 'Хватай мышей из норок, не трогай пса. 30 секунд.' },
-  memory: { name: 'Кошачья память', emoji: '🧠', stat: 'agility', day: 42, par: 800, max: 1200, minSec: 8, desc: 'Найди пары: чем быстрее и точнее, тем больше очков.' },
+  laser:  { name: 'Лазерная точка', emoji: '🔴', stat: 'agility', day: 0, par: 600, max: 1500, minSec: 20, desc: 'Лови красную точку, пока она не убежала. 30 секунд.' },
+  power:  { name: 'Прыжок на шкаф', emoji: '🐈', stat: 'strength', day: 5, par: 800, max: 6000, perSec: 100, desc: 'Жми, когда стрелка в зелёной зоне. 3 жизни.' },
+  mice:   { name: 'Охота на мышей', emoji: '🐭', stat: 'strength', day: 12, par: 600, max: 1500, minSec: 20, desc: 'Хватай мышей из норок, не трогай пса. 30 секунд.' },
+  memory: { name: 'Кошачья память', emoji: '🧠', stat: 'agility', day: 25, par: 800, max: 1200, minSec: 8, desc: 'Найди пары: чем быстрее и точнее, тем больше очков.' },
 };
 
 
