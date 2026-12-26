@@ -1,8 +1,9 @@
-// Numbers for the author's page. No people's names and no chat titles: cats, counts and what people sent through /feedback.
+// Numbers for the author's page. No people's names and no chat titles: cats, counts and the wishes of the players.
 import { config, DAY, HOUR, dayKey } from './config.js';
 import { pseudonym } from './telemetry.js';
 import { petView } from './scene.js';
 import { clickLevel } from './clicker.js';
+import { listWishes, wishTask } from './wishes.js';
 
 export const isAdmin = (id) => config.adminIds.includes(Number(id));
 
@@ -55,6 +56,7 @@ export function adminStats(db, { now = Date.now(), days = 14 } = {}) {
 
   const pets = db.prepare(`SELECT p.*, COALESCE(c.total, 0) purrs FROM pets p JOIN chats h ON h.chat_id = p.chat_id
     LEFT JOIN clicker c ON c.pet_id = p.id WHERE p.status != 'gone' ORDER BY p.status, purrs DESC, p.id`).all().map(parse);
+  const wishes = listWishes(db);
   const count = (sql) => db.prepare(sql).get().n;
   return {
     now,
@@ -74,6 +76,7 @@ export function adminStats(db, { now = Date.now(), days = 14 } = {}) {
       ...petView(p, now), name: p.name, clean: p.clean, visitors: visitors.get(pseudonym(db, 'c', p.chat_id))?.size || 0, level: clickLevel(p.purrs),
       days: p.hatched_at ? Math.floor((now - p.hatched_at) / DAY) : 0,
     })),
-    feedback: db.prepare('SELECT text, rating, created_at at FROM feedback WHERE created_at <= ? ORDER BY id DESC LIMIT 10').all(now),
+    wishes, task: wishTask(wishes),
+    ratings: { ...db.prepare('SELECT COUNT(*) n, AVG(rating) avg FROM feedback WHERE rating IS NOT NULL AND created_at > ? AND created_at <= ?').get(now - 7 * DAY, now) },
   };
 }

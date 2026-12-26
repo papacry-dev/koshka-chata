@@ -380,7 +380,7 @@ function mainScreen() {
   const body = { pet: petTab, games: gamesTab, fair: fairTab, shop: shopTab }[S.tab]();
   const tabs = [['pet', '🐈', 'Кошка'], ['games', '🎮', 'Игры'], ['fair', '🏆', 'Выставка'], ['shop', '🛍️', 'Магазин']];
   return `<div class="screen${S.tab === 'pet' ? ' live-screen' : ''}">
-    <div class="topbar"><div class="chat-title"><span data-a="switchChat">⇄ </span><b>${esc(S.state.chat?.title)}</b></div><div class="row" style="gap:6px;align-items:center"><button class="sound-btn" data-a="toggleSound" title="Звук">${sound.on ? '🔊' : '🔇'}</button><div class="coins">🪙 ${S.state.pet.coins}</div></div></div>
+    <div class="topbar"><div class="chat-title"><span data-a="switchChat">⇄ </span><b>${esc(S.state.chat?.title)}</b></div><div class="row" style="gap:6px;align-items:center"><button class="sound-btn" data-a="wish" title="Пожелание">💡</button><button class="sound-btn" data-a="toggleSound" title="Звук">${sound.on ? '🔊' : '🔇'}</button><div class="coins">🪙 ${S.state.pet.coins}</div></div></div>
     ${body}
   </div>
   <nav class="tabbar">${tabs.map(([k, e, t]) => `<button class="tab ${S.tab === k ? 'on' : ''}" data-a="tab" data-v="${k}"><span class="em">${e}</span>${t}</button>`).join('')}</nav>`;
@@ -706,6 +706,21 @@ const handlers = {
       <button class="btn block" style="margin-top:12px" data-x="ok">Сохранить</button>`, (el) => {
       const inp = el.querySelector('#newName'); setTimeout(() => inp.focus(), 50);
       el.querySelector('[data-x=ok]').onclick = () => guarded(async () => { S.state = await api('/api/restyle', { chat: S.chat, name: inp.value }); closeSheet(); render(); toast(`Теперь {его|её} зовут ${S.state.pet.name} 💕`); });
+    });
+  },
+  wish: () => {
+    haptic();
+    openSheet(`<h3>💡 Чего не хватает {коту|кошке}?</h3><textarea class="name-input wish-input" id="wish" rows="3" maxlength="1000" placeholder="Например: хочу лежанку у окна"></textarea>
+      <button class="btn block" style="margin-top:12px" data-x="ok">Отправить</button>
+      <p class="muted center" style="margin:10px 0 0">Прочтёт автор игры, твоего имени он не увидит.<br>Стереть свои пожелания: /feedback delete боту</p>`, (el) => {
+      const inp = el.querySelector('#wish');
+      inp.value = S.wish || ''; // a tap past the sheet must not lose the words
+      inp.oninput = () => { S.wish = inp.value; };
+      setTimeout(() => inp.focus(), 50);
+      el.querySelector('[data-x=ok]').onclick = () => guarded(async () => {
+        await api('/api/wish', { chat: S.chat, text: inp.value });
+        S.wish = ''; closeSheet(); hapticN('success'); toast('😻 Мрр, запомнил{|а}!');
+      });
     });
   },
   customOpen: () => { S.ctor = { look: { ...S.state.pet.look }, gender: S.state.pet.gender }; haptic(); render(); window.scrollTo(0, 0); },
