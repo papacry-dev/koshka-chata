@@ -127,7 +127,45 @@ async function loadState() {
 }
 
 // ------------------------------------------------------------------ render dispatcher (keeps scroll positions)
-function render() {
+let liveRoom;
+
+function startRoom(host, pet) {
+  const room = liveRoom = { host, id: pet.id };
+  function fallback(error) {
+    if (room !== liveRoom) return;
+    console.warn('Не удалось отрисовать комнату', error);
+    room.controller?.destroy();
+    room.controller = null;
+    room.failed = true;
+    host.classList.remove('ready');
+    showStaticCat(host, S.state.pet);
+    bind(host);
+  }
+  room.fallback = fallback;
+  import('./room.js').then(({ mountRoom }) => {
+    // The player can leave the tab while the module is loading.
+    if (room !== liveRoom) return;
+    room.controller = mountRoom(host, S.state.pet, {
+      onError: fallback,
+      onStroke() {
+        if (room !== liveRoom || S.busy || !(S.state.me.limits.pet > 0)) return;
+        doAct('pet');
+      },
+    });
+    if (room.pending) {
+      room.controller.update(S.state.pet, room.pending);
+      room.pending = null;
+    }
+    host.classList.add('ready');
+    bind(host);
+  }).catch(fallback);
+}
+
+function showStaticCat(host, pet) {
+  host.innerHTML = `<button class="pet-wrap" data-a="poke" aria-label="Коснуться питомца">${petSVG(petData(pet), { size: 210, animate: false })}</button>`;
+}
+
+function render(reaction) {
   const keep = {};
   document.querySelectorAll('[data-keep]').forEach((el) => { keep[el.dataset.keep] = el.scrollLeft; });
   const y = window.scrollY;
@@ -138,15 +176,34 @@ function render() {
   else if (st.pet.status === 'egg') html = S.ctor ? customScreen() : eggScreen();
   else html = mainScreen();
   if (DEV && S.chat) html += `<button class="dev-fab" data-a="devPanel">🧪</button>`;
-  $app.innerHTML = st?.pet ? g(st.pet.gender, html) : html; // «{кот|кошка}» → нужный род
+  html = st?.pet ? g(st.pet.gender, html) : html;
+  if (liveRoom && S.chat && S.tab === 'pet' && st?.pet?.status === 'alive' && liveRoom.id === st.pet.id) {
+    // Keep the room connected, including pointer capture and the animation clock.
+    const next = document.createElement('template');
+    next.innerHTML = html;
+    for (const selector of ['.topbar', '.room-identity', '.pet-panel']) {
+      $app.querySelector(selector).replaceWith(next.content.querySelector(selector));
+    }
+    try {
+      if (liveRoom.failed) showStaticCat(liveRoom.host, st.pet);
+      else if (liveRoom.controller) liveRoom.controller.update(st.pet, reaction);
+      else if (reaction) liveRoom.pending = reaction;
+    } catch (error) { liveRoom.fallback(error); }
+  } else {
+    liveRoom?.controller?.destroy();
+    liveRoom = null;
+    $app.innerHTML = html;
+    const host = $app.querySelector('.live-room');
+    if (host) startRoom(host, st.pet);
+  }
   document.querySelectorAll('[data-keep]').forEach((el) => { if (keep[el.dataset.keep]) el.scrollLeft = keep[el.dataset.keep]; });
   window.scrollTo(0, y);
   bind();
 }
 
 // event delegation: data-a="action" data-v="value"
-function bind() {
-  $app.querySelectorAll('[data-a]').forEach((el) => {
+function bind(root = $app) {
+  root.querySelectorAll('[data-a]').forEach((el) => {
     el.onclick = (e) => { e.stopPropagation(); handlers[el.dataset.a]?.(el.dataset.v, el); };
   });
 
@@ -299,7 +356,7 @@ function eggScreen() {
 function mainScreen() {
   const body = { pet: petTab, games: gamesTab, fair: fairTab, shop: shopTab }[S.tab]();
   const tabs = [['pet', '🐈', 'Кошка'], ['games', '🎮', 'Игры'], ['fair', '🏆', 'Выставка'], ['shop', '🛍️', 'Магазин']];
-  return `<div class="screen">
+  return `<div class="screen${S.tab === 'pet' ? ' live-screen' : ''}">
     <div class="topbar"><div class="chat-title"><span data-a="switchChat">⇄ </span><b>${esc(S.state.chat?.title)}</b></div><div class="row" style="gap:6px;align-items:center"><button class="sound-btn" data-a="toggleSound" title="Звук">${sound.on ? '🔊' : '🔇'}</button><div class="coins">🪙 ${S.state.pet.coins}</div></div></div>
     ${body}
   </div>
@@ -367,33 +424,43 @@ function petTab() {
   const sleepLeft = pet.sleeping ? fmtLeft(pet.sleep_until - Date.now()) : '';
   const age = pet.age;
   const blocked = (k) => pet.sleeping && (k === 'feed' || k === 'play');
-  const act = (kind, em, t, left, alert) => `<button class="act ${left === 0 || blocked(kind) ? 'off' : ''} ${alert ? 'alert' : ''}" data-a="act" data-v="${kind}"><span class="em">${em}</span><span class="t">${t}</span><span class="n">${left === null ? '&nbsp;' : `${left}/${LIMITS[kind]}`}</span></button>`;
+  const act = (kind, em, t, left, alert) => `<button class="act ${left === 0 || blocked(kind) ? 'off' : ''} ${alert ? 'alert' : ''}" data-a="act" data-v="${kind}">
+    <svg aria-hidden="true"><use href="#room-icon-${kind}" width="100%" height="100%"/></svg><span class="em">${em}</span>
+    <span class="t">${t}</span><span class="n">${left}/${LIMITS[kind]}</span>
+    <span class="track"><i style="width:${100*left/LIMITS[kind]}%"></i></span></button>`;
   return `
-  ${pairInviteCard()}
+  <section class="pet-stage room-stage" aria-label="Комната">
+    <div class="live-room"></div>
+    <div class="room-identity">
+      <svg viewBox="-22 -22 44 44" aria-hidden="true"><use href="#room-paw" transform="rotate(-12)"/></svg>
+      <div><h2 class="pet-name${pet.name.length > 10 ? ' long' : ''}">${esc(pet.name)}</h2>
+      <div>${STAGES[pet.stage].name} · ${ageText(age.days)}</div></div>
+    </div>
+  </section>
+  <div class="pet-panel">
   ${wantBanner(pet)}
-  <div class="card pet-stage">
-    <div class="pet-wrap" data-a="poke">${petSVG(petData(pet), { size: 210 })}</div>
-    <h2 class="pet-name">${esc(pet.name)}</h2>
-    ${breedBadge(pet)}
-    <div class="badges"><span class="badge">${STAGES[pet.stage].name}</span>${pet.branch ? `<span class="badge">${b.emoji} ${b.name}</span>` : ''}${pet.traits.map((t) => `<span class="badge" title="${esc(TRAITS[t]?.desc)}">${TRAITS[t]?.emoji} ${TRAITS[t]?.name}</span>`).join('')}</div>
-    <div class="badges">${pet.sleeping ? `<span class="badge">😴 спит ещё ${sleepLeft}</span>` : ''}${pet.offended ? '<span class="badge">😾 обидел{ся|ась}</span>' : ''}${pet.boosts.feast ? '<span class="badge">🎉 праздник</span>' : ''}</div>
-    ${pet.medals.length ? `<div class="medals">${pet.medals.slice(-4).map((m) => `<span class="medal">${esc(m.label)}</span>`).join('')}</div>` : ''}
-    <div class="age-row"><span>🎂 ${ageText(age.days)}</span><span>📏 ${age.size} см</span></div>
-    <div class="xp"><div class="xp-bar"><i style="width:${Math.round(age.weekProgress * 100)}%"></i></div><div class="center muted" style="margin-top:3px">📅 День роста через ${fmtLeft(age.nextGrowAt - Date.now())}${age.care != null ? ` · уход: ${age.care >= 70 ? 'отличный 💪' : age.care >= 45 ? 'нормальный' : 'слабый 😿'}` : ''}</div></div>
-    <p class="grow-note">🌱 Растёт каждые ${GROW_DAYS} дней — открываются новые игры, вещи и привычки</p>
-  </div>
-  ${pet.health < 70 ? `<div class="heal-banner"><span>${pet.health < 35 ? '🤒 {Кот болеет|Кошка болеет}!' : '🤧 {Коту|Кошке} нездоровится'} Нужны лекарства от разных людей</span><button class="btn small" data-a="act" data-v="heal" ${lim.heal ? '' : 'disabled'}>💊 ${lim.heal}/${LIMITS.heal}</button></div>` : ''}
-  <div class="card"><div class="needs">
-    ${[['hunger', '🍗 Сытость'], ['mood', '😸 Настроение'], ['clean', '🚽 Лоток'], ['energy', '⚡ Энергия']].map(([k, l]) => `<div class="need"><div class="lbl"><span>${l}</span><span>${Math.round(pet[k])}</span></div>${bar(pet[k], needColor(pet[k]))}</div>`).join('')}
-    <div class="need full"><div class="lbl"><span>❤️ Здоровье</span><span>${Math.round(pet.health)}</span></div>${bar(pet.health, needColor(pet.health))}</div>
-  </div></div>
-  <div class="actions" style="margin-bottom:12px">
+  <div class="actions">
     ${act('feed', '🍗', 'Кормить', lim.feed, pet.hunger < 30)}
     ${act('play', '🧶', 'Играть', lim.play, pet.mood < 30)}
     ${act('pet', '🤲', 'Гладить', lim.pet, pet.offended)}
     ${act('litter', '🧹', 'Лоток', lim.litter, pet.clean < 30)}
   </div>
   <p class="muted center" style="margin:-4px 0 12px">${pet.sleeping ? '{Спящего|Спящую} не кормят и не зовут играть. Погладить можно — но может проснуться 😾' : 'У каждого свои лимиты в день — заботьтесь всем чатом 💛'}</p>
+  ${pet.health < 70 ? `<div class="heal-banner"><span>${pet.health < 35 ? '🤒 {Кот болеет|Кошка болеет}!' : '🤧 {Коту|Кошке} нездоровится'} Нужны лекарства от разных людей</span><button class="btn small" data-a="act" data-v="heal" ${lim.heal ? '' : 'disabled'}>💊 ${lim.heal}/${LIMITS.heal}</button></div>` : ''}
+  <div class="card"><div class="needs">
+    ${[['hunger', '🍗 Сытость'], ['mood', '😸 Настроение'], ['clean', '🚽 Лоток'], ['energy', '⚡ Энергия']].map(([k, l]) => `<div class="need"><div class="lbl"><span>${l}</span><span>${Math.round(pet[k])}</span></div>${bar(pet[k], needColor(pet[k]))}</div>`).join('')}
+    <div class="need full"><div class="lbl"><span>❤️ Здоровье</span><span>${Math.round(pet.health)}</span></div>${bar(pet.health, needColor(pet.health))}</div>
+  </div></div>
+  ${pairInviteCard()}
+  <div class="card pet-details">
+    ${breedBadge(pet)}
+    <div class="badges">${pet.branch ? `<span class="badge">${b.emoji} ${b.name}</span>` : ''}${pet.traits.map((t) => `<span class="badge" title="${esc(TRAITS[t]?.desc)}">${TRAITS[t]?.emoji} ${TRAITS[t]?.name}</span>`).join('')}</div>
+    <div class="badges">${pet.sleeping ? `<span class="badge">😴 спит ещё ${sleepLeft}</span>` : ''}${pet.offended ? '<span class="badge">😾 обидел{ся|ась}</span>' : ''}${pet.boosts.feast ? '<span class="badge">🎉 праздник</span>' : ''}</div>
+    ${pet.medals.length ? `<div class="medals">${pet.medals.slice(-4).map((m) => `<span class="medal">${esc(m.label)}</span>`).join('')}</div>` : ''}
+    <div class="age-row"><span>🎂 ${ageText(age.days)}</span><span>📏 ${age.size} см</span></div>
+    <div class="xp"><div class="xp-bar"><i style="width:${Math.round(age.weekProgress * 100)}%"></i></div><div class="center muted" style="margin-top:3px">📅 День роста через ${fmtLeft(age.nextGrowAt - Date.now())}${age.care != null ? ` · уход: ${age.care >= 70 ? 'отличный 💪' : age.care >= 45 ? 'нормальный' : 'слабый 😿'}` : ''}</div></div>
+    <p class="grow-note">🌱 Растёт каждые ${GROW_DAYS} дней — открываются новые игры, вещи и привычки</p>
+  </div>
   <button class="btn secondary block" style="margin-bottom:12px" data-a="tab" data-v="games">🎮 Мини-игры с {котиком|кошечкой}</button>
   ${favorites.length ? `<div class="card"><h3>💞 Кого больше всех любит ${esc(pet.name)}</h3><ul class="lb">${favorites.map((f, i) => `<li class="${f.user_id === S.me.user.id ? 'me' : ''}"><span class="pos">${['😻', '😺', '🐱'][i]}</span><span class="name">${esc(f.name)}</span><span class="sc">${f.affinity} 💗</span></li>`).join('')}</ul><p class="muted" style="margin:6px 0 0">Любовь растёт от заботы и откликов на «мяу». Любимчикам {кот|кошка} чаще приносит подарки</p></div>` : ''}
   ${habitsCard(pet)}
@@ -404,7 +471,8 @@ function petTab() {
   <div class="card"><h3>📊 Характеристики</h3><div class="needs">
     <div class="need"><div class="lbl"><span>💪 Сила</span><span>${pet.strength.toFixed(1)}</span></div>${bar(pet.strength, 'var(--blue)')}</div>
     <div class="need"><div class="lbl"><span>🐾 Ловкость</span><span>${pet.agility.toFixed(1)}</span></div>${bar(pet.agility, 'var(--blue)')}</div>
-  </div><p class="muted" style="margin:8px 0 0">Тренируются в мини-играх и с игрушками — важны для выставки</p></div>`;
+  </div><p class="muted" style="margin:8px 0 0">Тренируются в мини-играх и с игрушками — важны для выставки</p></div>
+  </div>`;
 }
 
 function gamesTab() {
@@ -437,7 +505,7 @@ function fairTab() {
   return `
   <div class="hero fair"><h2>🏆 Кошачья выставка ${MONTHS_GEN[mIdx]}</h2>
     <div class="muted">Итоги через ${fmtLeft(f.endsAt - Date.now())} · участников: ${f.participants}</div>
-    ${f.registered ? `<div style="margin-top:10px;font-weight:800">✅ ${esc(pet.name)} участвует${f.place ? ` · сейчас ${f.place} место` : ''}</div>` : `<button class="btn secondary block" style="margin-top:12px" data-a="fairRegister">📝 Записать ${esc(pet.name)} на выставку</button>`}
+    ${f.registered ? `<div style="margin-top:10px;font-weight:800">✅ ${esc(pet.name)} участвует${f.place ? ` · сейчас ${f.place} место` : ''}</div>` : `<button class="btn secondary block" style="margin-top:12px" data-a="fairRegister">📝 Заявка на выставку · ${esc(pet.name)}</button>`}
   </div>
   ${f.preview ? `<div class="card"><h3>📋 Оценки жюри (сейчас)</h3>${cats.map(([k, c]) => `<div class="cat"><div class="lbl"><span>${c.emoji} ${c.name} <span class="muted">×${FAIR_WEIGHTS[k] * 100}%</span></span><span>${f.preview[k]}</span></div>${bar(f.preview[k], 'linear-gradient(90deg,#ff9f43,#ff4d8d)')}<div class="desc">${c.desc}</div></div>`).join('')}
     <div class="row between" style="margin-top:8px;font-weight:900;font-size:18px"><span>⭐ Итоговый балл</span><span>${f.preview.total}</span></div></div>` : ''}
@@ -581,8 +649,9 @@ const handlers = {
     }); }));
   },
   want: (id) => guarded(async () => {
+    const reaction = { food: 'feed', play: 'play', cuddle: 'pet', litter: 'litter' }[S.state.pet.want?.kind];
     const r = await api('/api/want', { chat: S.chat, id: Number(id) });
-    S.state = r.state; hapticN('success'); render(); r.done ? catSfx.pet(S.state.pet) : catSfx.tap(S.state.pet); poke(); floatFx(r.done ? '😻' : '💗'); toast(r.toast);
+    S.state = r.state; hapticN('success'); render(r.done ? reaction : undefined); r.done ? catSfx.pet(S.state.pet) : catSfx.tap(S.state.pet); poke(); floatFx(r.done ? '😻' : '💗'); toast(r.toast);
   }),
   buyStars: (id) => buyStars(id, '⭐ Спасибо! Подарок уже у {кота|кошки} 😻'),
 
@@ -656,7 +725,7 @@ const handlers = {
       const own = (id) => id === free || (kind === 'feed' ? pet.inv[id] > 0 : !!pet.toys[id]);
       const list = Object.entries(ITEMS).filter(([id, it]) => it.kind === k && own(id));
       const cnt = (id) => (id === free ? '∞' : kind === 'feed' ? `×${pet.inv[id]}` : pet.toys[id] === -1 ? '∞' : `${pet.toys[id]} игр`);
-      openSheet(`<h3>${kind === 'feed' ? `Чем угостить ${esc(pet.name)}?` : `Чем поиграть с ${esc(pet.name)}?`}</h3>${list.map(([id, it]) => `<button class="food" data-it="${id}"><span class="em">${it.emoji}</span><div style="flex:1"><b>${it.name}</b><div class="muted">${esc(it.desc || '')}</div></div><span class="muted">${cnt(id)}</span></button>`).join('')}
+      openSheet(`<h3>${kind === 'feed' ? `Что съест ${esc(pet.name)}?` : `С чем поиграет ${esc(pet.name)}?`}</h3>${list.map(([id, it]) => `<button class="food" data-it="${id}"><span class="em">${it.emoji}</span><div style="flex:1"><b>${it.name}</b><div class="muted">${esc(it.desc || '')}</div></div><span class="muted">${cnt(id)}</span></button>`).join('')}
         <button class="btn secondary block" data-shop="1" style="margin-top:6px">🛍️ ${kind === 'feed' ? 'Деликатесы' : 'Игрушки'} в магазине</button>
         <p class="muted center">Осталось сегодня: ${S.state.me.limits[kind]}/${LIMITS[kind]}</p>`,
         (el) => {
@@ -702,7 +771,7 @@ async function doAct(kind, item) {
   await guarded(async () => {
     const r = await api('/api/act', { chat: S.chat, kind, food: kind === 'feed' ? item : undefined, toy: kind === 'play' ? item : undefined });
     S.state = r.state;
-    render();
+    render(kind);
     hapticN('success');
     catSfx[kind]?.(S.state.pet);
     poke();

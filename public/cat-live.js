@@ -1,0 +1,716 @@
+// The live cat has no dependency on the room or the DOM until mountCat().
+import { BREEDS, LOOK } from './shared.js';
+
+export const REACTIONS = {
+  feed: { pose: 'eat', duration: 2350 },
+  play: { pose: 'play', duration: 4000 },
+  pet: { pose: 'pet', duration: 2600 },
+  litter: { pose: 'litter', duration: 2350 },
+};
+export const POSES = ['idle', 'happy', 'hungry', 'sad', 'sick', 'sleep', 'want',
+  ...Object.values(REACTIONS).map(r => r.pose)];
+
+export function poseFor(pet, action) {
+  if (pet.sleeping) return 'sleep';
+  if (REACTIONS[action]?.pose) return REACTIONS[action].pose;
+  if (pet.health < 35) return 'sick';
+  if (pet.hunger < 25) return 'hungry';
+  if (pet.offended || pet.mood < 30) return 'sad';
+  if (pet.want) return 'want';
+  return pet.mood > 75 ? 'happy' : 'idle';
+}
+
+const clamp = (n, a = 0, b = 1) => Math.min(b, Math.max(a, n));
+const lerp = (a, b, t) => a + (b - a) * t;
+const { sin, cos } = Math;
+const number = v => Math.round(v * 100) / 100;
+
+// Breed colours include values outside the customiser (notably Sphynx skin).
+function model(pet) {
+  const breed = BREEDS[pet.breed];
+  const l = {};
+  for (const [key, options] of Object.entries(LOOK)) {
+    const value = pet.look?.[key];
+    const color = ['eyes', 'nose', 'fur'].includes(key) && valid(value);
+    l[key] = color || options.includes(value) ? value : breed?.look?.[key]?.[0] ?? options[0];
+  }
+  const stage = [1, 2, 3, 4].includes(pet.stage) ? pet.stage : 3;
+  const big = Number.isFinite(pet.big) && pet.big > 0 ? pet.big : breed?.big || 1;
+  const { branch, equipped = {} } = pet;
+  const scale = [0, .9, .96, 1.025, 1.09][stage] * big;
+  const head = [0, 1.1, 1.03, .97, .94][stage];
+  const height = [0, .92, 1, 1.09, 1.13][stage] * (branch === 'sport' ? 1.07 : 1);
+  const width = [0, .94, .96, 1.04, 1.14][stage] *
+    (branch === 'sweet' ? 1.22 : branch === 'sport' ? .89 : 1);
+  const p = { ...palette(l), bare: pet.breed === 'sphynx', branch, wise: stage === 4 };
+  return { l, p, equipped, scale, head, height, width };
+}
+
+function mix(a,b,t) {
+  let hex = '#';
+  for (const i of [1,3,5]) {
+    const read = x => parseInt(x.slice(i,i+2),16);
+    hex += Math.round(lerp(read(a),read(b),t)).toString(16).padStart(2,'0');
+  }
+  return hex;
+}
+const valid = c => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
+const lightness = c => (parseInt(c.slice(1,3),16)*.3 + parseInt(c.slice(3,5),16)*.6 + parseInt(c.slice(5),16)*.1)/255;
+
+function palette(look) {
+  const {fur, pattern} = look;
+  const dark = '#21192d', cream = '#fff3df';
+  const base = pattern === 'pointed' ? mix(fur,cream,.85) : pattern === 'calico' ? mix(cream,fur,.10) :
+    fur === '#2e2a2b' ? '#38303b' : fur;
+  const deep = lightness(base) < .41;
+  const mask = mix(fur,dark,lightness(fur) > .6 ? .62 : .35);
+  const mark = lightness(base) < .28 ? mix(base,'#d99762',.34) : mix(base,'#632532',.53);
+  return {
+    base, deep, cream, dark, mask, mark,
+    ink: mix(base,'#1d0f26',deep ? .77 : .59),
+    hi:mix(base,'#fff0cc',deep ? .25 : .43),
+    mid:mix(base,'#b09bdc',deep ? .17 : .06),
+    low:mix(base,'#1c1128',deep ? .78 : .37),
+    tufts:mix(base,'#fff3d4',deep ? .4 : .64),
+    pointed:pattern === 'pointed',
+    pie:pattern === 'calico',
+    tortie:pattern === 'tortie',
+    socks:['calico','tuxedo'].includes(pattern),
+    fluff:look.coat === 'fluffy'
+  };
+}
+
+function gradient(id, colors, geometry = 'x2=".2" y2="1"') {
+  const kind = geometry.startsWith('c') ? 'radialGradient' : 'linearGradient';
+  const stops = colors.map((c,i) => {
+    const [color,offset = i/(colors.length-1),opacity = 1] = c.split(' ');
+    return `<stop offset="${offset}" stop-color="${color}" stop-opacity="${opacity}"/>`;
+  });
+  return `<${kind} id="@${id}" ${geometry}>${stops.join('')}</${kind}>`;
+}
+function paints(l,p) {
+  const g = gradient, round = 'cx=".38" cy=".2" r=".8"';
+  const ginger = p.tortie ? (l.fur === '#f39a4c' || l.fur === '#c8783e' ? '#573237' : '#fd943a') : lightness(l.fur) > .76 || p.pie && lightness(l.fur) < .3 ? '#f09647' : l.fur;
+  const paw = p.socks ? p.cream : p.pointed ? p.mask : p.base;
+  return [
+    g('head',[p.hi, p.mid+' .31',p.base+' .63', p.low+' .91',mix(p.low,'#c4808d',.21)],'cx=".41" cy=".13" r=".88"'),
+    g('coat',[p.mid,p.base,p.low],round),
+    g('leg',[p.mid,p.base,p.low],'x1="0" y1=".4" x2="1" y2=".55"'),
+    g('paw',[mix(paw,'#f5c6b6',.3),paw,mix(paw,p.dark,.49)],'cx=".42" cy=".23" r=".8"'),
+    g('spot',[mix(ginger,'#ffe49d',.73),ginger,mix(ginger,'#a33332',.55)]),
+    g('ear',[p.hi,p.base+' .51',p.low]),
+    g('velvet',['#9c4852','#ef8081','#ffbea2'],'cx=".45" cy=".71" r=".68"'),
+    g('toes',['#ffcaac','#f7878e','#ad475f']),
+    g('snout',[p.socks ? '#fffdf3' : p.deep || p.pointed ? '#aa8e83' : p.cream,p.socks ? '#edcdb4' : p.deep || p.pointed ? '#62505a' : mix(p.base,p.cream,.38)],round),
+    g('nose',[mix(l.nose,'#ffddc6',.58),l.nose,mix(l.nose,'#69203d',.63)]),
+    g('rim',['#ffe6ae 0 .96','#ffc27c .15 .75','#ffc091 .35 0','#9690ff .75 0','#ae8dfd 1 .47']),
+    g('window',['var(--glint,#ffeab1) 0 .59','var(--glint,#ffeab1) .45 .16','var(--glint,#ffeab1) 1 0'],'cx=".07" cy=".15" r=".52"'),
+    g('blush',['#ff9195 0 .85','#fa5e75 1 0'],'cx=".5" cy=".5" r=".5"'),
+    g('shadow',['#160d27 0 .74','#160d27 .64 .4','#32122f 1 0'],'cx=".5" cy=".5" r=".5"'),
+    g('light',['#fff5cc 0 .62','#ffe3c1 1 0'],'cx=".5" cy=".5" r=".5"'),
+    g('ribbonPaint',['#ffb7c3','#ff668c .38','#e73769 .73','#ab204e']),
+    g('knot',['#ffcfbf','#ff6985','#c71d55'],'cx=".33" cy=".26" r=".77"'),
+    g('glass',['#acc7ff 0 .56','#686b9b .6 .24','#4b4b72 1 0']),
+    g('pupil',['#110c22','#191025 .65','#3d2540']),
+    ...[0,1].map(i => {
+      const c = l.eyes === 'odd' ? ['#5aa9e6','#f2af22'][i] : l.eyes;
+      const isGreen = c === '#7cc45a';
+      return g('iris'+i,[mix(c,'#081031',.79),isGreen?'#14766a':mix(c,'#06375a',.55),c,mix(c,'#ffff9d',.68)],'x2=".06" y2="1"');
+    })
+  ].join('');
+}
+
+// Small tapered brush marks follow the direction of fur. Locations are
+// deterministic so a coat doesn't shimmer when the head moves.
+function wisps(x,y,angle,size,color,opacity=.52) {
+  return `<path transform="translate(${x} ${y}) rotate(${angle}) scale(${size})" opacity="${opacity}" fill="${color}"
+    d="M-8 1Q-7 -5 -4 -10Q-4 -4 -8 1M-4 2Q-2 -9 2 -13Q3 -6 -4 2M2 1Q3 -4 8 -7Q7 -2 2 1"/>`;
+}
+
+// Broken highlights on the cheeks and crown. Group all hairs of each
+// colour into one path rather than a separate DOM node for each fibre.
+function nap(p) {
+  let shine = '', shade = '';
+  for (let i=0;i<156;i++) {
+    const a = i*2.39996;
+    const r = .66+.34*(.5+.5*sin(i*37.1));
+    const x = 109*r*sin(a), y = 87*r*cos(a)-5;
+    if (Math.abs(x)<80 && y>-40 && y<46) continue;
+    const dx = (x/109)*(5+sin(23*i)*4) - (y<-45 ? 3 : 0);
+    const dy = y/12 + 2*sin(i);
+    const strand = `M${number(x)} ${number(y)}q${number(dx*.26-dy*.19)} ${number(dy*.46+dx*.19)} ${number(dx)} ${number(dy)}Z`;
+    if (i%3) shine+=strand;
+    else shade+=strand;
+  }
+  return `<path d="${shine}" fill="#ffebc8" opacity=".21"/><path d="${shade}" fill="${p.ink}" opacity=".22"/>`;
+}
+function ear(l,p,side) {
+  const left = side === -1;
+  const fill = p.pointed ? p.mask : p.pie || p.tortie && left ? left ? 'url(#@spot)' : p.dark : 'url(#@ear)';
+  if (l.ears === 'fold') {
+    return `<g data-part="ear${side}"><path d="M-96 -19Q-121 -22 -105 -65Q-89 -95 -39 -76L-33 -56Z" fill="${fill}" stroke="${p.ink}" stroke-width="3"/>
+      <path d="M-44 -74Q-77 -75 -100 -25Q-86 -10 -64 -35" fill="${p.low}"/></g>`;
+  }
+  const size = p.bare ? 1.27 : l.ears === 'big' ? 1.19 : 1;
+  return `<g data-part="ear${side}"><g transform="translate(-70 -52) scale(${size}) translate(70 52)">
+    ${l.ears === 'lynx' ? `<path d="M-96 -115L-102 -146L-93 -133L-90 -151L-81 -117Z" fill="${p.ink}"/>` : ''}
+    <path d="M-97 -26Q-110 -73 -96 -121Q-94 -132 -83 -128C-57 -121 -31 -94 -19 -68L-38 -31Z" fill="${fill}" stroke="${p.ink}" stroke-width="3.7"/>
+    <path d="M-100 -69Q-98 -125 -88 -126Q-71 -124 -46 -100Q-81 -125 -87 -121Q-93 -118 -100 -69" fill="#ffdfa5" opacity=".82"/>
+    <path d="M-91 -49Q-98 -76 -88 -109Q-86 -115 -79 -111Q-52 -94 -41 -69L-60 -45Z" fill="url(#@velvet)" stroke="${p.ink}" stroke-width="2.5"/>
+    <path d="M-87 -62Q-92 -85 -83 -104Q-65 -95 -57 -73Q-80 -84 -87 -62" fill="#ffafa2" opacity=".6"/>
+    ${p.bare ? '' : `<path d="M-97 -36L-101 -65L-91 -57Q-94 -67 -91 -81Q-87 -68 -78 -69L-82 -88Q-70 -81 -68 -72L-62 -82L-53 -63L-68 -43Z" fill="${p.tufts}"/>
+    <path d="M-95 -39Q-97 -57 -89 -66L-88 -54L-79 -68L-77 -57L-65 -76L-53 -61Z" fill="${fill}"/>
+    ${wisps(-85,-66,-25,.88,'#ffefca')}`}
+  </g></g>`;
+}
+function bow() {
+  return `<g transform="translate(74 -79) rotate(18)">
+    <ellipse cy="11" rx="50" ry="28" fill="url(#@shadow)"/>
+    <g stroke="#841f43" stroke-linejoin="round" stroke-width="2.6" fill="url(#@ribbonPaint)">
+      <path d="M-9 2Q-12 16 -26 24L-16 25L-13 34Q-3 28 2 10Q12 28 26 32L24 23L34 18L8 -3Z"/>
+      <path d="M0 -4Q-15 -21 -32 -23C-42 -25 -46 13 -38 18Q-30 23 0 8Q26 24 38 17C45 12 42 -20 33 -23Q17 -22 0 -4Z"/>
+    </g>
+    <path fill="#b11b50" d="M-6 1Q-23 -13 -30 -8Q-26 -3 -16 0L-23 6Q-12 5 -6 1M8 2Q18 -8 29 -8Q28 -4 18 1L25 7Q14 6 8 2"/>
+    <path d="M-37 -9Q-36 -24 -22 -16M19 -14Q31 -23 35 -12" stroke="#ffd2c1" stroke-width="3.6" fill="none"/>
+    <rect x="-10" y="-10" width="21" height="22" rx="8" fill="url(#@knot)" stroke="#a42750" stroke-width="2.7"/>
+    <path d="M-5 -3Q-5 -7 0 -6" stroke="#ffe0ce" stroke-width="3.2" fill="none"/>
+  </g>`;
+}
+
+function markings(l,p) {
+  const orange = 'url(#@spot)';
+  switch (l.pattern) {
+    case 'tortie':
+    case 'calico':
+      return `<path fill="${orange}" d="M-125 -94L-50 -107Q-29 -89 -32 -79L-23 -84Q-27 -78 -20 -70Q-9 -58 -14 -48L-9 -50Q-12 -37 -21 -32L-17 -31Q-29 -21 -45 -26C-74 -29 -70 0 -90 9L-86 3L-105 20L-126 11Z"/>
+        <path fill="#aa4429" opacity=".55" d="M-64 -79Q-49 -77 -39 -53Q-55 -60 -67 -72M-95 -57Q-72 -63 -60 -45L-72 -48L-69 -43Q-80 -45 -95 -57"/>
+        <path fill="${p.pie ? p.dark : orange}" d="M121 -30Q105 -9 91 -5L98 -4Q86 1 79 8L83 11Q74 24 47 39L53 40Q37 43 36 56L42 52Q39 62 56 69L53 81L112 65Z"/>
+        <path fill="${p.pie ? p.dark : orange}" d="M22 -99Q4 -82 8 -75L13 -79Q11 -69 20 -62L19 -69Q27 -60 36 -64Q43 -68 39 -86L54 -93Z"/>
+        <path fill="${orange}" d="M-6 -16Q4 -21 7 -10L5 -11Q10 -2 9 12L13 13Q10 20 24 29L6 36L-3 26L-1 3L-5 8Q-2 -10 -6 -16"/>
+        <path fill="${orange}" d="M-109 34Q-95 29 -88 34L-91 36Q-76 35 -66 50Q-65 57 -48 67L-67 75Z"/>
+        ${wisps(-39,-53,-32,.94,'#ffe0a1',.8)}
+        ${wisps(66,48,72,1.2,'#ffda91')}
+        ${wisps(-86,-17,-83,.95,'#ffda91')}
+        ${wisps(27,-72,17,.72,'#fff4b8')}`;
+    case 'tabby':
+      return `<path fill="${p.mark}" d="M-13 -94Q0 -63 -4 -39L-10 -51L-11 -42L-28 -94M12 -96Q0 -66 6 -40L17 -57L17 -46L31 -93M-66 -84Q-60 -62 -31 -44L-41 -80M64 -80Q60 -65 32 -46L45 -82M-113 -18Q-92 -13 -71 3Q-103 2 -114 -3M-116 12Q-86 18 -72 33Q-106 32 -118 27M115 -22Q95 -17 73 3Q100 3 113 -6M117 9Q88 16 67 35Q91 33 115 25"/>
+        <path d="M-14 18Q-17 -6 0 -15Q15 -9 14 23L52 79H-50Z" fill="${p.cream}" opacity=".45"/>`;
+    case 'tuxedo':
+      return `<path fill="${p.cream}" d="M-76 69Q-26 47 -15 8L-14 14Q-8 -18 1 -26Q11 -19 14 11L16 6Q26 50 74 69L56 94H-60Z"/>`;
+    case 'pointed':
+      return `<path fill="${p.mask}" d="M-91 -58Q-64 -29 -30 -40L-34 -34Q-14 -39 0 -30Q17 -42 32 -34L29 -40Q73 -31 92 -58L87 -17L92 -21Q88 31 47 44L51 46Q28 63 0 66Q-24 66 -49 47L-46 45Q-84 38 -92 -19L-86 -16Z"/>`;
+    case 'spots':
+      return [[-68,-61,29,26],[3,-62,17,13],[82,23,23,30],[-86,31,12,9],[86,-48,21,13],[45,-49,10,8]].map(([x,y,a,b])=>
+        `<ellipse cx="${x}" cy="${y}" rx="${a}" ry="${b}" fill="${p.mark}"/>`).join('');
+    default: return '';
+  }
+}
+
+
+function eye(i,p) {
+  const x = i ? 46 : -46, s = i ? 1 : -1;
+  let rays = '';
+  for (let a=-82; a<83; a+=8) {
+    rays += `<path transform="rotate(${a})" d="M-1 29L0 ${20+5*cos(3*a)}L1.6 29Z" fill="${a%3 ? '#fff9ab' : '#113756'}" opacity=".37"/>`;
+  }
+  return `<g transform="translate(${x} 5)">
+    <g data-part="blink${i}">
+      <ellipse cy="-2" rx="40" ry="43" fill="url(#@shadow)" opacity=".79"/>
+      <ellipse cy="3" rx="32.7" ry="35" fill="${p.tufts}" opacity=".75"/>
+      <path transform="scale(${s} 1)" d="M-28 -14C-21 -43 15 -43 26 -26Q30 -21 36 -26Q36 -21 32 -17L37 -19Q34 -12 29 -10Z" fill="#180f23"/>
+      <ellipse rx="32" ry="35.5" fill="#150e22"/>
+      <ellipse cy="1" rx="28.7" ry="31" fill="url(#@iris${i})"/>
+      <g transform="translate(0 1) scale(.96 1.04)">${rays}</g>
+      <g data-part="pupil${i}">
+        <ellipse cx="${-s*1.5}" cy="-2" rx="21.4" ry="26.3" fill="url(#@pupil)"/>
+        <ellipse cx="${-s*1.5}" cy="-5" rx="19.5" ry="21.1" fill="#08081a"/>
+      </g>
+      <path d="M-26 -8C-23 -35 19 -41 27 -8Q12 3 -4 2Q-17 2 -26 -8" fill="url(#@glass)"/>
+      <path d="M-25 8Q-21 26 1 30Q-20 31 -25 8" fill="#fff5bc" opacity=".84"/>
+      <ellipse cx="-10.5" cy="-14" rx="8.5" ry="7.3" transform="rotate(-31 -10.5 -14)" fill="#fffef4"/>
+      <circle cx="1" cy="-21" r="3.4" fill="white"/>
+      <circle cx="13" cy="14" r="4" fill="#fffbd5"/>
+      <circle cx="7" cy="19" r="1.9" fill="#fff"/>
+      <path d="M-20 -1h5l-2 7h-4Z" fill="#c6faff" opacity=".28"/>
+    </g>
+    <g data-part="lid${i}" stroke-linecap="round" fill="none">
+      <path data-part="crease${i}" stroke="${p.tufts}" stroke-width="9"/>
+      <path data-part="lashes${i}" stroke="#1b1124" stroke-width="6.6"/>
+    </g>
+    <g data-part="brow${i}">
+      <path d="M-11 -41Q-10 -47 2 -48Q15 -47 12 -42Q10 -40 1 -41Q-10 -36 -11 -41" fill="${p.tortie ? i ? '#ffad52' : '#763830' : p.pointed || p.deep ? p.tufts : p.mark}"/>
+    </g>
+  </g>`;
+}
+
+function muzzle(l,p) {
+  const cheek = p.tortie ? '#ffda99' : 'url(#@snout)';
+  return `<g transform="translate(0 29)">
+    <ellipse cy="15" rx="34" ry="22" fill="url(#@shadow)" opacity=".63"/>
+    <ellipse cy="21" rx="16" ry="11" fill="${p.tortie?'#eeb685':'url(#@snout)'}"/>
+    <path d="M-26 4Q-21 -10 -8 -7Q2 -5 3 11Q-13 29 -30 14L-26 13L-32 7Z" fill="${cheek}"/>
+    <path d="M24 1Q27 3 32 5L27 7L32 12Q14 29 -2 11Q-1 -11 15 -7Z" fill="url(#@snout)"/>
+    <g data-part="mouth">
+      <path d="M-13 2Q-10 22 0 22Q11 22 13 2L0 -2Z" fill="#391325" stroke="#1a0e21" stroke-width="2.7"/>
+      <path d="M-8 12Q0 6 8 12Q6 20 0 20Q-6 20 -8 12" fill="#ff788b"/>
+      <path d="M-4 13l3 -1" stroke="#ffbca5" stroke-width="2"/>
+    </g>
+    <path d="M-19 9Q-10 19 0 8Q9 19 19 8M0 8V1" stroke="#231325" fill="none" stroke-width="3.5"/>
+    <path d="M-10 -5C-10 -10 10 -10 10 -5Q10 0 0 5Q-10 0 -10 -5Z" fill="url(#@nose)" stroke="#2b1628" stroke-width="2.5"/>
+    <path d="M-6 -5L-2 -6" stroke="#fff5de" stroke-width="2.5"/>
+    <path d="M-20 3h.2M-15 0h.2M18 3h.2M14 0h.2" stroke="#573845" opacity=".64" stroke-width="2.6"/>
+  </g>`;
+}
+
+function face(l,p,equipped) {
+  const cheek = p.fluff ?
+    'Q105 -16 110 -7L120 -10L112 10L125 11L112 26L123 30L101 45L109 48Q86 69 64 69L70 74L34 78' :
+    'Q103 -12 112 2L106 3Q108 14 114 20L107 21Q105 33 111 36L99 40L101 45Q88 57 74 60L78 63Q52 74 34 78';
+  const outline = p.bare ?
+    'M0 -85C-77 -85 -94 -42 -97 1Q-97 34 -62 54Q-18 86 0 81Q18 86 62 54Q97 34 97 1C94 -42 77 -85 0 -85Z' :
+    `M0 -86Q20 -88 43 -81Q86 -70 99 -27${cheek}Q22 80 8 80L3 83L-2 81L-12 84L-15 80Q-25 80 -34 78${
+    p.fluff ? 'L-71 74L-65 69Q-87 68 -110 49L-102 44L-123 31L-112 24L-125 11L-112 9L-120 -9L-109 -6Q-104 -13 -99 -27' :
+    'Q-55 75 -78 62L-74 60Q-93 53 -102 45L-99 41L-112 36L-106 23L-114 19Q-106 10 -106 3L-112 2Q-102 -10 -99 -27'
+  }Q-87 -68 -39 -82L-43 -88Q-32 -89 -27 -86Q-37 -95 -21 -96Q-10 -96 -2 -89L-5 -94Q5 -92 10 -86Z`;
+  const mirror = fn => [-1,1].map(s=>`<g transform="scale(${-s} 1)">${fn(s)}</g>`).join('');
+  const whiskers = p.deep || p.pointed ? '#ffeeda' : '#664040';
+  return `<g data-part="head">
+    ${mirror(s=>ear(l,p,s))}
+    <clipPath id="@face"><path d="${outline}"/></clipPath>
+    <path d="${outline}" fill="url(#@head)" stroke="${p.ink}" stroke-width="3.6"/>
+    <g clip-path="url(#@face)">
+      ${markings(l,p)}
+      <path d="${outline}" fill="url(#@window)"/>
+      ${p.bare ? `<path d="M-41 -64Q0 -53 41 -64M-33 -56Q0 -46 33 -56M-20 -47Q0 -40 20 -47" fill="none" stroke="${p.mark}" stroke-width="2.6" opacity=".52"/>` : nap(p)}
+      <path d="${outline}" fill="none" stroke="url(#@rim)" stroke-width="10"/>
+      ${p.bare ? '' : `${mirror(()=>`<path d="M-96 -22Q-86 -64 -39 -77Q-83 -56 -96 -22" fill="#fff6cd" opacity=".33"/>
+      ${wisps(-86,36,-72,.99,p.tufts,.44)}
+      ${wisps(-62,57,-61,.73,p.tufts,.45)}
+      ${wisps(-35,65,-132,.57,p.hi)}
+      ${wisps(-95,5,-70,.8,p.tufts,.33)}
+      ${wisps(-70,-32,-34,.63,p.tufts,.67)}
+      ${wisps(-30,-57,-25,.6,p.tufts,.56)}
+      ${wisps(-12,-65,-22,.83,p.tufts,.44)}`)}
+      <ellipse cx="-26" cy="-75" rx="74" ry="23" fill="url(#@light)" opacity=".42"/>
+      <path d="M-42 -82Q-28 -86 -13 -78L-19 -83Q0 -75 11 -79Q-6 -91 -21 -92L-17 -87Q-29 -90 -42 -82" opacity=".48" fill="${p.tufts}"/>`}
+    </g>
+    ${p.bare ? '' : `${mirror(()=>`<path d="M-94 -37Q-104 -23 -106 -13Q-99 -23 -91 -29M-98 -32Q-105 -27 -108 -20L-95 -28" fill="${p.ink}"/>
+      <path d="M-55 70Q-47 78 -36 79L-42 74Q-30 82 -22 82L-34 75Z" fill="${p.low}"/>
+      <path d="M-105 -16L-93 -34L-91 -29ZM-39 74L-29 77L-22 82Z" fill="${p.tufts}" opacity=".52"/>`)}`}
+    ${l.ears === 'fold' ? mirror(()=>`<path d="M-47 -77Q-78 -97 -106 -62Q-116 -44 -98 -29Q-92 -24 -86 -35Q-73 -65 -47 -77" stroke="${p.ink}" stroke-width="3" fill="url(#@ear)"/>`) : ''}
+    ${p.branch === 'punk' ? `<path d="M-84 -29L-66 -57M-75 -30L-62 -48" stroke="#b44d60" stroke-width="4"/>
+      <path d="M-82 -31L-64 -59M-73 -31L-60 -50" stroke="#ffdbbb" stroke-width="2"/>` : ''}
+    ${p.wise ? mirror(()=>`<path d="M-98 14Q-80 53 -40 58L-58 61L-41 70Q-77 64 -101 38L-92 38Z" fill="#fff4df" opacity=".84"/>`) : ''}
+    <g data-part="features">
+      ${mirror(()=>`<ellipse cx="-69" cy="32" rx="26" ry="15" fill="url(#@blush)" opacity=".86"/>
+        <path d="M-79 35l3 -5M-70 36l3 -5" stroke="#ffd6bc" opacity=".7" stroke-width="2.4"/>`)}
+      ${eye(0,p)}${eye(1,p)}
+      ${muzzle(l,p)}
+      ${faceItem(equipped.face)}
+      ${mirror(()=>`<path d="M-48 37Q-92 25 -137 35Q-95 28 -48 40Z M-46 43Q-89 39 -132 53Q-91 42 -46 46Z M-45 49Q-87 52 -115 72Q-80 54 -45 51Z" fill="${whiskers}" opacity=".89"/>`)}
+      ${p.branch === 'dandy' ? mirror(()=>`<path d="M-51 42Q-119 31 -113 56C-110 70 -89 57 -102 51" fill="none" stroke="${whiskers}" stroke-width="3"/>`) : ''}
+      <g data-part="tear" transform="translate(-71 29)">
+        <path d="M0 0Q-16 17 0 19Q16 17 0 0" fill="#8cddff" stroke="#4577a4" stroke-width="2"/>
+        <circle cy="13" r="2.8" fill="#fff"/>
+      </g>
+      <g data-part="fever" transform="translate(61 45) rotate(70)">
+        <rect x="-6" y="-23" width="12" height="58" rx="6" fill="#fff" stroke="#4b496b" stroke-width="2"/>
+        <path d="M0 -8V30" stroke="#f25262" stroke-width="5"/>
+        <circle cy="30" r="6" fill="#f25262"/>
+      </g>
+
+    </g>
+    <g data-part="neck">${neckItem(equipped.neck)}</g>
+    ${headItem(equipped.head)}
+    <path class="cat-hit" d="${outline} M-100 -18L-100 -128L-24 -81H24L100 -128V-18Z" fill-rule="nonzero" fill="transparent"/>
+  </g>`;
+}
+
+
+function torso(l,p) {
+  const shape = `M-35 -141Q-54 -118 -60 -83${p.fluff ? 'L-69 -91L-67 -68L-78 -71L-75 -53' : 'Q-72 -71 -73 -50'}C-80 -15 -57 -5 -32 -7L36 -6C75 -7 86 -40 65 -73Q55 -126 35 -142Z`;
+  const side = p.tortie ? 'url(#@spot)' : p.pie ? p.dark : p.mark;
+  return `<g data-part="body">
+    <clipPath id="@body"><path d="${shape}"/></clipPath>
+    <path d="${shape}" fill="url(#@coat)" stroke="${p.ink}" stroke-width="3.8"/>
+    <g clip-path="url(#@body)">
+      ${p.tortie || p.pie || l.pattern === 'spots' ? `<path d="M-85 -81Q-55 -80 -53 -58L-47 -61Q-55 -50 -45 -39Q-51 -28 -74 -31L-86 -26ZM69 -100Q42 -88 53 -72Q40 -58 75 -57Z" fill="${side}"/>
+        <path d="M74 -34Q69 -43 57 -37Q46 -31 52 -14L54 -17L69 -10Z" fill="${p.pie ? 'url(#@spot)' : side}"/>` : ''}
+      ${l.pattern === 'tabby' ? `<path fill="${p.mark}" d="M-74 -81L-45 -66L-81 -68M-80 -55L-40 -49L-81 -44M-76 -32L-49 -35L-69 -21M72 -75L43 -63L77 -63M79 -52L44 -48L80 -41M79 -31L53 -34L70 -22"/>` : ''}
+      <path d="M-60 -67Q-35 -78 -34 -18L-57 -12Q-85 -35 -60 -67M57 -68Q30 -68 33 -12L63 -15Q84 -34 57 -68" fill="url(#@shadow)" opacity=".4"/>
+      <path d="${shape}" stroke="url(#@rim)" stroke-width="8" fill="none"/>
+      <ellipse cy="-95" rx="89" ry="47" fill="url(#@shadow)"/>
+    </g>
+    ${p.bare ? '' : `${wisps(-60,-49,-22,.78,p.tufts)}
+    ${wisps(58,-44,26,.66,p.tufts)}`}
+  </g>`;
+}
+
+function bib(p) {
+  if (p.bare) return `<g data-part="bib" fill="none" stroke="${p.mark}" stroke-width="2" opacity=".48">
+    <path d="M-21 -77Q0 -63 21 -77M-17 -67Q0 -55 17 -67"/></g>`;
+  const chest = p.tortie ? 'url(#@spot)' : p.socks ? p.cream : p.hi;
+  return `<g data-part="bib">
+    <path d="M-41 -102Q-35 -73 -44 -64L-29 -67L-32 -53L-25 -57L-14 -36L-10 -41L0 -29L13 -44L18 -40L24 -58L33 -52L30 -66L45 -63Q35 -82 43 -106Z" fill="url(#@coat)"/>
+    <path d="M-27 -106Q-22 -82 -30 -74L-18 -76L-21 -61L-13 -65L-9 -53L-5 -56L1 -45L9 -59L14 -53L19 -68L27 -65L25 -80L35 -79L26 -107Z" fill="${chest}"/>
+    ${wisps(-3,-62,-158,.81,p.cream)}
+    ${wisps(11,-67,-197,.66,p.cream)}
+  </g>`;
+}
+
+function leg(l,p,s) {
+  const spot = p.tortie || p.pie;
+  const toe = p.tortie && s < 0 ? 'url(#@spot)' : 'url(#@paw)';
+  return `<g data-part="leg${s}">
+    <g transform="scale(${s} 1)">
+      <path d="M-16 -73Q-21 -35 -15 -14Q-6 -1 14 -12Q25 -45 11 -77" fill="url(#@leg)" stroke="${p.ink}" stroke-width="3"/>
+      ${spot ? `<path d="M-16 -52Q-5 -57 -2 -43L3 -45Q3 -31 -13 -34L-16 -32Z" fill="${s < 0 ? p.tufts : 'url(#@spot)'}"/>` : ''}
+      ${l.pattern === 'tabby' || l.pattern === 'spots' ? `<path d="M-16 -53Q1 -58 12 -47L-17 -43M-16 -33Q4 -42 11 -32L-15 -26" fill="${p.mark}"/>` : ''}
+      ${p.bare ? '' : `${wisps(9,-32,151,.51,p.tufts)}`}
+      <g data-part="paw${s}">
+        <path d="M-19 -15C-16 -32 14 -32 20 -16Q27 2 1 2Q-24 3 -19 -15Z" fill="${toe}" stroke="${p.ink}" stroke-width="3"/>
+        <path d="M-15 -13Q-11 -23 2 -23" fill="none" stroke="${p.tufts}" opacity=".52" stroke-width="3.5"/>
+        <path d="M-7 0Q-11 -4 -7 -10Q-8 -3 -3 1M7 0Q4 -6 8 -10Q6 -3 11 -1" fill="${p.ink}" opacity=".78"/>
+        <g data-part="pads${s}" fill="url(#@toes)" stroke="${p.ink}" stroke-width="1.6">
+          <path d="M-10 -6Q-10 -10 -4 -13Q1 -19 6 -12Q13 -7 9 -3Q6 0 0 -3Q-9 1 -10 -6"/>
+          <ellipse cx="-11" cy="-16" rx="4" ry="4.7"/><ellipse cy="-21" rx="4.2" ry="4.7"/><ellipse cx="11" cy="-16" rx="4" ry="4.7"/>
+        </g>
+      </g>
+    </g>
+  </g>`;
+}
+
+function tail(l,p) {
+  const w = p.bare ? 18 : l.tail === 'fluffy' ? 50 : l.tail === 'short' ? 32 : 37;
+  const rings = p.tortie || p.pie || l.pattern === 'tabby' || l.pattern === 'spots';
+  const color = p.tortie || p.pie ? '#f38941' : p.mark;
+  // The same spine is used by the resting and curled tail. The highlights
+  // and bands follow its arc length, even in the middle of curling up.
+  return `<g data-part="tail" fill="none">
+    <defs><path id="@spine" data-part="spine"/></defs>
+    <use href="#@spine" stroke="${p.ink}" stroke-width="${w+6}"/>
+    <use href="#@spine" stroke="${p.pointed ? p.mask : p.base}" stroke-width="${w}"/>
+    ${rings ? `<use href="#@spine" stroke="${color}" stroke-width="${w}" stroke-linecap="butt" stroke-dasharray="0 66 24 46 9 6 22 200"/>` : ''}
+    <use href="#@spine" stroke="#100922" stroke-opacity=".26" stroke-width="${w*.59}" y="${w*.21}"/>
+    <use href="#@spine" stroke="#fff4cd" stroke-opacity=".13" stroke-width="${w*.49}" y="${-w*.235}"/>
+    <use href="#@spine" stroke="#ffdb99" stroke-opacity=".39" stroke-width="${w*.1}" y="${-w*.44}"/>
+  </g>`;
+}
+
+
+function headItem(item) {
+  switch (item) {
+    case 'bow': return bow();
+    case 'flower': return `<g transform="translate(-70 -76) rotate(-12)">
+      ${Array.from({length:8}, (_,i) => `<ellipse transform="rotate(${i*45})" cy="-16" rx="10" ry="16" fill="#fff9dc" stroke="#ad5b59" stroke-width="2.4"/>`).join('')}
+      <circle r="13" fill="#ffb429" stroke="#bd6123" stroke-width="3"/><circle cx="-4" cy="-5" r="4" fill="#ffed93"/></g>`;
+    case 'tophat': return `<g transform="translate(0 -75) rotate(-7) scale(.91)" stroke="#241731" stroke-width="4">
+      <path d="M-37 0L-42 -61Q0 -70 42 -61L37 0Z" fill="#403754"/>
+      <ellipse cy="-60" rx="42" ry="8" fill="#726284"/>
+      <path d="M-39 -24Q0 -13 39 -24V-4H-39Z" fill="#ee4562"/>
+      <ellipse rx="56" ry="10" fill="#534766"/>
+      <path d="M-28 -44V-29" stroke="#ae9db7" stroke-width="7"/></g>`;
+    case 'crown': return `<g transform="translate(0 -72) rotate(4)" stroke="#985121" stroke-width="3">
+      <path d="M-45 0L-52 -49L-24 -26L0 -59L24 -26L52 -49L45 0Q0 12 -45 0Z" fill="#ffc537"/>
+      <path d="M-40 -7Q0 2 40 -7" stroke="#fff196" stroke-width="5" fill="none"/>
+      <path d="M0 -35L10 -21L0 -10L-10 -21Z" fill="url(#@knot)"/>
+      <g fill="#ffef99"><circle cy="-58" r="6"/><circle cx="-52" cy="-50" r="6"/><circle cx="52" cy="-50" r="6"/></g>
+      <path d="M-32 -19h1M32 -19h1" stroke="#48bfd1" stroke-width="9"/></g>`;
+    default: return '';
+  }
+}
+
+function faceItem(item) {
+  switch (item) {
+    case 'glasses': return `<g stroke="#2f233c" stroke-width="5" fill="#161437" fill-opacity=".53">
+      <path d="M-83 -4L-103 -11M-11 -1Q0 -9 11 -1M83 -4L103 -11" fill="none"/>
+      ${[-46,46].map(x => `<g transform="translate(${x} 4)"><rect x="-36" y="-30" width="72" height="62" rx="21"/>
+        <path d="M-24 -10L-13 -21M-19 -4L-4 -19" stroke="#d2eeff" stroke-opacity=".78" stroke-width="4"/></g>`).join('')}</g>`;
+    case 'monocle': return `<g transform="translate(46 4)" stroke="#e9ab34" fill="none">
+      <path d="M28 22Q52 53 25 76" stroke-width="3.5" stroke-dasharray="3 5"/>
+      <circle r="36" stroke="#763d2a" stroke-width="8"/><circle r="36" stroke-width="5" fill="#a4e7ff" fill-opacity=".12"/>
+      <path d="M-30 -15Q-20 -33 0 -34" stroke="#fff5b8" stroke-width="3"/></g>`;
+    default: return '';
+  }
+}
+
+function neckItem(item) {
+  switch (item) {
+    case 'bell': return `<path d="M-53 68Q0 96 53 68" stroke="#c8324e" stroke-width="12" fill="none"/>
+      <circle cy="92" r="15" fill="#ffc433" stroke="#823931" stroke-width="3"/>
+      <path d="M-12 93H12M0 94V105" stroke="#89441e" stroke-width="3.5"/><circle cx="-5" cy="85" r="4" fill="#fff4ae"/>`;
+    case 'scarf': return `<g stroke="#89223d" stroke-width="3" fill="#e83d55">
+      <path d="M14 79L32 117L51 108L35 71Z"/>
+      <path d="M-61 61Q0 85 61 61L58 79Q0 102 -58 79Z" fill="url(#@ribbonPaint)"/>
+      <path d="M-40 73l-4 8M-19 78l-4 8M3 80l-4 8M25 78l-4 8M47 73l-4 8M32 105L43 100" stroke="#ffd8ae" stroke-width="5"/></g>`;
+    case 'bowtie': return `<g transform="translate(0 83)" stroke="#221731" stroke-width="3">
+      <path d="M0 0Q-43 -32 -38 -8V11Q-38 26 0 4Q38 26 38 11V-8Q43 -32 0 0Z" fill="#433957"/>
+      <path d="M-26 -5L-9 1L-26 5M26 -5L9 1L26 5" fill="#796c90" stroke="none"/>
+      <rect x="-9" y="-8" width="18" height="19" rx="5" fill="#635777"/></g>`;
+    default: return '';
+  }
+}
+
+function accents(p) {
+  const gold = p.wise;
+  if (!gold && p.branch !== 'dandy') return '';
+  return `${gold ? '<ellipse cx="0" cy="-144" rx="185" ry="177" fill="url(#@aura)"/>' : ''}
+    <g fill="${gold ? '#ffdc56' : '#efffff'}" stroke="${gold ? '#d2832f' : '#76afbc'}" stroke-width="1.4">
+    ${[[-133,-238,1],[-144,-212,.55],[124,-120,.8],[141,-144,.5],[-103,-62,.7]].map(([x,y,s]) =>
+      `<path transform="translate(${x} ${y}) scale(${s})" d="M0 -16Q2 -2 13 0Q2 2 0 16Q-2 2 -13 0Q-2 -2 0 -16"/>`).join('')}</g>`;
+}
+
+const weights = state => Object.fromEntries(POSES.map(key => [key, +(key === state)]));
+const pose = (x,y,a=0,sx=1,sy=sx) =>
+  `translate(${number(x)} ${number(y)}) rotate(${number(a)}) scale(${number(sx)} ${number(sy)})`;
+
+// The initial still and animation share one rig. Only changed attributes are
+// written to the mounted SVG. No string parsing or layout reads per frame.
+function draw(cat, weight, motion, set) {
+  const { l, head, height, width, scale } = cat;
+  const { t=0, elapsed=0, blink=0, twitch=0, aimX=0, aimY=0, rub=.7, moving=false } = motion;
+  const tr = (key,value) => set(key,'transform',value);
+  const show = (key,visible) => set(key,'visibility',visible?'visible':'hidden');
+  const { idle, happy, hungry, sleep, play, pet, eat, sad, sick, want, litter } = weight;
+  const f = +moving;
+  const sway = f*sin(t*2);
+  const breath = f*sin(t*2.85);
+  const reach = .5 + .5*f*cos(elapsed*2*Math.PI/1.34);
+  const bob = f*cos(t*6.4);
+  const nibble = f*sin(t*10);
+  const down = hungry+sad+sick;
+  const follow = idle+.55*play+.25*hungry+want+happy;
+  const gx = clamp(aimX*follow + .87*play - .76*hungry - .45*eat + .11*sway*idle,-1,1);
+  const gy = clamp(aimY*follow + .94*play + .28*hungry + eat + .64*sad - .46*want,-1,1);
+  const hx = gx*6 + pet*rub*27 - sleep*36 + play*(22+reach*7) - hungry*18 - eat*61 + sick*9;
+  const baseY = -85*head - 95*height;
+  const hy = baseY + gy*4 + 2*breath - happy*(6+bob*3) + down*26 + sick*12 - want*8 +
+    sleep*(-78-baseY) + play*(23+reach*14) - pet*(5+4*sway) + eat*(-83-baseY+nibble*5) - litter*(12+bob*5);
+  const tilt = gx*4+idle*(-3+1.7*sway) + pet*(-14*rub+3*breath) + happy*4 + litter*6 +
+    want*(-7+2*sway) - sleep*11 + hungry*(-9+2*sway) + sad*7 + sick*13 + play*(10+reach*4) - 6*eat;
+  const open = .52*idle + .77*happy + .91*litter + .36*play + hungry*(.93+.14*bob) +
+    eat*clamp(.28+nibble) + .17*pet + want*(.83+.16*bob);
+  const hs = head*(1-.14*sleep-.11*eat);
+  tr('head',pose(hx,hy,tilt,hs,hs*(1-.04*sleep)));
+  tr('features',pose(gx*4.5,gy*3.6+down*2-pet*3));
+  show('tear',sad>.5);
+  show('fever',sick>.5);
+  // Tuck the collar under the chin when lying down, so it stays on the rug.
+  tr('neck',pose(0,32*(sleep+eat),0,1-.3*(sleep+eat),1-.54*(sleep+eat)));
+  const closure = clamp(sleep + pet + litter + .46*sick + .15*sad + blink);
+  const shut = closure > .86;
+  for (let i=0;i<2;i++) {
+    const s = i ? 1 : -1;
+    tr('ear'+s,`rotate(${number(-10*down-17*sleep-10*pet+4*happy+s*4*play+(i ? -.34 : 1)*twitch)} -70 -43)`);
+    show('blink'+i,!shut);
+    show('lid'+i,shut);
+    if (shut) {
+      const lid = `M-25 4Q0 ${number(20*sleep-22*(1-sleep))} 25 4`;
+      set('crease'+i,'d',lid);
+      set('lashes'+i,'d',lid);
+    } else {
+      tr('blink'+i,pose(0,closure*3,0,1,1-closure));
+      tr('pupil'+i,pose(gx*4.1,gy*3.1,0,1+.08*down+.04*play+.15*want,1));
+    }
+    tr('brow'+i,`translate(0 ${number(-6*down+5*sleep+3*play-5*want+s*1.2)}) rotate(${number(s*(down*30-play*24+4))} 0 -44)`);
+  }
+  show('mouth',open > .08);
+  tr('mouth',pose(0,9,0,1,open));
+  const bodyScale = height*(1-.32*sleep-.31*eat-.16*play+.075*(happy+litter)-breath*.024);
+  tr('body',pose(32*sleep+9*play+pet*8*rub,0,-7*sleep+play*5-6*eat,width*(1+sleep*.36+eat*.13+.012*breath),bodyScale));
+  tr('bib',pose(hx*.27,0,tilt*.27,width,bodyScale));
+  show('bib',sleep+eat<.67);
+  for (const s of [-1,1]) {
+    const wave = s < 0 ? litter + want*.68 + happy*(.48+.11*sway) : 0;
+    const bat = s > 0 ? play : 0;
+    const x = s*24*width - 24*sleep + bat*(54+reach*25) - 31*wave - 12*eat;
+    const y = -4*sleep - (43+9*bob)*wave - (31-reach*32)*bat;
+    tr('leg'+s,pose(x,y,29*wave-bat*41,1+sleep*.12,height*(1-.4*sleep-.17*eat)));
+    tr('paw'+s,pose(0,0,0,1+.16*wave,(1+.45*wave+.15*bat)/height));
+    show('pads'+s,wave>.32);
+  }
+  tr('target',pose(hx*.25,0,0,width*(1+.5*sleep),bodyScale));
+  tr('shadow',pose(5+sleep*15,0,0,width*(1+.46*sleep),1));
+  tr('tail',pose(0,0,0,Math.min(1,1.02/scale),1));
+  // Progressively later phases towards the tip produce a travelling flick.
+  const tempo = t*2.25;
+  const lower = 4*sin(tempo);
+  const mid = 9*sin(tempo-.66) + happy*9;
+  const tip = 12*sin(tempo-1.23) + 5*sin(t*4.8)*pet;
+  const lift = 26*play + 9*happy;
+  const up = [49,-29, 107,-14, 151+lower,-37, 139+lower,-89,
+    133+mid,-118-lift, 151+tip,-161-lift, 161+tip,-137-lift+mid];
+  const curled = l.tail === 'short' ? [55,-63, 87,-69, 114,-48, 101,-31, 95,-25, 84,-20, 76,-21] : [66,-63, 139,-85, 148,-20, 94,-10,
+    64,0, 40,-6, 23+lower,-13];
+  const stub = [48,-31, 69,-21, 79,-25, 85,-37, 90,-42, 99+lower,-48, 95+mid,-58];
+  const path = up.map((n,i) => number(lerp(l.tail === 'short' ? stub[i] : n,curled[i],sleep)));
+  set('spine','d',`M${path.slice(0,2).join(' ')}C${path.slice(2,8).join(' ')}C${path.slice(8).join(' ')}`);
+}
+
+// Pass a distinct prefix for each simultaneous instance (e.g. the preview grid).
+export function catSVG(pet, state = poseFor(pet), prefix = 'live') {
+  const cat = model(pet);
+  const { l, p, equipped, scale } = cat;
+  const attrs = {};
+  draw(cat, weights(state), {}, (key, name, value) => {
+    attrs[key] = (attrs[key] || '') + ` ${name}="${value}"`;
+  });
+  const front = state === 'sleep';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-200 -340 400 370"
+    stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+    <defs>${paints(l,p)}
+      <radialGradient id="@aura"><stop offset=".4" stop-color="#ffda55" stop-opacity=".8"/>
+      <stop offset="1" stop-color="#ffeb77" stop-opacity="0"/></radialGradient>
+    </defs>
+    <g transform="scale(${number(scale)})">
+      ${accents(p)}
+      <ellipse data-part="shadow" cy="-2" rx="110" ry="19" fill="url(#@shadow)"/>
+      ${front ? '' : tail(l,p)}
+      ${torso(l,p)}
+      ${leg(l,p,-1)}${leg(l,p,1)}${bib(p)}
+      ${face(l,p,equipped)}
+      ${front ? tail(l,p) : ''}
+      <ellipse class="cat-hit" data-part="target" fill="transparent" cy="-60" rx="73" ry="66"/>
+    </g>
+  </svg>`;
+  return svg.replaceAll('@', 'cat-' + prefix.replace(/[^\w-]/g, '') + '-')
+    .replace(/data-part="([^"]+)"/g, (match, key) => match + (attrs[key] || ''));
+}
+
+export function mountCat(host, pet, { onStroke, onError }) {
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let state = poseFor(pet);
+  const weight = weights(state);
+  const motion = { t: 0, elapsed: 0, rub: .7, aimX: 0, aimY: 0 };
+  let cat, parts, appearance;
+  let frame, last, blinkAt = 2.6, twitchAt = 1.45;
+  let pointer, stroked = false, paused = document.hidden, destroyed = false;
+  let aimX = 0, aimY = 0, lastPoint = -10, lean = .7;
+
+  function set(key, attr, value) {
+    const el = parts[key];
+    if (el.getAttribute(attr) !== value) el.setAttribute(attr, value);
+  }
+  function paint() {
+    draw(cat, weight, motion, set);
+    const before = weight.sleep > .72 ? parts.target : parts.body;
+    if (parts.tail.nextElementSibling !== before) before.parentNode.insertBefore(parts.tail, before);
+  }
+
+  function tick(now) {
+    if (destroyed || paused || reduce.matches || document.hidden) return;
+    // Cap redraws on high refresh screens. Advance only by visible time.
+    if (last == null) last = now;
+    if (now - last >= 1000/30 - 1) {
+      const dt = Math.min(.07, (now-last)/1000);
+      last = now;
+      const ease = 1-Math.exp(-dt*8.4);
+      for (const key of POSES) {
+        const end = +(key === state);
+        weight[key] = lerp(weight[key],end,ease);
+        if (Math.abs(weight[key]-end) < .002) weight[key] = end;
+      }
+      motion.moving = true;
+      motion.elapsed += dt;
+      const t = motion.t += dt;
+      const follow = t-lastPoint < 2.7;
+      motion.aimX = lerp(motion.aimX, follow ? aimX : 0, ease);
+      motion.aimY = lerp(motion.aimY, follow ? aimY : 0, ease);
+      motion.rub = lerp(motion.rub,lean,ease);
+      if (t-blinkAt > .2) blinkAt = t+2.9+Math.random()*2.6;
+      if (t-twitchAt > .32) twitchAt = t+3.3+Math.random()*3;
+      motion.blink = sin(Math.PI*clamp((t-blinkAt)/.19))**1.2;
+      const phase = Math.PI*clamp((t-twitchAt)/.29);
+      motion.twitch = -16*sin(phase*2)*sin(phase);
+      try { paint(); } catch (error) { onError(error); return; }
+    }
+    frame = requestAnimationFrame(tick);
+  }
+
+  function syncMotion() {
+    cancelAnimationFrame(frame);
+    last = null;
+    if (destroyed || paused) return;
+    if (reduce.matches) {
+      Object.assign(weight, weights(state));
+      Object.assign(motion, { moving:false, blink:0, twitch:0, aimX:0, aimY:0 });
+      paint();
+    } else frame = requestAnimationFrame(tick);
+  }
+  function motionChanged() {
+    try { syncMotion(); } catch (error) { onError(error); }
+  }
+  function update(next, pose) {
+    const key = JSON.stringify([next.look,next.breed,next.big,next.stage,next.branch,next.equipped]);
+    if (pose !== state) {
+      state = pose;
+      motion.elapsed = 0;
+    }
+    if (appearance !== key) {
+      appearance = key;
+      cat = model(next);
+      host.innerHTML = catSVG(next, state);
+      parts = {};
+      for (const el of host.querySelectorAll('[data-part]')) parts[el.dataset.part] = el;
+      paint();
+    }
+    if (reduce.matches && !paused) syncMotion();
+  }
+
+  function down(e) {
+    if (pointer || !e.isPrimary || e.button !== 0 || !e.target.classList.contains('cat-hit')) return;
+    stroked = false;
+    pointer = { id:e.pointerId, x:e.clientX, y:e.clientY };
+    host.setPointerCapture?.(e.pointerId);
+  }
+  function point(e) {
+    if (!e.isPrimary || (pointer && pointer.id !== e.pointerId)) return;
+    const box = host.getBoundingClientRect();
+    aimX = clamp((e.clientX-box.left)/box.width*4-2,-1,1);
+    aimY = clamp((e.clientY-box.top)/box.height*4-1.8,-1,1);
+    lastPoint = motion.t;
+    if (!pointer) return;
+    // Let vertical swipes scroll the app. A horizontal stroke consumes one
+    // gesture even if the request finishes before the finger is lifted.
+    const dx = Math.abs(e.clientX-pointer.x), dy = Math.abs(e.clientY-pointer.y);
+    lean = clamp(aimX*1.4,-1,1);
+    if (!stroked && dx >= 15 && dx > dy) {
+      stroked = true;
+      onStroke();
+    }
+  }
+  function release(e) {
+    if (pointer?.id === e.pointerId) pointer = null;
+  }
+  function suppressTap(e) {
+    if (stroked && e.detail !== 0) e.stopImmediatePropagation();
+  }
+  const capture = { capture:true };
+  const events = [
+    [host,'pointerdown',down], [host,'pointermove',point], [host,'click',suppressTap],
+    [host,'pointerup',release], [host,'pointercancel',release], [host,'lostpointercapture',release],
+    [reduce,'change',motionChanged],
+  ];
+  function destroy() {
+    destroyed = true;
+    cancelAnimationFrame(frame);
+    for (const [el,type,fn] of events) el.removeEventListener(type,fn,capture);
+    host.replaceChildren();
+  }
+  try {
+    update(pet,state);
+    for (const [el,type,fn] of events) el.addEventListener(type,fn,capture);
+    syncMotion();
+  } catch (error) {
+    destroy();
+    throw error;
+  }
+  return {
+    update, destroy,
+    pause(value) {
+      paused = value;
+      if (paused) pointer = null;
+      syncMotion();
+    },
+  };
+}
