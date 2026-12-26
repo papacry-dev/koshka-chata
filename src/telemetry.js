@@ -17,6 +17,7 @@ export function pseudonym(db, kind, id) {
 
 export function createTelemetry(db, { enabled = config.telemetry } = {}) {
   const opened = new Map();
+  const tapRows = new Map(); // person + chat + hour -> event id: taps come every second and a half, one row an hour is enough
   const errorCounts = new Map(); // client and server have separate ceilings
 
   const safe = (fn) => {
@@ -40,6 +41,17 @@ export function createTelemetry(db, { enabled = config.telemetry } = {}) {
     if (opened.size > 10000) opened.clear();
     opened.set(user, now);
     track('open', { user, chat });
+  }
+
+  function taps(user, chat, n) {
+    if (!enabled || !n) return;
+    const hour = Math.floor(Date.now() / HOUR);
+    const key = `${hour}:${chat}:${user}`;
+    const id = tapRows.get(key);
+    if (id) { safe(() => db.prepare('UPDATE events SET n = n + ? WHERE id = ?').run(n, id)); return; }
+    if (tapRows.size > 10000) tapRows.clear();
+    safe(() => tapRows.set(key, db.prepare(`INSERT INTO events (at, name, uid, cid, n) VALUES (?, 'taps', ?, ?, ?)`)
+      .run(Date.now(), pseudonym(db, 'u', user), pseudonym(db, 'c', chat), n).lastInsertRowid));
   }
 
   function error(tag) {
@@ -92,6 +104,7 @@ export function createTelemetry(db, { enabled = config.telemetry } = {}) {
         if (one('SELECT status FROM wants WHERE id = ?', w.id)?.status === 'failed') track('meow_ignored', { chat: w.chat_id, tag: w.kind, ref: w.id });
       }
     }, (now = Date.now()) => db.prepare(`SELECT id, chat_id, kind FROM wants WHERE status = 'open' AND expires_at < ? AND responders = '[]'`).all(now));
+    wrap('tap', (r, [chat, user]) => taps(user, chat, r.taps));
     wrap('startGame', (_, [chat, user, name]) => track('game_start', { user, chat, tag: name }));
     wrap('warmEgg', (r, [chat, user]) => { if (r.hatched) track('adopted', { user, chat }); });
     wrap('applyDecay', (_, [pet], was) => { if (was === 'alive' && pet.status === 'gone') track('cat_left', { chat: pet.chat_id }); }, (pet) => pet.status);

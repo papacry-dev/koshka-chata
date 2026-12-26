@@ -10,6 +10,7 @@ import { createIO, startBot, verifyMembership } from './src/bot.js';
 import { tg } from './src/telegram.js';
 import { log, captureConsole } from './src/log.js';
 import { createTelemetry } from './src/telemetry.js';
+import { adminStats, isAdmin } from './src/admin.js';
 import { createClientErrors, CLIENT_ERROR_LIMIT } from './src/client-error.js';
 import { askFeedback } from './src/feedback.js';
 
@@ -158,6 +159,11 @@ const routes = {
     bot: getBotUsername(),
     channel: config.devChannel ? (config.devChannel.startsWith('http') ? config.devChannel : `https://t.me/${config.devChannel.replace(/^@/, '')}`) : null,
   }),
+  // the author's page (public/admin.html): numbers only, for ids from ADMIN_IDS
+  'GET /api/admin': async ({ user }) => {
+    if (!isAdmin(user.id)) fail('Эта страница только для автора игры');
+    return adminStats(db);
+  },
   'POST /api/pair/create': async ({ user }) => game.createPair(user),
   // a nice card for the private chat: photo + «Открыть коробку» that opens the Mini App straight on the invite
   'POST /api/pair/share': async ({ user, body }) => {

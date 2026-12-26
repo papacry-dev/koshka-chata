@@ -23,6 +23,7 @@ export const config = {
   telemetry: process.env.TELEMETRY !== '0',
   feedbackAsk: process.env.FEEDBACK_ASK === '1', // weekly «как вам кошка?» in private chats
   devChannel: (process.env.DEV_CHANNEL || '').trim(), // ссылка на канал разработчика (кнопка «Подписаться на разработчика»)
+  adminIds: (process.env.ADMIN_IDS || '').split(',').map(Number).filter(Number.isSafeInteger).filter(Boolean), // who sees /admin.html
   supportContact: process.env.SUPPORT_CONTACT || '', // @username для вопросов по оплате звёздами
   dbPath: process.env.DB_PATH || path.resolve('data/game.db'),
 };
