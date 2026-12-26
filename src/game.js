@@ -226,6 +226,21 @@ export class Game {
     });
   }
 
+  /** Before the kitten is adopted, anyone in the chat can rename it or swap its looks. */
+  restyle(chatId, userId, { name, look, random } = {}) {
+    const pet = this.loadPet(chatId);
+    if (!pet || pet.status !== 'egg') fail('Кошку уже приютили — внешность больше не меняется');
+    if (random) pet.look = randomLook(this.rnd);
+    else if (look) pet.look = sanitizeLook(look);
+    if (name !== undefined) {
+      const n = String(name).replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 20);
+      if (!n) fail('Имя не может быть пустым');
+      pet.name = n;
+    }
+    this.savePet(pet);
+    return { ok: true };
+  }
+
   eggWarmers(pet) {
     return this.db.prepare(`SELECT a.user_id, m.name FROM actions a LEFT JOIN members m ON m.chat_id = a.chat_id AND m.user_id = a.user_id
       WHERE a.pet_id = ? AND a.kind = 'warm' ORDER BY a.id`).all(pet.id);

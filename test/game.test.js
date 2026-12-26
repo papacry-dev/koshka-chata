@@ -245,3 +245,17 @@ test('carry the cat to another group: rules, history, secret carrier revealed fo
   game.addAffinity(-2, 1, 20);
   assert.throws(() => game.movePet(-2, -3, 1), /одна кошка/);
 });
+
+test('before adoption anyone can rename or swap the kitten; after — locked', () => {
+  const { game } = setup();
+  game.upsertChat(-1, 'A');
+  game.createPet(-1, 1, { random: true });
+  game.restyle(-1, 2, { name: 'Зефирка' });
+  game.restyle(-1, 2, { look: { fur: '#2e2a2b', pattern: 'tuxedo' } });
+  const p = game.loadPet(-1);
+  assert.equal(p.name, 'Зефирка');
+  assert.equal(p.look.pattern, 'tuxedo');
+  assert.throws(() => game.restyle(-1, 2, { name: '  ' }), /пустым/);
+  game.warmEgg(-1, 1); game.warmEgg(-1, 2);
+  assert.throws(() => game.restyle(-1, 1, { random: true }), /уже приютили/);
+});

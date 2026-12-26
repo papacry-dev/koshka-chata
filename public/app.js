@@ -129,8 +129,8 @@ function render() {
   const st = S.state;
   let html;
   if (!S.chat) html = chatsScreen();
-  else if (!st.pet) html = ctorScreen();
-  else if (st.pet.status === 'egg') html = eggScreen();
+  else if (!st.pet) html = boxScreen();
+  else if (st.pet.status === 'egg') html = S.ctor ? customScreen() : eggScreen();
   else html = mainScreen();
   $app.innerHTML = html;
   document.querySelectorAll('[data-keep]').forEach((el) => { if (keep[el.dataset.keep]) el.scrollLeft = keep[el.dataset.keep]; });
@@ -143,8 +143,7 @@ function bind() {
   $app.querySelectorAll('[data-a]').forEach((el) => {
     el.onclick = (e) => { e.stopPropagation(); handlers[el.dataset.a]?.(el.dataset.v, el); };
   });
-  const name = $app.querySelector('.name-input');
-  if (name) name.oninput = () => { S.ctor.name = name.value; };
+
 }
 
 // ------------------------------------------------------------------ screens
@@ -174,12 +173,6 @@ function optChips(key) {
     ${petSVG({ look: { ...S.ctor.look, [key]: v }, stage: 3, mood: 80 }, { size: 54, animate: false })}${L[v] || v}</button>`).join('')}</div></div>`;
 }
 
-function kittens() {
-  const names = new Set();
-  while (names.size < 6) names.add(randomName());
-  return [...names].map((name) => ({ look: randomLook(), name }));
-}
-
 function departedCard() {
   const dep = S.state.departed || [];
   if (!dep.length) return '';
@@ -189,42 +182,49 @@ function departedCard() {
     <p class="muted" style="margin:6px 0 0">Узнать, кто унёс, можно за звёзды — увидишь только ты 🤫</p></div>`;
 }
 
-function ctorScreen() {
-  if (!S.ctor) { const k = kittens(); S.ctor = { mode: 'pick', options: k, sel: 0, look: k[0].look, name: k[0].name }; }
-  const c = S.ctor;
+function boxScreen() {
+  S.boxLook ??= randomLook();
   const mem = S.state.memorial;
-  const picker = `<div class="card"><h3>🐾 Выбери котёнка</h3>
-      <div class="kittens">${c.options.map((k, i) => `<button class="kitten ${c.mode === 'pick' && i === c.sel ? 'on' : ''}" data-a="pickKitten" data-v="${i}">${petSVG({ look: k.look, stage: 1, mood: 85 }, { size: 92, animate: false })}<span>${esc(k.name)}</span></button>`).join('')}</div>
-      <div class="row" style="margin-top:10px"><button class="btn secondary" style="flex:1" data-a="moreKittens">🎲 Другие котята</button><button class="btn secondary" style="flex:1" data-a="customMode">🎨 Собрать свою</button></div></div>`;
-  const custom = `<div class="card"><div class="row between"><h3 style="margin:0">🎨 Своя кошка</h3><button class="btn small secondary" data-a="pickMode">← К котятам</button></div>
-      ${['fur', 'pattern', 'eyes', 'ears', 'coat', 'tail', 'nose'].map(optChips).join('')}</div>`;
   return `<div class="screen">
-    <div class="topbar"><div class="chat-title">Котёнок для <b>${esc(S.state.chat?.title)}</b></div></div>
+    <div class="topbar"><div class="chat-title"><b>${esc(S.state.chat?.title)}</b></div></div>
+    <div class="card pet-stage box-stage">
+      <div class="pet-wrap rustle" data-a="openBox">${petSVG({ status: 'egg', look: S.boxLook }, { size: 220, warmers: 0 })}</div>
+      <h2 class="pet-name">Кто-то шуршит в коробке…</h2>
+      <p class="muted" style="margin:4px 0 14px">К вашему чату прибился бездомный котёнок и спрятался. Загляни — кто там?</p>
+      <button class="btn block big-cta" data-a="openBox">📦 Открыть коробку</button>
+    </div>
     ${departedCard()}
     ${mem.length ? `<div class="card"><h3>🕯️ Они жили у вас</h3><div class="memorial">${mem.map((m) => `<div class="m">${petSVG({ ...m, mood: 50 }, { size: 60, animate: false })}<div>${esc(m.name)}</div></div>`).join('')}</div><p class="muted" style="margin:6px 0 0">Ушли к соседке, которая их кормила. С новой кошкой будьте внимательнее 💛</p></div>` : ''}
-    ${c.mode === 'pick' ? picker : custom}
-    <div class="card choose-card">
-      <div class="ctor-preview"><div class="pet-wrap">${petSVG({ look: c.look, stage: 3, mood: 90 }, { size: 170 })}</div></div>
-      <input class="name-input" maxlength="20" placeholder="Имя кошки" value="${esc(c.name)}">
-      <button class="btn block big-cta" style="margin-top:12px" data-a="create">✅ Выбрать эту кошку</button>
-      <p class="muted center" style="margin:8px 0 0">Котёнок прибьётся к чату — он останется, когда его приласкают несколько человек. Характер узнаете, когда освоится</p>
-    </div>
-    <button class="btn blue block" data-a="createRandom">🎁 Котёнок-сюрприз (внешность — секрет)</button>
+  </div>`;
+}
+
+function customScreen() {
+  const c = S.ctor;
+  return `<div class="screen">
+    <div class="topbar"><div class="chat-title">🎨 Своя кошечка</div></div>
+    <div class="card"><div class="ctor-preview"><div class="pet-wrap">${petSVG({ look: c.look, stage: 1, mood: 85 }, { size: 170 })}</div></div>
+      ${['fur', 'pattern', 'eyes', 'ears', 'coat', 'tail', 'nose'].map(optChips).join('')}</div>
+    <div class="row"><button class="btn secondary" style="flex:1" data-a="customCancel">Отмена</button><button class="btn" style="flex:2" data-a="customSave">✅ Готово</button></div>
   </div>`;
 }
 
 function eggScreen() {
   const { pet, egg } = S.state;
+  const jump = S.jump ? 'jump-out' : '';
+  S.jump = false;
   return `<div class="screen">
     <div class="topbar"><div class="chat-title"><b>${esc(S.state.chat?.title)}</b></div></div>
     <div class="card pet-stage">
-      <div class="pet-wrap" data-a="poke">${petSVG(pet, { size: 200, warmers: egg.warmers.length })}</div>
-      <h2 class="pet-name">Котёнок «${esc(pet.name)}»</h2>
-      <p class="muted" style="margin:4px 0 12px">Прибился к чату и прячется в коробке — дрожит и боится. Чтобы он решился остаться, его должны приласкать ${egg.need} разных человека</p>
-      <div style="width:80%;margin-bottom:12px">${bar((egg.warmers.length / egg.need) * 100, 'linear-gradient(90deg,#ffb703,#ff4d8d)')}<div class="center muted" style="margin-top:4px">🤲 ${egg.warmers.length} / ${egg.need}</div></div>
-      ${egg.warmers.length ? `<p class="muted">Приласкали: ${egg.warmers.map(esc).join(', ')}</p>` : ''}
-      <button class="btn block" data-a="warm" ${egg.iWarmed ? 'disabled' : ''}>${egg.iWarmed ? '✅ Ты уже приласкал(а)' : '🤲 Приласкать котёнка'}</button>
-      <button class="btn secondary block" style="margin-top:10px" data-a="shareEgg">📣 Позвать чат</button>
+      <div class="pet-wrap ${jump}" data-a="poke">${petSVG({ ...pet, status: 'alive', stage: 1, mood: 70 }, { size: 210 })}</div>
+      <h2 class="pet-name">${esc(pet.name)}</h2>
+      <p class="muted" style="margin:4px 0 12px">Выпрыгнула из коробки и осторожно осматривается. Чтобы она осталась в чате, её должны приласкать ${egg.need} разных человека</p>
+      <div style="width:80%;margin-bottom:12px">${bar((egg.warmers.length / egg.need) * 100, 'linear-gradient(90deg,#ffb703,#ff4d8d)')}<div class="center muted" style="margin-top:4px">🤲 ${egg.warmers.length} / ${egg.need}${egg.warmers.length ? ` · ${egg.warmers.map(esc).join(', ')}` : ''}</div></div>
+      ${egg.iWarmed ? `<button class="btn block" data-a="shareEgg">📣 Позвать чат приласкать</button>` : `<button class="btn block big-cta" data-a="warm">🤲 Приласкать</button>`}
+      <div class="subtle-row">
+        <button class="link" data-a="rename">✏️ Переименовать</button>
+        <button class="link" data-a="reroll">🔄 Другая кошечка</button>
+        <button class="link" data-a="customOpen">🎨 Создать свою</button>
+      </div>
     </div>
   </div>`;
 }
@@ -416,7 +416,7 @@ async function loadPair() {
 
 // ------------------------------------------------------------------ handlers
 const handlers = {
-  pickChat: (v) => guarded(async () => { S.chat = Number(v); S.tour = S.fair = S.pair = null; S.tab = 'pet'; await loadState(); }),
+  pickChat: (v) => guarded(async () => { S.chat = Number(v); S.ctor = null; S.boxLook = null; S.tour = S.fair = S.pair = null; S.tab = 'pet'; await loadState(); }),
   switchChat: () => { S.chat = null; S.state = null; render(); },
   addToGroup: () => {
     const url = `https://t.me/${S.me.bot}?startgroup=cat`;
@@ -437,10 +437,22 @@ const handlers = {
     S.ctor.look[k] = k === 'cheeks' ? val === 'true' : val;
     haptic(); render();
   },
-  pickKitten: (i) => { const k = S.ctor.options[Number(i)]; Object.assign(S.ctor, { mode: 'pick', sel: Number(i), look: { ...k.look }, name: k.name }); haptic(); render(); },
-  moreKittens: () => { const k = kittens(); Object.assign(S.ctor, { options: k, sel: 0, look: k[0].look, name: k[0].name }); haptic('medium'); render(); },
-  customMode: () => { S.ctor.mode = 'custom'; S.ctor.look = { ...S.ctor.look }; haptic(); render(); },
-  pickMode: () => { S.ctor.mode = 'pick'; haptic(); render(); },
+  openBox: () => guarded(async () => {
+    S.state = await api('/api/create', { chat: S.chat, look: S.boxLook });
+    S.boxLook = null; S.jump = true; hapticN('success'); render();
+  }),
+  reroll: () => guarded(async () => { S.state = await api('/api/restyle', { chat: S.chat, random: true }); S.jump = true; haptic('medium'); render(); }),
+  rename: () => {
+    const pet = S.state.pet;
+    openSheet(`<h3>✏️ Как назовём?</h3><input class="name-input" id="newName" maxlength="20" value="${esc(pet.name)}">
+      <button class="btn block" style="margin-top:12px" data-x="ok">Сохранить</button>`, (el) => {
+      const inp = el.querySelector('#newName'); setTimeout(() => inp.focus(), 50);
+      el.querySelector('[data-x=ok]').onclick = () => guarded(async () => { S.state = await api('/api/restyle', { chat: S.chat, name: inp.value }); closeSheet(); render(); toast(`Теперь её зовут ${S.state.pet.name} 💕`); });
+    });
+  },
+  customOpen: () => { S.ctor = { look: { ...S.state.pet.look } }; haptic(); render(); window.scrollTo(0, 0); },
+  customCancel: () => { S.ctor = null; render(); },
+  customSave: () => guarded(async () => { S.state = await api('/api/restyle', { chat: S.chat, look: S.ctor.look }); S.ctor = null; S.jump = true; hapticN('success'); render(); window.scrollTo(0, 0); }),
   reveal: (id) => buyStars(`reveal:${id}`, '🔓 Раскрыто!'),
   moveCat: () => guarded(async () => {
     const pet = S.state.pet;
@@ -471,8 +483,6 @@ const handlers = {
       }; });
     });
   }),
-  create: () => guarded(async () => { S.state = await api('/api/create', { chat: S.chat, name: S.ctor.name, look: S.ctor.look }); hapticN('success'); S.ctor = null; render(); }),
-  createRandom: () => guarded(async () => { S.state = await api('/api/create', { chat: S.chat, name: S.ctor.name, random: true }); hapticN('success'); S.ctor = null; render(); }),
   warm: () => guarded(async () => {
     const r = await api('/api/warm', { chat: S.chat });
     S.state = r.state; hapticN('success'); render();

@@ -80,7 +80,13 @@ const routes = {
     bot: getBotUsername(),
   }),
   'GET /api/state': async ({ user, q }) => { const c = await requireChat(q.chat, user); return { ...game.state(c, user.id), link: getBotUsername() ? appLink(c) : null }; },
-  'POST /api/create': async ({ user, body }) => { const c = await requireChat(body.chat, user); game.createPet(c, user.id, body); return game.state(c, user.id); },
+  'POST /api/create': async ({ user, body }) => {
+    const c = await requireChat(body.chat, user);
+    game.createPet(c, user.id, body);
+    game.warmEgg(c, user.id); // whoever opened the box is the first to caress the kitten
+    return game.state(c, user.id);
+  },
+  'POST /api/restyle': async ({ user, body }) => { const c = await requireChat(body.chat, user); game.restyle(c, user.id, body); return game.state(c, user.id); },
   'POST /api/warm': async ({ user, body }) => { const c = await requireChat(body.chat, user); const r = game.warmEgg(c, user.id); return { ...r, state: game.state(c, user.id) }; },
   'POST /api/act': async ({ user, body }) => { const c = await requireChat(body.chat, user); const r = game.act(c, user.id, body.kind, body); return { ...r, state: game.state(c, user.id) }; },
   'POST /api/buy': async ({ user, body }) => { const c = await requireChat(body.chat, user); const r = game.buy(c, user.id, body.item); return { ...r, state: game.state(c, user.id) }; },

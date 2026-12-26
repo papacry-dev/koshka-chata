@@ -251,3 +251,13 @@ input { font: inherit; }
 .journey .mv { margin-top: 4px; font-size: 13px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .hist-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
 .food[disabled] { opacity: .5; }
+
+/* box opening */
+.rustle { animation: rustle 2.4s ease-in-out infinite; cursor: pointer; }
+@keyframes rustle { 0%, 60%, 100% { transform: rotate(0); } 66% { transform: rotate(-4deg); } 72% { transform: rotate(4deg) translateY(-3px); } 78% { transform: rotate(-2deg); } 84% { transform: rotate(0); } }
+.jump-out { animation: jumpOut .75s cubic-bezier(.2, 1.4, .4, 1) both; }
+@keyframes jumpOut { 0% { transform: translateY(70px) scale(.4); opacity: 0; } 55% { transform: translateY(-36px) scale(1.06); opacity: 1; } 80% { transform: translateY(6px) scale(.98); } 100% { transform: none; } }
+.subtle-row { display: flex; justify-content: center; flex-wrap: wrap; gap: 4px 14px; margin-top: 14px; }
+.link { background: none; border: 0; color: var(--muted); font-weight: 700; font-size: 13px; padding: 6px 2px; }
+.link:active { color: var(--primary-2); }
+.box-stage, .pet-stage:has(.subtle-row) { padding: 6px 16px 16px; text-align: center; }
