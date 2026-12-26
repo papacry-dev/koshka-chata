@@ -21,7 +21,7 @@ Telegram Mini App + бот: общая кошка для группового ч
 
 ## Запуск
 
-Нужен Node.js 22.5+. Внешних зависимостей нет (`node:sqlite`, `node:http`).
+Нужен Node.js 22.5+. Обязательных зависимостей нет (`node:sqlite`, `node:http`). Одна необязательная, `@resvg/resvg-js`, рисует картинки к сообщениям кошки: `npm ci` — и они с картинками, без неё уходят текстом.
 
 ```bash
 cp .env.example .env    # заполнить BOT_TOKEN, PUBLIC_URL, APP_SHORT_NAME
@@ -62,6 +62,7 @@ npm test
 - `server.js`: HTTP-сервер, API, раздача `public/`, проверка `initData` и членства в группе через `getChatMember`.
 - `src/game.js`: вся игровая логика (ленивое «старение» потребностей по часам, лимиты, турнир, ярмарка, отчёты).
 - `src/bot.js`: long polling, команды, очередь уведомлений.
+- `src/scene.js`: картинка к сообщению, `sceneSVG(кошка, момент)`; `src/picture.js`: SVG → PNG с кэшем.
 - `src/db.js`: схема SQLite (`data/game.db`).
 - `public/`: Mini App на чистом JS: `pet.js` (процедурный SVG питомца), `games.js` (мини-игры на canvas), `app.js` (экраны), `shared.js` (общие константы для клиента и сервера).
 

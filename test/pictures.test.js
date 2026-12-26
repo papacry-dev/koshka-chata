@@ -1,0 +1,207 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { openDb } from '../src/db.js';
+import { Game } from '../src/game.js';
+import { config, HOUR } from '../src/config.js';
+import { BREEDS, ITEMS, LOOK, randomLook } from '../public/shared.js';
+import { sceneSVG, petView, MOMENTS, WANT_KINDS } from '../src/scene.js';
+import { renderPNG, CACHE_MAX } from '../src/picture.js';
+import { createIO, sendCard, editCard } from '../src/bot.js';
+
+const hasResvg = await import('@resvg/resvg-js').then(() => true, () => false);
+
+const cat = (over = {}) => ({
+  status: 'alive', stage: 3, branch: '', breed: '', mood: 70, hunger: 80, health: 90,
+  look: randomLook(() => 0.4), equipped: {}, sleeping: false, ...over,
+});
+
+function checkSVG(svg, label) {
+  assert.doesNotMatch(svg, /NaN|undefined|\[object|<text/, label);
+  assert.doesNotMatch(svg, /\p{Extended_Pictographic}/u, label);
+  const ids = new Set([...svg.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
+  for (const [, ref] of svg.matchAll(/url\(#([^)]+)\)/g)) assert.ok(ids.has(ref), `${label}: missing #${ref}`);
+  const stack = [];
+  for (const [, close, tag, self] of svg.matchAll(/<(\/?)([a-zA-Z]+)[^<>]*?(\/?)>/g)) {
+    if (self) continue;
+    if (close) assert.equal(stack.pop(), tag, label);
+    else stack.push(tag);
+  }
+  assert.deepEqual(stack, [], label);
+}
+
+const allMoments = () => MOMENTS.flatMap((kind) => {
+  if (['want', 'answered', 'ignored'].includes(kind)) return WANT_KINDS.map((want) => ({ kind, want, have: 1 }));
+  return kind === 'moved' ? [{ kind }, { kind, away: true }] : [{ kind }];
+});
+
+/** n-th variant of a breed's own look; without a pedigree — every value of every customiser option in turn. */
+function lookOf(breed, n) {
+  const own = BREEDS[breed]?.look || {};
+  return Object.fromEntries(Object.entries(LOOK).map(([k, all]) => {
+    const options = own[k] || all;
+    return [k, options[n % options.length]];
+  }));
+}
+
+test('every moment draws a valid SVG for every breed and stage', () => {
+  const wear = Object.entries(ITEMS).filter(([, it]) => it.kind === 'wear');
+  const breeds = ['', ...Object.keys(BREEDS), 'mix:siamese'];
+  let n = 0;
+  for (const breed of breeds) {
+    for (const stage of [0, 1, 2, 3, 4]) {
+      for (const moment of allMoments()) {
+        const [id, it] = wear[n % wear.length];
+        const pet = cat({ breed, look: lookOf(breed, n), stage, status: stage ? 'alive' : 'egg', equipped: { [it.slot]: id }, branch: ['', 'sweet', 'sport', 'dandy', 'punk'][n % 5] });
+        checkSVG(sceneSVG(pet, { ...moment, hour: n % 24 }), `${breed} ${stage} ${JSON.stringify(moment)}`);
+        n++;
+      }
+    }
+  }
+  checkSVG(sceneSVG(null, { kind: 'box', hour: 3 }), 'no cat');
+  checkSVG(sceneSVG(null), 'no moment');
+});
+
+test('the picture is pure and shows this cat at this moment', () => {
+  const pet = cat({ stage: 4, breed: 'mainecoon' });
+  const a = sceneSVG(pet, { kind: 'want', want: 'food', hour: 12 });
+  assert.equal(sceneSVG(pet, { kind: 'want', want: 'food', hour: 12 }), a);
+  for (const other of [
+    sceneSVG(pet, { kind: 'want', want: 'food', hour: 23 }),
+    sceneSVG(pet, { kind: 'answered', want: 'food', hour: 12 }),
+    sceneSVG({ ...pet, equipped: { head: 'crown' } }, { kind: 'want', want: 'food', hour: 12 }),
+    sceneSVG({ ...pet, mood: 5 }, { kind: 'want', want: 'food', hour: 12 }),
+  ]) assert.notEqual(other, a);
+});
+
+function setup(api, { render = async () => Buffer.from('png') } = {}) {
+  config.botToken = 'test';
+  const calls = [];
+  let mid = 0;
+  let game;
+  const io = createIO(() => game, {
+    render,
+    wait: async () => {},
+    api: async (method, params) => {
+      const p = params instanceof FormData ? Object.fromEntries(params) : params;
+      calls.push({ method, params: p });
+      await api?.(method, p, calls);
+      return { message_id: ++mid };
+    },
+  });
+  game = new Game(openDb(':memory:'), io);
+  return { game, io, calls };
+}
+const idle = () => new Promise((r) => setTimeout(r, 20));
+const tgError = (code, message, parameters) => Object.assign(new Error(message), { code, parameters });
+
+function adopt(game, chatId = -1) {
+  game.upsertChat(chatId, 'A');
+  game.touchMember(chatId, { id: 1, first_name: 'Маша' });
+  game.touchMember(chatId, { id: 2, first_name: 'Дима' });
+  game.createPet(chatId, 1, { name: 'Пельмень', look: { fur: '#f39a4c' } });
+  for (let i = 1; i <= config.hatchWarmers; i++) game.warmEgg(chatId, i);
+  return game.getPet(chatId);
+}
+
+test('«мяу» goes out as a photo with the same buttons; the answer edits picture and caption', async () => {
+  const { game, calls } = setup();
+  const pet = adopt(game);
+  await idle();
+  calls.length = 0;
+  const w = game.spawnWant(pet, 'food');
+  await idle();
+  assert.equal(calls[0].method, 'sendPhoto');
+  assert.ok(calls[0].params.photo instanceof Blob);
+  assert.match(calls[0].params.caption, /Пельмень/);
+  assert.equal(JSON.parse(calls[0].params.reply_markup).inline_keyboard[0][0].callback_data, `w:${w.id}`);
+  game.respondWant(-1, 2, w.id);
+  await idle();
+  assert.equal(calls[1].method, 'editMessageMedia');
+  const media = JSON.parse(calls[1].params.media);
+  assert.equal(media.media, 'attach://picture');
+  assert.match(media.caption, /Дима/);
+  assert.ok(calls[1].params.picture instanceof Blob);
+});
+
+test('an old text message is still edited as text', async () => {
+  const { game, calls } = setup();
+  const pet = adopt(game);
+  const w = game.spawnWant(pet, 'food');
+  await idle();
+  game.db.prepare('UPDATE wants SET messages = ? WHERE id = ?').run(JSON.stringify([{ c: -1, m: 7 }]), w.id);
+  calls.length = 0;
+  game.respondWant(-1, 2, w.id);
+  await idle();
+  assert.deepEqual(calls.map((c) => c.method), ['editMessageText']);
+});
+
+test('no picture, long caption or refused photo: the message goes out as text', async () => {
+  const api = async (method) => { if (method === 'sendPhoto') throw tgError(400, 'sendPhoto: Bad Request: not enough rights to send photos to the chat'); };
+  const calls = [];
+  const call = async (method, params) => { calls.push(method); await api(method); return { message_id: 1, params }; };
+  const png = Buffer.from('png');
+  assert.equal((await sendCard(call, png, { chat_id: -1, text: 'мяу' })).photo, false);
+  assert.deepEqual(calls.splice(0), ['sendPhoto', 'sendMessage']);
+  await sendCard(call, null, { chat_id: -1, text: 'мяу' });
+  await sendCard(call, png, { chat_id: -1, text: 'я'.repeat(1025) });
+  assert.deepEqual(calls.splice(0), ['sendMessage', 'sendMessage']);
+  // a network error: the photo may have arrived, so no second message
+  await assert.rejects(sendCard(async () => { throw new Error('timeout'); }, png, { chat_id: -1, text: 'мяу' }), /timeout/);
+});
+
+test('a photo message without a new picture gets a new caption, cut to the limit', async () => {
+  const calls = [];
+  await editCard(async (m, p) => calls.push([m, p]), null, { chat_id: -1, message_id: 1, text: 'я'.repeat(2000), photo: true });
+  assert.equal(calls[0][0], 'editMessageCaption');
+  assert.equal(calls[0][1].caption.length, 1024);
+  calls.length = 0;
+  await editCard(async (m) => { calls.push(m); if (m === 'editMessageMedia') throw tgError(400, 'Bad Request: not enough rights'); }, Buffer.from('p'), { chat_id: -1, message_id: 1, text: 'x', photo: true });
+  assert.deepEqual(calls, ['editMessageMedia', 'editMessageCaption']);
+});
+
+test('a failed render does not lose the message', async () => {
+  const { game, calls } = setup(null, { render: async () => { throw new Error('boom'); } });
+  adopt(game);
+  await idle();
+  assert.deepEqual(calls.map((c) => c.method), ['sendMessage']);
+});
+
+test('429 is retried, a migrated chat is followed, a kicked bot is switched off', async () => {
+  let fail = [tgError(429, 'Too Many Requests', { retry_after: 1 }), tgError(400, 'upgraded', { migrate_to_chat_id: -100 })];
+  let renders = 0;
+  const { game, calls } = setup(async () => { const e = fail.shift(); if (e) throw e; }, { render: async () => { renders++; return Buffer.from('png'); } });
+  adopt(game);
+  await idle();
+  assert.deepEqual(calls.map((c) => [c.method, c.params.chat_id]), [['sendPhoto', '-1'], ['sendPhoto', '-1'], ['sendPhoto', '-100']]);
+  assert.equal(renders, 1);
+  assert.ok(game.getChat(-100));
+
+  calls.length = 0;
+  fail = [tgError(403, 'Forbidden: bot was kicked'), tgError(403, 'Forbidden: bot was kicked')];
+  game.notify(-100, 'ещё', { kind: 'always' });
+  await idle();
+  assert.deepEqual(calls.map((c) => c.method), ['sendPhoto', 'sendMessage']);
+  assert.equal(game.getChat(-100).bot_active, 0);
+});
+
+test('game messages carry the cat and the moment, even when she is already gone', () => {
+  const sent = [];
+  const game = new Game(openDb(':memory:'), { notify: (c, t, o) => sent.push(o), edit: () => {} });
+  adopt(game);
+  const t0 = Date.now();
+  for (let h = 1; h < 6 * 24 && game.loadPet(-1); h++) game.getPet(-1, t0 + h * HOUR);
+  assert.deepEqual(sent.map((o) => o.moment.kind), ['adopted', 'sick', 'gone']);
+  for (const o of sent) assert.equal(o.pet.look.fur, '#f39a4c');
+  assert.equal(petView(null), null);
+});
+
+test('PNG is 1280×720, cached, and the cache is bounded', { skip: !hasResvg && '@resvg/resvg-js is not installed' }, async () => {
+  const svg = sceneSVG(cat(), { kind: 'gift', hour: 12 });
+  const png = await renderPNG(svg);
+  assert.equal(png.readUInt32BE(16), 1280);
+  assert.equal(png.readUInt32BE(20), 720);
+  assert.equal(await renderPNG(svg), png);
+  for (let i = 0; i < CACHE_MAX; i++) await renderPNG(`${svg}${' '.repeat(i + 1)}`);
+  assert.notEqual(await renderPNG(svg), png);
+  assert.equal(await renderPNG('<svg'), null);
+});

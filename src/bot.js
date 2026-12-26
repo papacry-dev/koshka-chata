@@ -1,7 +1,9 @@
-import { config } from './config.js';
+import { config, localHour } from './config.js';
 import { tg, appLink, newPairLink, setBotUsername, getBotUsername } from './telegram.js';
 import { STAGES, BRANCHES, TRAITS, breedInfo, g } from '../public/shared.js';
 import { GameError, isPairId } from './util.js';
+import { sceneSVG, petView } from './scene.js';
+import { renderPNG } from './picture.js';
 
 const isGroup = (chat) => chat.type === 'group' || chat.type === 'supergroup';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -13,26 +15,81 @@ function markup(chatId, { button, buttons, linkChat } = {}) {
   return rows.length ? { inline_keyboard: rows } : undefined;
 }
 
+const CAPTION_MAX = 1024; // https://core.telegram.org/bots/api#sendphoto
+
+/** Telegram said no (not 429 / migration): worth trying the plainer way. A network error is not: it may have been delivered. */
+const refused = (e) => e.code && e.code !== 429 && !e.parameters?.migrate_to_chat_id;
+
+function upload(params, png, file = 'photo') {
+  const form = new FormData();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined) form.set(k, typeof v === 'object' ? JSON.stringify(v) : String(v));
+  form.set(file, new Blob([png], { type: 'image/png' }), 'cat.png');
+  return form;
+}
+
+/** A new message: picture with a caption, or plain text if there is no picture, it's too long or photos are refused. */
+export async function sendCard(api, png, { text, ...params }) {
+  if (png && text.length <= CAPTION_MAX) {
+    try {
+      return { message: await api('sendPhoto', upload({ ...params, caption: text }, png)), photo: true };
+    } catch (e) {
+      if (!refused(e)) throw e; // no photo rights in the group etc. — the text below says whether the chat is gone
+    }
+  }
+  return { message: await api('sendMessage', { ...params, text }), photo: false };
+}
+
+/** Edit an earlier message. A photo gets a new picture and caption, an old text message stays text. */
+export async function editCard(api, png, { text, photo, ...params }) {
+  const unchanged = (e) => { if (!/not modified/.test(e.message)) throw e; };
+  if (!photo) return api('editMessageText', { ...params, text }).catch(unchanged);
+  const caption = text.length > CAPTION_MAX ? `${text.slice(0, CAPTION_MAX - 1)}…` : text;
+  if (png) {
+    try {
+      return await api('editMessageMedia', upload({ ...params, media: { type: 'photo', media: 'attach://picture', caption } }, png, 'picture'));
+    } catch (e) {
+      if (/not modified/.test(e.message)) return;
+      if (!refused(e)) throw e;
+    }
+  }
+  return api('editMessageCaption', { ...params, caption }).catch(unchanged);
+}
+
+function drawScene(pet, moment) {
+  try {
+    return sceneSVG(pet, moment);
+  } catch (e) {
+    console.error('scene', e);
+    return null;
+  }
+}
+
+/** For replies sent past the queue: no picture rather than no message. */
+async function picture(pet, moment) {
+  const svg = drawScene(pet, moment);
+  return svg && renderPNG(svg);
+}
+
 /**
  * Outgoing Telegram traffic for the game: one rate-limited queue for sends, edits and reactions.
  * Returns { notify, edit, react } for the Game.
  */
-export function createIO(getGame) {
+export function createIO(getGame, { api = tg, render = renderPNG, wait = sleep } = {}) {
   const queue = [];
   let running = false;
   async function run(job) {
     const { kind, chatId } = job;
+    if (job.svg && job.png === undefined) job.png = await render(job.svg).catch(() => null); // kept for a 429 retry
     if (kind === 'send') {
-      const m = await tg('sendMessage', {
+      const { message, photo } = await sendCard(api, job.png, {
         chat_id: chatId, text: job.text, reply_markup: markup(chatId, job.opts),
         reply_parameters: job.opts.replyTo ? { message_id: job.opts.replyTo, allow_sending_without_reply: true } : undefined,
       });
-      job.opts.onSent?.(m.message_id, chatId);
+      job.opts.onSent?.(message.message_id, chatId, photo);
     } else if (kind === 'edit') {
-      await tg('editMessageText', { chat_id: chatId, message_id: job.messageId, text: job.text, reply_markup: markup(chatId, job.opts) })
-        .catch((e) => { if (!/not modified/.test(e.message)) throw e; });
+      await editCard(api, job.png, { chat_id: chatId, message_id: job.messageId, text: job.text, photo: job.opts.photo, reply_markup: markup(chatId, job.opts) });
     } else if (kind === 'react') {
-      await tg('setMessageReaction', { chat_id: chatId, message_id: job.messageId, reaction: [{ type: 'emoji', emoji: job.emoji }] }).catch(() => {});
+      await api('setMessageReaction', { chat_id: chatId, message_id: job.messageId, reaction: [{ type: 'emoji', emoji: job.emoji }] }).catch(() => {});
     }
   }
   async function pump() {
@@ -44,13 +101,13 @@ export function createIO(getGame) {
         await run(job);
       } catch (e) {
         if (e.code === 403 || /chat not found|kicked|not a member/i.test(e.message)) getGame().setBotActive(job.chatId, false);
-        else if (e.code === 429) { queue.unshift(job); await sleep((e.parameters?.retry_after || 3) * 1000); }
+        else if (e.code === 429) { queue.unshift(job); await wait((e.parameters?.retry_after || 3) * 1000); }
         else if (e.parameters?.migrate_to_chat_id) {
           getGame().migrateChat(job.chatId, e.parameters.migrate_to_chat_id);
           queue.unshift({ ...job, chatId: e.parameters.migrate_to_chat_id });
         } else console.error(`tg ${job.kind} failed`, job.chatId, e.message);
       }
-      await sleep(60);
+      await wait(60);
     }
     running = false;
   }
@@ -60,6 +117,8 @@ export function createIO(getGame) {
       if (job.kind === 'send') job.opts.onSent?.(Math.floor(Math.random() * 1e6), job.chatId);
       return;
     }
+    // the picture is drawn now, from the cat as it is at this moment; rendering waits for the queue
+    if (job.kind === 'send' || job.opts?.photo) job.svg = drawScene(job.opts.pet ?? null, job.opts.moment);
     queue.push(job);
     pump();
   };
@@ -156,7 +215,7 @@ async function handleUpdate(game, u) {
       const existed = game.getChat(chat.id);
       game.upsertChat(chat.id, chat.title);
       if (!existed) {
-        await tg('sendMessage', {
+        await sendCard(tg, await picture(null, { kind: 'box', hour: localHour() }), {
           chat_id: chat.id,
           text: '🐾 В ваш чат забрёл бездомный котёнок… Сидит, дрожит и тихонько мяукает 🥺\n\nПриютите его всем чатом! Загляните в коробку — посмотрим, кто там прячется. А потом приласкайте вместе — тогда он решится остаться. А дальше растите кошку всем чатом:\n🐾 она будет писать сюда «мяу», когда ей что-то нужно — откликайтесь\n🍗 кормите, играйте, убирайте лоток — у каждого свой лимит в день\n🏆 соревнуйтесь с другими чатами и побеждайте на кошачьей выставке\n\nЕсли кошку забросить — она уйдёт. Заботьтесь вместе!',
           reply_markup: openButton(chat.id, '📦 Заглянуть в коробку'),
@@ -229,7 +288,8 @@ async function handleUpdate(game, u) {
       if (fav) t += `\n💞 Любимый человек: ${fav.name}`;
       t = g(pet.gender, t);
     }
-    await tg('sendMessage', { chat_id: msg.chat.id, text: t, reply_markup: openButton(msg.chat.id) });
+    const png = await picture(petView(pet), { kind: pet?.status === 'alive' ? 'home' : 'box', hour: localHour() });
+    await sendCard(tg, png, { chat_id: msg.chat.id, text: t, reply_markup: openButton(msg.chat.id) });
   } else if (command === 'top') {
     const t = game.tournament(msg.chat.id, msg.from?.id);
     const lines = t.top.map((r) => `${['🥇', '🥈', '🥉'][r.rank - 1] || `${r.rank}.`} ${r.title} — ${r.score}`);
