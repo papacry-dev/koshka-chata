@@ -266,6 +266,7 @@ async function handleUpdate(game, u) {
         [{ text: '📦 Отправить коробку в группу', url: `https://t.me/${getBotUsername()}?startgroup=cat` }],
         [{ text: '💞 Котёнок на двоих', url: newPairLink() }],
         ...(config.publicUrl ? [[{ text: '🐈 Открыть игру', web_app: { url: config.stableUrl || config.publicUrl } }]] : []),
+        [shareAppButton(getBotUsername())],
         ...(config.devChannel ? [[{ text: '📣 Канал с новостями', url: config.devChannel.startsWith('http') ? config.devChannel : `https://t.me/${config.devChannel.replace(/^@/, '')}` }]] : []),
       ] },
     });
@@ -305,6 +306,13 @@ async function handleUpdate(game, u) {
 }
 
 /** Verify via Telegram that the user is in the group and the bot is there too. */
+/** «Поделиться приложением»: Telegram откроет выбор чата со ссылкой на мини-приложение. */
+export function shareAppButton(botName) {
+  const link = `https://t.me/${botName}${config.appShortName ? `/${config.appShortName}` : ''}`;
+  const text = '🐈 «Кошка чата» — общий котик для группы: кормите, играйте, растите вместе. Заходи!';
+  return { text: '📤 Поделиться приложением', url: `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}` };
+}
+
 export async function verifyMembership(game, chatId, user) {
   if (!config.botToken) return config.dev;
   try {
