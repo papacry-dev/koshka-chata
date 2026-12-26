@@ -1,0 +1,14 @@
+[Unit]
+Description=Питомец чата: туннель cloudflared
+After=network-online.target
+
+[Service]
+WorkingDirectory=/home/charness/projects/Game 1
+ExecStartPre=/bin/rm -f "/home/charness/projects/Game 1/data/tunnel.log"
+ExecStart="/home/charness/projects/Game 1/tools/cloudflared" tunnel --no-autoupdate --logfile "/home/charness/projects/Game 1/data/tunnel.log" --url http://localhost:8080
+ExecStartPost=-/usr/bin/systemctl --user --no-block restart pet-server.service
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

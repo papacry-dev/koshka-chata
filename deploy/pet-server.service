@@ -1,0 +1,13 @@
+[Unit]
+Description=Питомец чата: сервер игры и бот
+After=pet-tunnel.service
+
+[Service]
+WorkingDirectory=/home/charness/projects/Game 1
+ExecStartPre="/home/charness/projects/Game 1/deploy/sync-url.sh"
+ExecStart=/home/charness/.nvm/versions/node/v22.24.0/bin/node --no-warnings server.js
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
