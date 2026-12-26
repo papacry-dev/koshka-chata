@@ -10,13 +10,14 @@ import {
 
 import { GameError, fail, clamp, pick } from './util.js';
 import { installLife } from './life.js';
+import { installTravel } from './travel.js';
 
 export { GameError };
 const JSON_FIELDS = ['look', 'counters', 'items', 'equipped', 'medals', 'prev_stats', 'inv', 'toys', 'boosts', 'traits'];
 const MUTABLE = ['status', 'name', 'look', 'hatched_at', 'gone_at', 'updated_at', 'hunger', 'mood', 'clean', 'energy',
   'health', 'sleep_until', 'xp', 'stage', 'branch', 'strength', 'agility', 'coins', 'counters', 'items', 'equipped',
   'medals', 'stat_month', 'mood_sum', 'clean_sum', 'stat_hours', 'prev_stats', 'alerted_sick',
-  'inv', 'toys', 'boosts', 'traits', 'offended_until', 'next_want_at', 'last_mischief', 'last_gift', 'last_nap_post'];
+  'inv', 'toys', 'boosts', 'traits', 'offended_until', 'next_want_at', 'last_mischief', 'last_gift', 'last_nap_post', 'last_moved_at'];
 
 // Needs decay per hour (awake / asleep). clean = чистота лотка.
 const DECAY = {
@@ -435,6 +436,8 @@ export class Game {
 
   // ------------------------------------------------------------------ Telegram Stars
   createPurchase(chatId, userId, itemId) {
+    const rv = /^reveal:(\d+)$/.exec(itemId);
+    if (rv) return this.createRevealPurchase(chatId, userId, Number(rv[1]));
     const pet = this.loadPet(chatId);
     if (!pet || pet.status === 'gone') fail('Нет кошки');
     const item = this.checkBuyable(pet, itemId, 'stars');
@@ -452,6 +455,7 @@ export class Game {
   checkPurchase(payload, userId, amount) {
     const p = this.db.prepare('SELECT * FROM purchases WHERE id = ?').get(payload);
     if (!p || p.status !== 'pending' || p.user_id !== userId || p.stars !== amount) return 'Покупка устарела, попробуйте ещё раз';
+    if (p.item.startsWith('reveal:')) return null;
     const pet = this.loadPet(p.chat_id);
     if (!pet) return 'У чата сейчас нет кошки';
     try { this.checkBuyable(pet, p.item, 'stars'); } catch (e) { return e.message; }
@@ -466,6 +470,10 @@ export class Game {
       if (p.status === 'paid') return { already: true };
       if (p.user_id !== userId || p.stars !== amount) console.error('payment mismatch', payload, userId, amount);
       this.db.prepare(`UPDATE purchases SET status = 'paid', charge_id = ?, paid_at = ? WHERE id = ?`).run(chargeId, Date.now(), payload);
+      if (p.item.startsWith('reveal:')) {
+        this.db.prepare('INSERT OR IGNORE INTO pet_reveals (user_id, move_id, created_at) VALUES (?, ?, ?)').run(p.user_id, Number(p.item.slice(7)), Date.now());
+        return { revealed: true };
+      }
       const pet = this.loadPet(p.chat_id);
       if (!pet) { console.error('paid but no pet', payload); return { noPet: true }; }
       if (pet.status === 'alive') this.applyDecay(pet, Date.now());
@@ -780,6 +788,7 @@ export class Game {
       chat: chat && { id: chat.chat_id, title: chat.title },
       me: { id: userId, limits: this.limitsLeft(chatId, userId) },
       pet: null, feed, memorial, now, stars: !!config.botToken || config.dev,
+      departed: this.departedCats(chatId, userId),
     };
     if (pet) {
       const w = this.openWant(chatId);
@@ -802,6 +811,10 @@ export class Game {
         out.egg = { warmers: ws.map((x) => x.name || 'Кто-то'), need: config.hatchWarmers, iWarmed: ws.some((x) => x.user_id === userId) };
       }
       out.favorites = this.favorites(chatId);
+      if (pet.status === 'alive') {
+        out.history = this.petHistory(pet, userId);
+        out.move = this.moveCheck(pet, userId, now);
+      }
     }
     return out;
   }
@@ -872,3 +885,4 @@ export class Game {
 }
 
 installLife(Game);
+installTravel(Game);

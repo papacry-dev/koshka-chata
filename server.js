@@ -85,6 +85,12 @@ const routes = {
   'POST /api/act': async ({ user, body }) => { const c = await requireChat(body.chat, user); const r = game.act(c, user.id, body.kind, body); return { ...r, state: game.state(c, user.id) }; },
   'POST /api/buy': async ({ user, body }) => { const c = await requireChat(body.chat, user); const r = game.buy(c, user.id, body.item); return { ...r, state: game.state(c, user.id) }; },
   'POST /api/want': async ({ user, body }) => { const c = await requireChat(body.chat, user); const r = game.respondWant(c, user.id, Number(body.id), { viaApp: true }); return { ...r, state: game.state(c, user.id) }; },
+  'GET /api/move/targets': async ({ user, q }) => { const c = await requireChat(q.chat, user); return { targets: game.moveTargets(c, user.id) }; },
+  'POST /api/move': async ({ user, body }) => {
+    const from = await requireChat(body.chat, user);
+    const to = await requireChat(body.to, user);
+    return game.movePet(from, to, user.id);
+  },
   'POST /api/stars/invoice': async ({ user, body }) => {
     const c = await requireChat(body.chat, user);
     const p = game.createPurchase(c, user.id, String(body.item || ''));

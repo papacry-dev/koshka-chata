@@ -210,3 +210,38 @@ test('chat reactions: «кис-кис» calls the cat, rate-limited', () => {
   game.onChatMessage(-1, { text: 'кис кис', from: { id: 2 }, message_id: 6 });
   assert.equal(sent.length, n + 1);
 });
+
+test('carry the cat to another group: rules, history, secret carrier revealed for stars', () => {
+  const { game, sent, mk } = setup();
+  mk(-1, 'Офис');
+  game.upsertChat(-2, 'Дача');
+  game.touchMember(-2, { id: 1, first_name: 'Маша' });
+  game.touchMember(-2, { id: 3, first_name: 'Оля' });
+  assert.throws(() => game.movePet(-1, -2, 2), /малознакомым/); // Дима is not friends with the cat yet
+  game.addAffinity(-1, 1, 20);
+  assert.equal(game.moveTargets(-1, 1)[0].chat_id, -2);
+  game.movePet(-1, -2, 1);
+  assert.equal(game.loadPet(-1), null);
+  const pet = game.getPet(-2);
+  assert.ok(pet);
+  assert.ok(sent.some((m) => m.chat === -1 && /унесли/.test(m.text) && !/Маша/.test(m.text)), 'old chat is told, carrier stays secret');
+  assert.throws(() => game.movePet(-2, -1, 1), /привыкает/); // cooldown
+
+  const h = game.petHistory(pet, 3);
+  assert.deepEqual(h.stays.map((s) => s.title), ['Офис', 'Дача']);
+  assert.equal(h.moves[0].who, null);
+  assert.equal(game.petHistory(pet, 1).moves[0].who, 'Маша'); // the carrier sees herself
+  assert.equal(game.departedCats(-1, 2)[0].who, null);
+
+  const p = game.createPurchase(-2, 3, `reveal:${h.moves[0].id}`);
+  assert.equal(game.checkPurchase(p.id, 3, p.amount), null);
+  game.completePurchase(p.id, 'ch', 3, p.amount);
+  assert.equal(game.petHistory(game.getPet(-2), 3).moves[0].who, 'Маша');
+  assert.throws(() => game.createPurchase(-2, 3, `reveal:${h.moves[0].id}`), /уже знаешь/);
+
+  // one cat per group
+  game.upsertChat(-3, 'Третий'); game.createPet(-3, 1, { random: true });
+  game.db.prepare('UPDATE pets SET last_moved_at = 0').run();
+  game.addAffinity(-2, 1, 20);
+  assert.throws(() => game.movePet(-2, -3, 1), /одна кошка/);
+});

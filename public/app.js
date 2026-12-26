@@ -1,7 +1,7 @@
 import { petSVG } from './pet.js';
 import { runGame } from './games.js';
 import {
-  LOOK, LOOK_LABELS, randomLook, randomName, ITEMS, SHOP_TABS, RARITY, TRAITS, WANTS, LIMITS, STAGES, BRANCHES, GAMES, FAIR_CATEGORIES, FAIR_WEIGHTS, REWARDED_GAMES_PER_DAY,
+  LOOK, LOOK_LABELS, randomLook, randomName, MOVE, ITEMS, SHOP_TABS, RARITY, TRAITS, WANTS, LIMITS, STAGES, BRANCHES, GAMES, FAIR_CATEGORIES, FAIR_WEIGHTS, REWARDED_GAMES_PER_DAY,
 } from './shared.js';
 
 const tg = window.Telegram?.WebApp;
@@ -174,21 +174,42 @@ function optChips(key) {
     ${petSVG({ look: { ...S.ctor.look, [key]: v }, stage: 3, mood: 80 }, { size: 54, animate: false })}${L[v] || v}</button>`).join('')}</div></div>`;
 }
 
+function kittens() {
+  const names = new Set();
+  while (names.size < 6) names.add(randomName());
+  return [...names].map((name) => ({ look: randomLook(), name }));
+}
+
+function departedCard() {
+  const dep = S.state.departed || [];
+  if (!dep.length) return '';
+  return `<div class="card"><h3>🧳 Уехали в другие группы</h3>${dep.map((d) => `<div class="hist-row">${petSVG({ look: d.look, stage: d.stage, status: 'alive', mood: 70 }, { size: 52, animate: false })}
+    <div style="flex:1"><b>${esc(d.name)}</b> → «${esc(d.to)}»<div class="muted">${ago(d.at)} · унёс(ла): ${d.who ? `<b>${esc(d.who)}</b>` : '🔒 секрет'}</div></div>
+    ${d.who ? '' : `<button class="btn small star" data-a="reveal" data-v="${d.id}">⭐ ${MOVE.revealStars}</button>`}</div>`).join('')}
+    <p class="muted" style="margin:6px 0 0">Узнать, кто унёс, можно за звёзды — увидишь только ты 🤫</p></div>`;
+}
+
 function ctorScreen() {
-  S.ctor ??= { look: randomLook(), name: randomName() };
+  if (!S.ctor) { const k = kittens(); S.ctor = { mode: 'pick', options: k, sel: 0, look: k[0].look, name: k[0].name }; }
+  const c = S.ctor;
   const mem = S.state.memorial;
+  const picker = `<div class="card"><h3>🐾 Выбери котёнка</h3>
+      <div class="kittens">${c.options.map((k, i) => `<button class="kitten ${c.mode === 'pick' && i === c.sel ? 'on' : ''}" data-a="pickKitten" data-v="${i}">${petSVG({ look: k.look, stage: 1, mood: 85 }, { size: 92, animate: false })}<span>${esc(k.name)}</span></button>`).join('')}</div>
+      <div class="row" style="margin-top:10px"><button class="btn secondary" style="flex:1" data-a="moreKittens">🎲 Другие котята</button><button class="btn secondary" style="flex:1" data-a="customMode">🎨 Собрать свою</button></div></div>`;
+  const custom = `<div class="card"><div class="row between"><h3 style="margin:0">🎨 Своя кошка</h3><button class="btn small secondary" data-a="pickMode">← К котятам</button></div>
+      ${['fur', 'pattern', 'eyes', 'ears', 'coat', 'tail', 'nose'].map(optChips).join('')}</div>`;
   return `<div class="screen">
     <div class="topbar"><div class="chat-title">Котёнок для <b>${esc(S.state.chat?.title)}</b></div></div>
+    ${departedCard()}
     ${mem.length ? `<div class="card"><h3>🕯️ Они жили у вас</h3><div class="memorial">${mem.map((m) => `<div class="m">${petSVG({ ...m, mood: 50 }, { size: 60, animate: false })}<div>${esc(m.name)}</div></div>`).join('')}</div><p class="muted" style="margin:6px 0 0">Ушли к соседке, которая их кормила. С новой кошкой будьте внимательнее 💛</p></div>` : ''}
-    <div class="card">
-      <div class="ctor-preview"><div class="pet-wrap">${petSVG({ look: S.ctor.look, stage: 3, mood: 90 }, { size: 190 })}</div></div>
-      <input class="name-input" maxlength="20" placeholder="Имя кошки" value="${esc(S.ctor.name)}">
-      <div class="row" style="margin-top:10px"><button class="btn secondary" style="flex:1" data-a="randomize">🎲 Случайно</button></div>
+    ${c.mode === 'pick' ? picker : custom}
+    <div class="card choose-card">
+      <div class="ctor-preview"><div class="pet-wrap">${petSVG({ look: c.look, stage: 3, mood: 90 }, { size: 170 })}</div></div>
+      <input class="name-input" maxlength="20" placeholder="Имя кошки" value="${esc(c.name)}">
+      <button class="btn block big-cta" style="margin-top:12px" data-a="create">✅ Выбрать эту кошку</button>
+      <p class="muted center" style="margin:8px 0 0">Котёнок сядет в коробку — его заберут домой, когда его погладят несколько человек из чата. Характер узнаете, когда вылезет</p>
     </div>
-    <div class="card">${['fur', 'pattern', 'eyes', 'ears', 'coat', 'tail', 'nose'].map(optChips).join('')}</div>
-    <button class="btn block" data-a="create">📦 Положить котёнка в коробку</button>
-    <button class="btn blue block" style="margin-top:10px" data-a="createRandom">🎁 Котёнок-сюрприз (внешность — секрет)</button>
-    <p class="muted center">Котёнка нужно забрать из коробки вместе: несколько человек из чата. Характер у каждой кошки свой — узнаете, когда она вылезет</p>
+    <button class="btn blue block" data-a="createRandom">🎁 Котёнок-сюрприз (внешность — секрет)</button>
   </div>`;
 }
 
@@ -239,6 +260,16 @@ function wantBanner(pet) {
     ${w.mine ? `<div class="center muted" style="margin-top:8px">✅ Ты откликнулся(ась)${left ? ` — нужно ещё ${left}. Позови чат!` : ''}</div>` : `<button class="btn block" style="margin-top:10px" data-a="want" data-v="${w.id}">${def.button}</button>`}</div>`;
 }
 
+function historyCard() {
+  const h = S.state.history;
+  if (!h) return '';
+  const days = (a, b) => { const d = Math.max(0, Math.round(((b ?? Date.now()) - a) / 86400000)); return d < 1 ? 'меньше дня' : `${d} дн`; };
+  return `<div class="card"><h3>🧳 Где жила ${esc(S.state.pet.name)}</h3>
+    <ul class="journey">${h.stays.map((st, i) => `<li><span class="dot">${st.to ? '🏠' : '📍'}</span><div><b>${esc(st.title)}</b> <span class="muted">· ${days(st.from, st.to)}${st.to ? '' : ' · сейчас'}</span>
+      ${h.moves[i] ? `<div class="mv">🚚 Унёс(ла): ${h.moves[i].who ? `<b>${esc(h.moves[i].who)}</b>${h.moves[i].mine ? ' (это ты)' : ''}` : `🔒 секрет <button class="btn small star" data-a="reveal" data-v="${h.moves[i].id}">Узнать ⭐ ${MOVE.revealStars}</button>`}</div>` : ''}</div></li>`).join('')}</ul>
+    <button class="btn secondary block" style="margin-top:8px" data-a="moveCat">🧳 Отнести в другую группу</button></div>`;
+}
+
 function petTab() {
   const { pet, me, feed, favorites = [] } = S.state;
   const b = BRANCHES[pet.branch] || BRANCHES[''];
@@ -270,6 +301,7 @@ function petTab() {
   </div>
   <p class="muted center" style="margin:-4px 0 12px">${pet.sleeping ? 'Спящую не кормят и не зовут играть. Погладить можно — но может проснуться 😾' : 'У каждого свои лимиты в день — заботьтесь всем чатом 💛'}</p>
   ${favorites.length ? `<div class="card"><h3>💞 Кого больше всех любит ${esc(pet.name)}</h3><ul class="lb">${favorites.map((f, i) => `<li class="${f.user_id === S.me.user.id ? 'me' : ''}"><span class="pos">${['😻', '😺', '🐱'][i]}</span><span class="name">${esc(f.name)}</span><span class="sc">${f.affinity} 💗</span></li>`).join('')}</ul><p class="muted" style="margin:6px 0 0">Любовь растёт от заботы и откликов на «мяу». Любимчикам кошка чаще приносит подарки</p></div>` : ''}
+  ${historyCard()}
   <div class="card"><h3>📜 Лента чата</h3>
     <ul class="feed">${feed.length ? feed.map((f) => `<li><span><b>${esc(f.name || 'Кто-то')}</b> ${FEED_TEXT[f.kind]?.(f.detail) || f.kind}</span><span class="when">${ago(f.created_at)}</span></li>`).join('') : '<li class="muted">Пока пусто</li>'}</ul>
   </div>
@@ -398,22 +430,47 @@ const handlers = {
     const r = await api('/api/want', { chat: S.chat, id: Number(id) });
     S.state = r.state; hapticN('success'); render(); poke(); floatFx(r.done ? '😻' : '💗'); toast(r.toast);
   }),
-  buyStars: (id) => guarded(async () => {
-    const r = await api('/api/stars/invoice', { chat: S.chat, item: id });
-    if (r.devPaid) { S.state = r.state; hapticN('success'); toast('⭐ (тест) Куплено!'); render(); return; }
-    if (!tg?.openInvoice) { toast('Оплата доступна только в Telegram'); return; }
-    tg.openInvoice(r.link, (status) => {
-      if (status === 'paid') { hapticN('success'); toast('⭐ Спасибо! Подарок уже у кошки 😻'); setTimeout(() => loadState().catch(() => {}), 1200); }
-      else if (status === 'failed') toast('Оплата не прошла');
-    });
-  }),
+  buyStars: (id) => buyStars(id, '⭐ Спасибо! Подарок уже у кошки 😻'),
 
   setLook: (v) => {
     const [k, val] = v.split('|');
     S.ctor.look[k] = k === 'cheeks' ? val === 'true' : val;
     haptic(); render();
   },
-  randomize: () => { S.ctor = { look: randomLook(), name: randomName() }; haptic('medium'); render(); },
+  pickKitten: (i) => { const k = S.ctor.options[Number(i)]; Object.assign(S.ctor, { mode: 'pick', sel: Number(i), look: { ...k.look }, name: k.name }); haptic(); render(); },
+  moreKittens: () => { const k = kittens(); Object.assign(S.ctor, { options: k, sel: 0, look: k[0].look, name: k[0].name }); haptic('medium'); render(); },
+  customMode: () => { S.ctor.mode = 'custom'; S.ctor.look = { ...S.ctor.look }; haptic(); render(); },
+  pickMode: () => { S.ctor.mode = 'pick'; haptic(); render(); },
+  reveal: (id) => buyStars(`reveal:${id}`, '🔓 Раскрыто!'),
+  moveCat: () => guarded(async () => {
+    const pet = S.state.pet;
+    const mv = S.state.move;
+    const { targets } = await api(`/api/move/targets?chat=${S.chat}`);
+    openSheet(`<h3>🧳 Переезд в другую группу</h3>
+      <p class="muted" style="margin-top:-4px">Кошка переедет со всеми вещами, монетками и медалями. Здесь станет пусто — можно будет взять нового котёнка. В каждой группе — только одна кошка.</p>
+      <p class="muted">🤫 Чаты не узнают, что это ты… если кто-то не заплатит ⭐, чтобы узнать.</p>
+      ${!mv.ok ? `<div class="heal-banner">${esc(mv.reason)}</div>` : ''}
+      ${targets.length ? targets.map((t) => `<button class="food" data-to="${t.chat_id}" ${t.busy || !mv.ok ? 'disabled' : ''}><span class="em">${t.busy ? '🐈' : '🏠'}</span><div style="flex:1"><b>${esc(t.title)}</b><div class="muted">${t.busy ? `там уже живёт ${esc(t.pet_name || 'кошка')}` : 'свободно — можно переехать'}</div></div></button>`).join('')
+        : '<p class="center">Других групп с ботом пока нет.</p>'}
+      <p class="muted center">Нет нужной группы? Добавь туда бота и открой игру оттуда — она появится в списке.</p>
+      <button class="btn secondary block" data-x="add">➕ Добавить бота в группу</button>`,
+    (el) => {
+      el.querySelector('[data-x=add]').onclick = () => handlers.addToGroup();
+      el.querySelectorAll('[data-to]').forEach((b) => { b.onclick = () => {
+        const title = b.querySelector('b').textContent;
+        el.innerHTML = `<h3>Точно унести кошку в «${esc(title)}»?</h3><p class="muted">Вернуть можно будет не раньше чем через ${MOVE.cooldownHours} ч.</p>
+          <div class="row"><button class="btn secondary" style="flex:1" data-y="no">Остаться</button><button class="btn" style="flex:1" data-y="yes">🧳 Унести</button></div>`;
+        el.querySelector('[data-y=no]').onclick = closeSheet;
+        el.querySelector('[data-y=yes]').onclick = () => guarded(async () => {
+          const r = await api('/api/move', { chat: S.chat, to: Number(b.dataset.to) });
+          closeSheet(); hapticN('success');
+          S.me = await api('/api/me');
+          S.chat = r.to; S.tour = S.fair = S.pair = null; S.tab = 'pet';
+          await loadState(); toast(`🧳 ${pet.name} переехала!`);
+        });
+      }; });
+    });
+  }),
   create: () => guarded(async () => { S.state = await api('/api/create', { chat: S.chat, name: S.ctor.name, look: S.ctor.look }); hapticN('success'); S.ctor = null; render(); }),
   createRandom: () => guarded(async () => { S.state = await api('/api/create', { chat: S.chat, name: S.ctor.name, random: true }); hapticN('success'); S.ctor = null; render(); }),
   warm: () => guarded(async () => {
@@ -457,6 +514,18 @@ const handlers = {
     S.pair = null; render();
   }),
 };
+
+function buyStars(item, thanks) {
+  return guarded(async () => {
+    const r = await api('/api/stars/invoice', { chat: S.chat, item });
+    if (r.devPaid) { S.state = r.state; hapticN('success'); toast(`(тест) ${thanks}`); render(); return; }
+    if (!tg?.openInvoice) { toast('Оплата доступна только в Telegram'); return; }
+    tg.openInvoice(r.link, (status) => {
+      if (status === 'paid') { hapticN('success'); toast(thanks); setTimeout(() => loadState().catch(() => {}), 1200); }
+      else if (status === 'failed') toast('Оплата не прошла');
+    });
+  });
+}
 
 async function doAct(kind, item) {
   await guarded(async () => {

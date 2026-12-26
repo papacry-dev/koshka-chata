@@ -113,6 +113,9 @@ export const SHOP_TABS = [
   { kind: 'home', name: '🏠 Дом' }, { kind: 'wear', name: '🎀 Наряды' },
 ];
 
+// Переезд в другую группу
+export const MOVE = { cooldownHours: 24, minAffinity: 10, revealStars: 10 };
+
 // Per-user daily limits (the whole chat must take care together)
 export const LIMITS = { feed: 5, play: 4, pet: 8, litter: 3, heal: 1 };
 export const REWARDED_GAMES_PER_DAY = 6;

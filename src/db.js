@@ -69,6 +69,7 @@ export function openDb(file = config.dbPath) {
       last_mischief INTEGER NOT NULL DEFAULT 0,
       last_gift INTEGER NOT NULL DEFAULT 0,
       last_nap_post INTEGER NOT NULL DEFAULT 0,
+      last_moved_at INTEGER NOT NULL DEFAULT 0,
       equipped TEXT NOT NULL DEFAULT '{}',      -- slot -> item id
       medals TEXT NOT NULL DEFAULT '[]',        -- [{type, label, period}]
       stat_month TEXT NOT NULL DEFAULT '',
@@ -183,6 +184,27 @@ export function openDb(file = config.dbPath) {
       charge_id TEXT,
       created_at INTEGER NOT NULL,
       paid_at INTEGER
+    );
+
+    -- Переезды кошки между группами (кто унёс — секрет, раскрывается за звёзды)
+    CREATE TABLE IF NOT EXISTS pet_moves (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      pet_id INTEGER NOT NULL,
+      from_chat INTEGER NOT NULL,
+      from_title TEXT NOT NULL,
+      to_chat INTEGER NOT NULL,
+      to_title TEXT NOT NULL,
+      user_id INTEGER NOT NULL,
+      user_name TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS pet_moves_pet ON pet_moves(pet_id, id);
+    CREATE INDEX IF NOT EXISTS pet_moves_from ON pet_moves(from_chat, id);
+    CREATE TABLE IF NOT EXISTS pet_reveals (
+      user_id INTEGER NOT NULL,
+      move_id INTEGER NOT NULL,
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (user_id, move_id)
     );
 
     CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);
