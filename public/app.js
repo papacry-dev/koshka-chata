@@ -8,7 +8,7 @@ import {
 const tg = window.Telegram?.WebApp;
 const qs = new URLSearchParams(location.search);
 const DEV = qs.has('dev');
-const PAIRS = false; // «котёнок на двоих» на паузе: бот не может жить в личке двух людей. Старые пары продолжают работать.
+const PAIRS = true; // «котёнок на двоих»: дом-пара по приглашению, «мяу» обоим в личку
 const initData = tg?.initData || '';
 const $app = document.getElementById('app');
 
@@ -165,6 +165,8 @@ function chatsScreen() {
       <p class="muted" style="margin:4px 0 16px">Это котёнок, и ему нужен дом. Отправь коробку в свою группу — там котёнка приютят всем чатом: будете кормить, играть и откликаться на его «мяу».</p>
       <button class="btn block big-cta" data-a="addToGroup">📦 Отправить коробку в группу</button>
       <p class="muted center" style="margin:10px 0 0;font-size:13px">Выбери группу — котёнок появится там сразу</p>
+      ${PAIRS ? `<button class="btn blue block" style="margin-top:10px" data-a="createPair">💞 Котёнок на двоих</button>
+      <p class="muted center" style="margin:6px 0 0;font-size:13px">Растите котёнка вдвоём с кем-то особенным: он будет мяукать вам обоим в личку</p>` : ''}
       ${channelBtn()}
       ${DEV ? `<button class="btn secondary block" style="margin-top:10px" data-a="pickChat" data-v="-100500">🧪 Тестовый чат</button>` : ''}
     </div></div>`;
@@ -177,6 +179,8 @@ function chatsScreen() {
       ${c.look ? petSVG({ look: c.look, stage: c.stage, status: c.status, mood: 80 }, { size: 46, animate: false }) : '<span style="font-size:36px">🐾</span>'}
       <div><b>${c.kind === 'pair' ? '💞 ' : ''}${esc(c.title)}</b><div class="muted">${c.pet_name ? esc(c.pet_name) : 'Пока без котика'}</div></div></button>`).join('')}
     <button class="btn block" style="margin-top:12px" data-a="addToGroup">📦 Отправить коробку в другую группу</button>
+    ${PAIRS ? `<button class="btn blue block" style="margin-top:10px" data-a="createPair">💞 Котёнок на двоих</button>
+      <p class="muted center" style="margin:6px 0 0;font-size:13px">Растите котёнка вдвоём с кем-то особенным: он будет мяукать вам обоим в личку</p>` : ''}
     ${channelBtn()}
     ${DEV ? `<button class="btn secondary block" style="margin-top:10px" data-a="pickChat" data-v="-100500">🧪 Тестовый чат</button>` : ''}
   </div>`;

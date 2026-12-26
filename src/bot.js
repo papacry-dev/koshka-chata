@@ -1,5 +1,5 @@
 import { config } from './config.js';
-import { tg, appLink, setBotUsername, getBotUsername } from './telegram.js';
+import { tg, appLink, newPairLink, setBotUsername, getBotUsername } from './telegram.js';
 import { STAGES, BRANCHES, TRAITS, breedInfo, g } from '../public/shared.js';
 import { GameError, isPairId } from './util.js';
 
@@ -199,9 +199,10 @@ async function handleUpdate(game, u) {
       : '';
     await tg('sendMessage', {
       chat_id: msg.chat.id,
-      text: `${hi}🐈 «Кошка чата» — общий котик для вашей группы.\n\n1. Отправь коробку с котёнком в групповой чат\n2. Приютите котёнка всем чатом\n3. Откликайтесь на его «мяу», кормите, играйте и соревнуйтесь с другими чатами\n\nКнопка «Кошка» внизу покажет всех твоих кошек.`,
+      text: `${hi}🐈 «Кошка чата» — общий котик для вашей группы.\n\n1. Отправь коробку с котёнком в групповой чат\n2. Приютите котёнка всем чатом\n3. Откликайтесь на его «мяу», кормите, играйте и соревнуйтесь с другими чатами\n\n💞 А можно без группы — котёнок на двоих: растите его вдвоём с кем-то особенным, он будет мяукать вам обоим в личку.\n\nКнопка «Кошка» внизу покажет всех твоих кошек.`,
       reply_markup: { inline_keyboard: [
         [{ text: '📦 Отправить коробку в группу', url: `https://t.me/${getBotUsername()}?startgroup=cat` }],
+        [{ text: '💞 Котёнок на двоих', url: newPairLink() }],
         ...(config.publicUrl ? [[{ text: '🐈 Открыть игру', web_app: { url: config.publicUrl } }]] : []),
         ...(config.devChannel ? [[{ text: '📣 Канал с новостями', url: config.devChannel.startsWith('http') ? config.devChannel : `https://t.me/${config.devChannel.replace(/^@/, '')}` }]] : []),
       ] },
