@@ -1,0 +1,7 @@
+[Unit]
+Description=Кошка чата: забрать одобренные изменения из GitHub и перезапустить
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/charness/projects/Game 1
+ExecStart="/home/charness/projects/Game 1/deploy/update.sh"
