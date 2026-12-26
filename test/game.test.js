@@ -168,11 +168,14 @@ test('life tick: a daytime cat eventually meows', () => {
   game.rnd = () => 0.5;
   const pet = game.getPet(-1);
   pet.next_want_at = 1; game.savePet(pet);
-  game.lifeTick(game.getChat(-1), game.getPet(-1), Date.now(), 9);
+  // pick a moment when, by her routine, she's awake at home
+  const awake = game.routine(pet).blocks.filter((b) => ['chill', 'window', 'groom', 'eat', 'play', 'cuddle'].includes(b.kind) && b.to - b.from > 3 * 60e3);
+  const t0 = awake[0].from + 60e3, t1 = awake[awake.length - 1].from + 60e3;
+  game.lifeTick(game.getChat(-1), game.getPet(-1, t0), t0, 9);
   assert.equal(game.openWant(-1), null, 'at 9:00 the first «мяу» is put off a little, not posted in every chat at once');
-  game.lifeTick(game.getChat(-1), game.getPet(-1), Date.now() + 2 * HOUR, 12);
+  game.lifeTick(game.getChat(-1), game.getPet(-1, t1), t1, 12);
   assert.ok(game.openWant(-1));
-  assert.ok(game.loadPet(-1).next_want_at > Date.now() + 2 * HOUR);
+  assert.ok(game.loadPet(-1).next_want_at > t1);
 });
 
 test('shop: free basics, coins for uncommon, stars for rare; toys wear out', () => {
@@ -393,4 +396,42 @@ test('the cat posts at most 4 times a day: 3 «мяу» (2 of them food) + 1 ext
   assert.equal(game.notify(-1, 'Мяу?', { replyTo: 5 }), true);
   assert.equal(game.notify(-1, 'заболела', { kind: 'always' }), true);
   assert.equal(game.postsLeft(-1).want, 3);
+});
+
+test('routine: the day is planned from 00:00 to 24:00, she walks outside and comes back with a story', async () => {
+  const { planDay, localDayStart } = await import('../src/routine.js');
+  const day = localDayStart(Date.now());
+  for (const stage of [1, 3]) {
+    const plan = planDay({ id: 7, traits: ['sleepy'], stage, zoomies: stage > 1 }, day);
+    assert.equal(plan[0].from, day);
+    assert.equal(plan.at(-1).to, day + 24 * HOUR);
+    for (let i = 1; i < plan.length; i++) assert.equal(plan[i].from, plan[i - 1].to, 'no gaps');
+    assert.equal(plan.filter((b) => b.kind === 'walk').length, stage > 1 ? 2 : 1, 'kittens walk once, grown cats twice');
+    assert.deepEqual(planDay({ id: 7, traits: ['sleepy'], stage, zoomies: stage > 1 }, day), plan, 'same plan all day');
+  }
+
+  const { game, mk } = setup();
+  mk(-1);
+  const pet = game.getPet(-1);
+  const walk = game.routine(pet).blocks.find((b) => b.kind === 'walk');
+  const t = walk.from + 60e3;
+  assert.equal(game.routineTick(game.getChat(-1), game.getPet(-1, t), t), true);
+  const out = game.loadPet(-1);
+  assert.equal(out.outside_until, walk.to);
+  assert.equal(game.routine(out, t).current.kind, 'walk');
+  assert.ok(game.currentWalk(out).spot.name);
+  // at home things wait; the tray can be cleaned
+  game.db.prepare('UPDATE pets SET outside_until = ? WHERE id = ?').run(Date.now() + HOUR, out.id);
+  assert.throws(() => game.act(-1, 1, 'feed'), /гуляет на улице/);
+  const p2 = game.getPet(-1); p2.clean = 40; game.savePet(p2);
+  assert.ok(game.act(-1, 1, 'litter'));
+  assert.equal(game.catsOutside().length, 1);
+  assert.equal(game.catsOutside()[0].id, `cat-${out.id}`);
+  // back home
+  const back = Date.now() + HOUR + 60e3;
+  game.routineTick(game.getChat(-1), game.getPet(-1, back), back);
+  assert.equal(game.loadPet(-1).outside_until, 0);
+  const [w] = game.recentWalks(game.loadPet(-1));
+  assert.match(w.story, /—/);
+  assert.equal(game.catsOutside().length, 0);
 });
