@@ -1,0 +1,11 @@
+[Unit]
+Description=Кошка чата: сервер игры и бот
+
+[Service]
+WorkingDirectory=%h/app
+ExecStart=/usr/bin/node --no-warnings server.js
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
