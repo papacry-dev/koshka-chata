@@ -1,0 +1,7 @@
+[Unit]
+Description=Кошка чата: копия базы
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/app
+ExecStart=/usr/bin/node --no-warnings scripts/backup.js data/game.db %h/backups

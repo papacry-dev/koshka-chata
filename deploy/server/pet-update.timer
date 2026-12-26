@@ -1,0 +1,9 @@
+[Unit]
+Description=Кошка чата: проверять GitHub раз в 2 минуты
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=2min
+
+[Install]
+WantedBy=timers.target
