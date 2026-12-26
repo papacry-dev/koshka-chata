@@ -4,12 +4,37 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>Кошка чата</title>
-  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <!-- The loading screen (boot.js, boot.webp) must appear before the game's code. -->
+  <style>
+    .boot { position: fixed; inset: 0; background: #230c1c; color: #ffe9cf; text-align: center; overflow: hidden;
+      font: 800 24px/1.3 ui-rounded, "SF Pro Rounded", -apple-system, system-ui, "Segoe UI", Roboto, sans-serif }
+    .boot img, .boot canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 42% }
+    .boot::after { content: ""; position: absolute; inset: 62% 0 0; background: linear-gradient(transparent, #230c1cd9 55%) }
+    .boot-text { position: absolute; z-index: 1; left: 24px; right: 24px; top: 78%; display: flex; flex-direction: column; align-items: center; text-shadow: 0 2px 14px #000a }
+    .boot-paws { display: flex; gap: 13px; margin-top: 18px }
+    .boot-paws svg { width: 21px; height: 21px; fill: #ffc27d; opacity: .22; animation: boot-paw 2s infinite }
+    .boot-paws svg:nth-child(odd) { translate: 0 6px }
+    .boot-paws svg:nth-child(2) { animation-delay: .25s } .boot-paws svg:nth-child(3) { animation-delay: .5s } .boot-paws svg:nth-child(4) { animation-delay: .75s } .boot-paws svg:nth-child(5) { animation-delay: 1s }
+    @keyframes boot-paw { 15%, 45% { opacity: 1 } 75% { opacity: .22 } }
+    .boot button { margin-top: 16px; padding: 13px 28px; border: 0; border-radius: 18px; background: #ffb45e; color: #3a1626; font: inherit; font-size: 18px; cursor: pointer }
+    @media (prefers-reduced-motion: reduce) { .boot-paws svg { animation: none; opacity: 1 } }
+  </style>
+  <link rel="preload" as="image" href="boot.webp">
+  <script defer src="https://telegram.org/js/telegram-web-app.js"></script>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="room.css">
+  <link rel="modulepreload" href="app.js">
+  <link rel="modulepreload" href="shared.js">
+  <link rel="modulepreload" href="pet.js">
+  <link rel="modulepreload" href="cat-live.js">
+  <link rel="modulepreload" href="games.js">
+  <link rel="modulepreload" href="clicker.js">
+  <link rel="modulepreload" href="sfx.js">
+  <link rel="modulepreload" href="room.js">
 </head>
 <body>
-  <div id="app"><div class="loading"><div class="spinner">🐈</div>Кошка идёт...</div></div>
+  <div id="app"></div>
+  <script src="boot.js"></script>
   <div id="toast"></div>
   <div id="sheet" class="sheet hidden"><div class="sheet-bg"></div><div class="sheet-body"></div></div>
   <script src="report.js"></script>

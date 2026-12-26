@@ -17,7 +17,7 @@
 html, body { margin: 0; height: 100%; }
 body {
   font-family: -apple-system, system-ui, "Segoe UI", Roboto, sans-serif;
-  background: var(--bg) radial-gradient(circle at 20% 0%, #ffe3d0 0, transparent 50%), radial-gradient(circle at 100% 30%, #ffe0ef 0, transparent 40%);
+  background: radial-gradient(circle at 20% 0%, #ffe3d0 0, transparent 50%), radial-gradient(circle at 100% 30%, #ffe0ef 0, transparent 40%) var(--bg);
   background-attachment: fixed;
   color: var(--text);
   overscroll-behavior: none;
@@ -27,8 +27,6 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 input { font: inherit; }
 .hidden { display: none !important; }
 
-.loading { height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--muted); }
-.spinner { font-size: 56px; animation: wobble 1s infinite ease-in-out; }
 
 /* layout */
 .screen { padding: 14px 14px calc(var(--tabbar) + 24px + env(safe-area-inset-bottom)); max-width: 560px; margin: 0 auto; }
