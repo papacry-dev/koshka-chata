@@ -1,3 +1,6 @@
+import path from 'node:path';
+import os from 'node:os';
+import fs from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { openDb } from '../src/db.js';
@@ -109,4 +112,31 @@ test('nobody can tap a kitten that is still in the box', () => {
   const game = new Game(openDb(':memory:'));
   game.upsertChat(-1, 'Чат');
   assert.throws(() => game.tap(-1, 1, { n: 1 }), /не приютили/);
+});
+
+test('care given before tapping existed becomes purrs once, for everyone who cared', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cat-')); t.after(() => fs.rmSync(dir, { recursive: true }));
+  const file = path.join(dir, 'g.db');
+  let db = openDb(file);
+  let game = new Game(db);
+  game.upsertChat(-5, 'Чат');
+  for (const id of [1, 2]) game.touchMember(-5, { id, first_name: `U${id}` });
+  game.createPet(-5, 1, {}); game.warmEgg(-5, 1); game.warmEgg(-5, 2);
+  game.act(-5, 1, 'pet'); game.act(-5, 2, 'pet'); game.act(-5, 2, 'pet');
+  game.tap(-5, 1, { n: 7 });
+  const before = game.state(-5, 1).clicker;
+  db.exec(`DELETE FROM kv WHERE k = 'clicker_old_care'`); db.close(); // as if the update had just arrived
+  for (let i = 0; i < 2; i++) {
+    db = openDb(file); game = new Game(db);
+    const c = game.state(-5, 1).clicker;
+    assert.equal(c.total, before.total + 50); // two hugs of the box and three of the cat
+    assert.equal(c.purrs, before.purrs + 50);
+    assert.deepEqual(c.top.map((x) => [x.name, x.taps]), [['U2', 30], ['U1', 27]]);
+    assert.ok(game.state(-5, 2).clicker.energy > 299);
+    db.close();
+  }
+  db = openDb(file); game = new Game(db);
+  game.tap(-5, 2, { n: 1 });
+  assert.equal(game.state(-5, 2).clicker.top[0].taps, 31); // a tap does not erase it
+  db.close();
 });

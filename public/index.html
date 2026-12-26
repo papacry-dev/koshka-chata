@@ -4,12 +4,57 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>Кошка чата</title>
-  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <!-- The loading screen is drawn by this file and boot-cat.svg alone: it must appear before the game's code. -->
+  <style>
+    html { background: #fff7ec }
+    .boot { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px 24px 12vh; text-align: center;
+      color: #412d41; font: 800 22px/1.3 ui-rounded, "SF Pro Rounded", -apple-system, system-ui, "Segoe UI", Roboto, sans-serif;
+      background: linear-gradient(#ffe0c2 0 50%, #e2a884 50% 51%, #cf8a68 51%) }
+    .boot-cat { position: relative; margin-bottom: 7vh }
+    .boot-cat::before { content: ""; position: absolute; left: -12%; right: -12%; bottom: -7%; height: 30%; border-radius: 50%; background: #8fc7bd; border: 8px solid #6ba79f; box-sizing: border-box }
+    .boot img { position: relative; display: block; width: min(74vw, 38vh, 320px); height: min(68.5vw, 35.2vh, 296px) }
+    .boot b { min-height: 30px; padding: 10px 20px; border-radius: 22px; background: #fff9ef; box-shadow: 0 4px 0 #75414333 }
+    .boot-paws { display: flex; gap: 14px; margin-top: 22px; height: 26px }
+    .boot-paws svg { width: 24px; fill: #fff9ef; opacity: .3; animation: boot-paw 1.6s infinite }
+    .boot-paws svg:nth-child(odd) { translate: 0 6px }
+    .boot-paws svg:nth-child(2) { animation-delay: .25s } .boot-paws svg:nth-child(3) { animation-delay: .5s } .boot-paws svg:nth-child(4) { animation-delay: .75s }
+    @keyframes boot-paw { 20%, 55% { opacity: 1 } }
+    .boot button { margin-top: 20px; padding: 14px 28px; border: 0; border-radius: 18px; background: #c93a62; box-shadow: 0 4px 0 #922544; color: #fff; font: inherit; font-size: 18px; cursor: pointer }
+    @media (prefers-reduced-motion: reduce) { .boot-paws svg { animation: none; opacity: 1 } }
+  </style>
+  <link rel="preload" as="image" href="boot-cat.svg">
+  <script defer src="https://telegram.org/js/telegram-web-app.js"></script>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="room.css">
+  <link rel="modulepreload" href="app.js">
+  <link rel="modulepreload" href="shared.js">
+  <link rel="modulepreload" href="pet.js">
+  <link rel="modulepreload" href="cat-live.js">
+  <link rel="modulepreload" href="games.js">
+  <link rel="modulepreload" href="clicker.js">
+  <link rel="modulepreload" href="sfx.js">
+  <link rel="modulepreload" href="room.js">
 </head>
 <body>
-  <div id="app"><div class="loading"><div class="spinner">🐈</div>Кошка идёт...</div></div>
+  <div id="app"><div class="boot"><div class="boot-cat"><img src="boot-cat.svg" alt=""></div><b role="status">Кошка идёт…</b><div class="boot-paws"><svg viewBox="-16 -17 32 32" aria-hidden="true"><path d="M-10 6C-10 3 -7 1 -5 -2Q0 -8 5 -2C7 1 10 3 10 6C10 13 4 9 0 9S-10 13 -10 6"/><ellipse cx="-11" cy="-4" rx="3" ry="4.3"/><ellipse cx="-4" cy="-10" rx="3.2" ry="4.6"/><ellipse cx="4" cy="-10" rx="3.2" ry="4.6"/><ellipse cx="11" cy="-4" rx="3" ry="4.3"/></svg><svg viewBox="-16 -17 32 32" aria-hidden="true"><path d="M-10 6C-10 3 -7 1 -5 -2Q0 -8 5 -2C7 1 10 3 10 6C10 13 4 9 0 9S-10 13 -10 6"/><ellipse cx="-11" cy="-4" rx="3" ry="4.3"/><ellipse cx="-4" cy="-10" rx="3.2" ry="4.6"/><ellipse cx="4" cy="-10" rx="3.2" ry="4.6"/><ellipse cx="11" cy="-4" rx="3" ry="4.3"/></svg><svg viewBox="-16 -17 32 32" aria-hidden="true"><path d="M-10 6C-10 3 -7 1 -5 -2Q0 -8 5 -2C7 1 10 3 10 6C10 13 4 9 0 9S-10 13 -10 6"/><ellipse cx="-11" cy="-4" rx="3" ry="4.3"/><ellipse cx="-4" cy="-10" rx="3.2" ry="4.6"/><ellipse cx="4" cy="-10" rx="3.2" ry="4.6"/><ellipse cx="11" cy="-4" rx="3" ry="4.3"/></svg><svg viewBox="-16 -17 32 32" aria-hidden="true"><path d="M-10 6C-10 3 -7 1 -5 -2Q0 -8 5 -2C7 1 10 3 10 6C10 13 4 9 0 9S-10 13 -10 6"/><ellipse cx="-11" cy="-4" rx="3" ry="4.3"/><ellipse cx="-4" cy="-10" rx="3.2" ry="4.6"/><ellipse cx="4" cy="-10" rx="3.2" ry="4.6"/><ellipse cx="11" cy="-4" rx="3" ry="4.3"/></svg></div></div></div>
+  <script>
+    // Slow network: the cat explains itself, then offers to try again.
+    (function () {
+      var say = function (ms, text, last) {
+        setTimeout(function () {
+          var box = document.querySelector('.boot:not(.boot-end)');
+          if (!box) return;
+          box.querySelector('b').textContent = text;
+          if (!last) return;
+          var again = document.createElement('button');
+          again.textContent = 'Позвать ещё раз';
+          again.onclick = function () { location.reload(); };
+          box.appendChild(again);
+        }, ms);
+      };
+      say(2500, 'Остановилась умыться…'); say(5500, 'Проверяет миску…'); say(8500, 'Уже почти. Наверное.'); say(14000, 'Кошка застряла по дороге', true);
+    })();
+  </script>
   <div id="toast"></div>
   <div id="sheet" class="sheet hidden"><div class="sheet-bg"></div><div class="sheet-body"></div></div>
   <script src="report.js"></script>

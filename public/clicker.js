@@ -187,7 +187,7 @@ export function createClicker(io) {
         ${cost === null ? '<span class="muted">максимум</span>' : `<button class="btn small" data-up="${id}" ${cost > base.purrs ? 'disabled' : ''}>💗 ${big(cost)}</button>`}</div>`;
     }).join('');
     io.openSheet(`<h3>⬆️ Улучшения чата</h3><p class="muted" style="margin-top:-4px">Мурр общие: копите вместе, работает у всех. Сейчас 💗 ${big(base.purrs)}</p>${rows}
-      ${base.top.length ? `<h3 style="margin-top:14px">🐾 Кто больше натапал</h3><ul class="lb">${base.top.map((t, i) => `<li class="${t.me ? 'me' : ''}"><span class="pos">${i + 1}</span><span class="name">${esc(t.name)}</span><span class="sc">${big(t.taps)}</span></li>`).join('')}</ul>` : ''}`,
+      ${base.top.length ? `<h3 style="margin-top:14px">🐾 Кто больше старался</h3><ul class="lb">${base.top.map((t, i) => `<li class="${t.me ? 'me' : ''}"><span class="pos">${i + 1}</span><span class="name">${esc(t.name)}</span><span class="sc">${big(t.taps)}</span></li>`).join('')}</ul>` : ''}`,
     (el) => el.querySelectorAll('[data-up]').forEach((b) => { b.onclick = async () => {
       b.disabled = true;
       const id = b.dataset.up, to = chat;

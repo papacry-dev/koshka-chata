@@ -107,13 +107,17 @@ const bar = (v, color) => `<div class="bar"><i style="width:${Math.max(2, Math.r
 const needColor = (v) => (v > 60 ? 'var(--green)' : v > 30 ? 'var(--yellow)' : 'var(--red)');
 
 // ------------------------------------------------------------------ boot
+function bootMessage(text, retry) {
+  $app.innerHTML = `<div class="boot boot-end"><div class="boot-cat"><img src="boot-cat.svg" alt=""></div><b role="status">${esc(text)}</b>${retry ? '<button>Позвать ещё раз</button>' : ''}</div>`;
+  if (retry) $app.querySelector('button').onclick = () => location.reload();
+}
 async function boot() {
   if (tg) {
     tg.ready(); tg.expand();
     try { tg.setHeaderColor('#fff7ec'); tg.setBackgroundColor('#fff7ec'); tg.disableVerticalSwipes?.(); } catch {}
   }
   if (!initData && !DEV) {
-    $app.innerHTML = `<div class="loading"><div class="spinner">🐾</div>Открой игру из Telegram</div>`;
+    bootMessage('Открой игру из Telegram');
     return;
   }
   try {
@@ -126,7 +130,7 @@ async function boot() {
     S.chat = fromUrl || S.me.startChat || (S.me.chats.find((c) => c.chat_id === last) ? last : null) || (S.me.chats.length === 1 ? S.me.chats[0].chat_id : null);
     if (S.chat) await loadState(); else render();
   } catch (e) {
-    $app.innerHTML = `<div class="loading"><div class="spinner">😿</div>${esc(e.message)}</div>`;
+    bootMessage(e instanceof TypeError ? 'Нет связи с кошкой' : e.message, true);
   }
   setInterval(() => { if (!document.hidden && S.chat && S.tab === 'pet' && !S.busy && !document.querySelector('.game-overlay')) loadState().catch(() => {}); }, 30000);
 }
