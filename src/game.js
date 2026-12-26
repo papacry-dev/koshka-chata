@@ -559,7 +559,6 @@ export class Game {
 
       const chatId = s.chat_id;
       const week = weekKey();
-      const before = this.weekRanking(week);
       const prev = this.db.prepare('SELECT best FROM game_scores WHERE week = ? AND chat_id = ? AND user_id = ? AND game = ?')
         .get(week, chatId, userId, s.game);
       this.db.prepare(`INSERT INTO game_scores (week, chat_id, user_id, game, best, plays) VALUES (?, ?, ?, ?, ?, 1)
@@ -588,7 +587,7 @@ export class Game {
       if (pet) this.logAction(pet, userId, 'game', `${s.game}:${score}`);
 
       const after = this.weekRanking(week);
-      this.checkOvertake(chatId, before, after);
+      // no «вас обогнали» posts in other chats: unsolicited competitive pings make groups kick the bot
       const myRank = after.findIndex((r) => r.chat_id === chatId) + 1;
       const best = Math.max(score, prev?.best || 0);
       return { score, best, newRecord, rewards, chatRank: myRank, chats: after.length };
@@ -602,23 +601,6 @@ export class Game {
             FROM game_scores WHERE week = ?) g
       JOIN chats c ON c.chat_id = g.chat_id
       WHERE g.rn <= 5 GROUP BY g.chat_id ORDER BY score DESC, g.chat_id`).all(week);
-  }
-
-  checkOvertake(chatId, before, after) {
-    const oldRank = before.findIndex((r) => r.chat_id === chatId);
-    const newRank = after.findIndex((r) => r.chat_id === chatId);
-    if (newRank < 0 || (oldRank >= 0 && newRank >= oldRank)) return;
-    const me = after[newRank];
-    const passedUntil = oldRank < 0 ? before.length : oldRank;
-    for (let i = newRank; i < passedUntil && i < 3 + newRank; i++) {
-      const victim = before[i];
-      if (!victim || victim.chat_id === chatId) continue;
-      const chat = this.getChat(victim.chat_id);
-      if (!chat || Date.now() - chat.last_overtake_alert < 2 * HOUR) continue;
-      this.db.prepare('UPDATE chats SET last_overtake_alert = ? WHERE chat_id = ?').run(Date.now(), victim.chat_id);
-      const place = after.findIndex((r) => r.chat_id === victim.chat_id) + 1;
-      this.notify(victim.chat_id, `⚔️ Чат «${me.title}» обогнал вас в недельном турнире!\nВы теперь на ${place} месте. Отыграемся? 💪`, { button: 'Отыграться' });
-    }
   }
 
   tournament(chatId, userId) {
