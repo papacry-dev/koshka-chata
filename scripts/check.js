@@ -122,7 +122,7 @@ export function checkData(data, sources) {
     if (it.kind === 'boost') need(it.days > 0, `${at}: boost needs days`);
     if (it.kind === 'wear') {
       need(WEAR_SLOTS.includes(it.slot), `${at}: wear slot must be ${WEAR_SLOTS.join('/')}`);
-      need(sources['public/pet.js']?.includes(`case '${id}':`), `${at}: not drawn — no case '${id}' in public/pet.js`);
+      need(sources['public/cat-live.js']?.includes(`case '${id}':`), `${at}: not drawn — no case '${id}' in public/cat-live.js`);
     }
   }
   for (const id of refs(/(?:this\.has\(pet, |this\.grant\(pet, |ITEMS\[)'(\w+)'/g).concat(refs(/ITEMS\.(\w+)/g))) need(ITEMS[id], `src/ refers to a missing item «${id}»`);

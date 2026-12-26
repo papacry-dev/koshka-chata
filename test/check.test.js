@@ -10,7 +10,7 @@ import * as shared from '../public/shared.js';
 
 const root = new URL('..', import.meta.url);
 const read = (f) => fs.readFileSync(new URL(f, root), 'utf8');
-const sources = Object.fromEntries(['src/game.js', 'src/life.js', 'src/age.js', 'public/pet.js', 'public/games.js'].map((f) => [f, read(f)]));
+const sources = Object.fromEntries(['src/game.js', 'src/life.js', 'src/age.js', 'public/cat-live.js', 'public/games.js'].map((f) => [f, read(f)]));
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cat check '));
 const has = (errors, re) => assert.ok(errors.some((e) => re.test(e)), `expected ${re} in:\n${errors.join('\n')}`);
 

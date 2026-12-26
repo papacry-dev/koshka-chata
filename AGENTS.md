@@ -25,7 +25,7 @@ PORT=8094 scripts/dev.sh      # DEV без бота, свежая база во 
 | Telegram: команды, кнопки, очередь | `src/bot.js`, `src/telegram.js` |
 | схема и миграции | `src/db.js` |
 | API и DEV-ручки `/api/dev/*` | `server.js` |
-| экраны / рисунок кошки / мини-игры / звуки | `public/app.js` / `pet.js` / `games.js` / `sfx.js` |
+| экраны / кошка (в комнате и на картинках) / комната / коробка с котёнком и запасной рисунок / мини-игры / звуки | `public/app.js` / `cat-live.js` / `room.js` / `pet.js` / `games.js` / `sfx.js` |
 
 Глубже: [architecture](docs/architecture.md), [how-to](docs/how-to/), [решения](docs/decisions/),
 [найденные ошибки](docs/known-issues.md).
