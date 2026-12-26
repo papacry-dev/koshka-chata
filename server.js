@@ -130,6 +130,7 @@ const routes = {
     invite: (() => { const code = /^p([\w-]{4,20})$/.exec(startParam || '')?.[1] || (config.dev ? q.invite : null); return code ? game.invitePreview(code, user.id) && { code, ...game.invitePreview(code, user.id) } : null; })(),
     chats: game.userChats(user.id),
     bot: getBotUsername(),
+    channel: config.devChannel ? (config.devChannel.startsWith('http') ? config.devChannel : `https://t.me/${config.devChannel.replace(/^@/, '')}`) : null,
   }),
   // «котёнок на двоих» на паузе: новые пары не создаются, к чужим не присоединиться (старые пары живут дальше)
   'POST /api/pair/create': async () => fail('Котёнок на двоих пока на паузе — котики живут в группах'),

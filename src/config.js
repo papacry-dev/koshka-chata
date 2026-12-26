@@ -18,6 +18,7 @@ export const config = {
   tzOffset: Number(process.env.TZ_OFFSET || 5),
   hatchWarmers: Math.max(1, Number(process.env.HATCH_WARMERS || 2)),
   dev: process.env.DEV === '1',
+  devChannel: (process.env.DEV_CHANNEL || '').trim(), // ссылка на канал разработчика (кнопка «Подписаться на разработчика»)
   supportContact: process.env.SUPPORT_CONTACT || '', // @username для вопросов по оплате звёздами
   dbPath: process.env.DB_PATH || path.resolve('data/game.db'),
 };

@@ -152,6 +152,8 @@ function bind() {
 }
 
 // ------------------------------------------------------------------ screens
+const channelBtn = () => (S.me?.channel ? `<button class="btn secondary block channel-btn" data-a="openChannel">📣 Подписаться на разработчика</button>` : '');
+
 function chatsScreen() {
   const chats = S.me.chats;
   if (!chats.length) {
@@ -162,6 +164,7 @@ function chatsScreen() {
       <p class="muted" style="margin:4px 0 16px">Это котёнок, и ему нужен дом. Отправь коробку в свою группу — там котёнка приютят всем чатом: будете кормить, играть и откликаться на его «мяу».</p>
       <button class="btn block big-cta" data-a="addToGroup">📦 Отправить коробку в группу</button>
       <p class="muted center" style="margin:10px 0 0;font-size:13px">Выбери группу — котёнок появится там сразу</p>
+      ${channelBtn()}
       ${DEV ? `<button class="btn secondary block" style="margin-top:10px" data-a="pickChat" data-v="-100500">🧪 Тестовый чат</button>` : ''}
     </div></div>`;
   }
@@ -173,6 +176,7 @@ function chatsScreen() {
       ${c.look ? petSVG({ look: c.look, stage: c.stage, status: c.status, mood: 80 }, { size: 46, animate: false }) : '<span style="font-size:36px">🐾</span>'}
       <div><b>${c.kind === 'pair' ? '💞 ' : ''}${esc(c.title)}</b><div class="muted">${c.pet_name ? esc(c.pet_name) : 'Пока без котика'}</div></div></button>`).join('')}
     <button class="btn block" style="margin-top:12px" data-a="addToGroup">📦 Отправить коробку в другую группу</button>
+    ${channelBtn()}
     ${DEV ? `<button class="btn secondary block" style="margin-top:10px" data-a="pickChat" data-v="-100500">🧪 Тестовый чат</button>` : ''}
   </div>`;
 }
@@ -241,6 +245,7 @@ function boxScreen() {
       <h2 class="pet-name">Кто-то шуршит в коробке…</h2>
       <p class="muted" style="margin:4px 0 14px">${S.state.chat?.kind === 'pair' ? 'К вашему дому прибился бездомный котёнок и спрятался. Загляни — кто там?' : 'К вашему чату прибился бездомный котёнок и спрятался. Загляни — кто там?'}</p>
       <button class="btn block big-cta" data-a="openBox">📦 Открыть коробку</button>
+      ${channelBtn()}
     </div>
     ${departedCard()}
     ${mem.length ? `<div class="card"><h3>🕯️ Они жили у вас</h3><div class="memorial">${mem.map((m) => `<div class="m">${petSVG({ ...m, mood: 50 }, { size: 60, animate: false })}<div>${esc(m.name)}</div></div>`).join('')}</div><p class="muted" style="margin:6px 0 0">Ушли к соседке, которая их кормила. С новой кошкой будьте внимательнее 💛</p></div>` : ''}
@@ -281,6 +286,7 @@ function eggScreen() {
         <button class="link" data-a="customOpen">🎨 Собрать самому</button>
       </div>
       <p class="grow-note">🌱 Котёнок будет расти каждые ${GROW_DAYS} дней — с ним появятся новые игры, вещи и привычки</p>
+      ${channelBtn()}
     </div>
   </div>`;
 }
@@ -506,6 +512,7 @@ async function loadPair() {
 // ------------------------------------------------------------------ handlers
 const handlers = {
   pickChat: (v) => guarded(async () => { S.chat = Number(v); S.ctor = null; S.boxLook = null; S.tour = S.fair = S.pair = null; S.tab = 'pet'; await loadState(); }),
+  openChannel: () => { const u = S.me.channel; haptic(); u.startsWith('https://t.me/') && tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u, '_blank'); },
   switchChat: () => { S.chat = null; S.state = null; render(); },
   addToGroup: () => {
     const url = `https://t.me/${S.me.bot}?startgroup=cat`;
