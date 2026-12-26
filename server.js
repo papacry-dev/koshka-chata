@@ -8,8 +8,15 @@ import { fail } from './src/util.js';
 import { validateInitData, decodeChat, getBotUsername, appLink, inviteLink } from './src/telegram.js';
 import { createIO, startBot, verifyMembership } from './src/bot.js';
 import { tg } from './src/telegram.js';
+import { log, captureConsole } from './src/log.js';
+import { createTelemetry } from './src/telemetry.js';
+import { createClientErrors, CLIENT_ERROR_LIMIT } from './src/client-error.js';
+import { askFeedback } from './src/feedback.js';
 
 const db = openDb();
+const telemetry = createTelemetry(db);
+captureConsole((tag) => telemetry.error(`server:${tag}`));
+process.on('uncaughtExceptionMonitor', (err) => log.error('uncaught', { err }));
 let game;
 const io = createIO(() => game);
 // DEV without a bot: remember what the bot would have posted, so the trial version can show it
@@ -20,7 +27,12 @@ if (config.dev && !config.botToken) {
   io.notify = (chatId, text, opts = {}) => { keep(chatId, text); notify(chatId, text, opts); };
   io.edit = (chatId, messageId, text, opts = {}) => { keep(chatId, `✏️ ${text}`); edit(chatId, messageId, text, opts); };
 }
-game = new Game(db, io);
+game = telemetry.instrument(new Game(db, io));
+telemetry.purge();
+setInterval(() => telemetry.purge(), 6 * 3600e3).unref();
+if (config.botToken && config.feedbackAsk) {
+  setInterval(() => askFeedback(game).catch((err) => log.error('feedback_ask', { err })), 10 * 60e3).unref();
+}
 
 const PUBLIC = path.resolve('public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.json': 'application/json' };
@@ -28,6 +40,20 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 function send(res, status, body) {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
   res.end(JSON.stringify(body));
+}
+
+const clientError = createClientErrors(telemetry);
+
+/** Body as text, or null when over the limit (the rest is drained so the reply still reaches the client). */
+async function readSmall(req, limit) {
+  let size = 0;
+  const chunks = [];
+  for await (const c of req) {
+    size += c.length;
+    if (size > 64e3) break; // a flood: stop reading, the connection is dropped
+    if (size <= limit) chunks.push(c);
+  }
+  return size > limit ? null : Buffer.concat(chunks).toString('utf8');
 }
 
 async function readBody(req) {
@@ -194,15 +220,34 @@ const routes = {
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
+  const started = Date.now();
+  let route = null;
+  if (url.pathname.startsWith('/api/')) {
+    // the path only: the query carries names in DEV mode, headers carry initData
+    res.on('finish', () => {
+      const known = route || url.pathname === '/api/client-error';
+      log.info('request', { route: known ? `${req.method} ${url.pathname}` : 'unknown', status: res.statusCode, ms: Date.now() - started });
+    });
+  }
   try {
+    if (url.pathname === '/healthz') {
+      db.prepare('SELECT 1').get();
+      return send(res, 200, { ok: true, uptime: Math.round(process.uptime()) });
+    }
+    if (url.pathname === '/api/client-error' && req.method === 'POST') {
+      const raw = await readSmall(req, CLIENT_ERROR_LIMIT);
+      res.writeHead(clientError(raw, req.headers['cf-connecting-ip'] || req.socket.remoteAddress));
+      return res.end();
+    }
     if (url.pathname.startsWith('/api/')) {
-      const route = routes[`${req.method} ${url.pathname}`] || (config.dev ? devRoutes[`${req.method} ${url.pathname}`] : null);
+      route = routes[`${req.method} ${url.pathname}`] || (config.dev ? devRoutes[`${req.method} ${url.pathname}`] : null);
       if (!route) return send(res, 404, { error: 'Не найдено' });
       const a = auth(req);
       if (!a) return send(res, 401, { error: 'Открой игру из Telegram' });
       if (rateLimited(a.user.id)) return send(res, 429, { error: 'Слишком быстро 🙂' });
       const body = req.method === 'POST' ? await readBody(req) : {};
       const result = await route({ ...a, body, q: Object.fromEntries(url.searchParams) });
+      if (url.pathname === '/api/me') telemetry.open(a.user.id, decodeChat(a.startParam));
       return send(res, 200, result);
     }
     // static files
@@ -216,7 +261,8 @@ const server = http.createServer(async (req, res) => {
     fs.createReadStream(file).pipe(res);
   } catch (e) {
     if (e instanceof GameError) return send(res, 400, { error: e.message });
-    console.error(e);
+    log.error('http_500', { route: route ? `${req.method} ${url.pathname}` : 'static', err: e });
+    telemetry.error(`server:http:${route ? url.pathname.replace(/\W+/g, '.') : 'static'}`);
     send(res, 500, { error: 'Ошибка сервера' });
   }
 });

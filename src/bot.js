@@ -2,6 +2,7 @@ import { config } from './config.js';
 import { tg, appLink, newPairLink, setBotUsername, getBotUsername } from './telegram.js';
 import { STAGES, BRANCHES, TRAITS, breedInfo, g } from '../public/shared.js';
 import { GameError, isPairId } from './util.js';
+import { handleFeedbackUpdate } from './feedback.js';
 
 const isGroup = (chat) => chat.type === 'group' || chat.type === 'supergroup';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -80,6 +81,7 @@ export async function startBot(game) {
     { command: 'cat', description: 'Кошка чата' },
     { command: 'top', description: 'Турнир чатов недели' },
     { command: 'help', description: 'Как играть' },
+    { command: 'feedback', description: 'Сказать, как вам кошка' },
     { command: 'paysupport', description: 'Помощь с оплатой' },
   ] }).catch((e) => console.error(e.message));
   if (config.publicUrl) {
@@ -121,6 +123,7 @@ const HELP = `📖 Как играть
 Чтобы кошка слышала «кис-кис», боту нужен доступ к сообщениям (privacy mode off в @BotFather).`;
 
 async function handleUpdate(game, u) {
+  if (await handleFeedbackUpdate(game, u)) return;
   if (u.pre_checkout_query) {
     const q = u.pre_checkout_query;
     const err = game.checkPurchase(q.invoice_payload, q.from.id, q.total_amount);
