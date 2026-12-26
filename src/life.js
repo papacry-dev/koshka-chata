@@ -81,7 +81,12 @@ export function installLife(Game) {
       this.notify(pet.chat_id, wantMessage(pet, w, 'open'), {
         buttons: [{ text: def.button, data: `w:${id}` }],
         button: 'Открыть игру',
-        onSent: (messageId) => this.db.prepare('UPDATE wants SET message_id = ? WHERE id = ?').run(messageId, id),
+        onSent: (messageId, sentChat) => {
+          const row = this.db.prepare('SELECT messages FROM wants WHERE id = ?').get(id);
+          const msgs = JSON.parse(row?.messages || '[]');
+          msgs.push({ c: sentChat ?? pet.chat_id, m: messageId });
+          this.db.prepare('UPDATE wants SET message_id = COALESCE(message_id, ?), messages = ? WHERE id = ?').run(messageId, JSON.stringify(msgs), id);
+        },
       });
       return w;
     },
@@ -130,8 +135,8 @@ export function installLife(Game) {
         }
         this.savePet(pet);
         const status = done ? 'done' : 'open';
-        if (w.message_id) {
-          this.edit(chatId, w.message_id, wantMessage(pet, w, status), done ? { button: 'Открыть игру' } : { buttons: [{ text: WANTS[w.kind].button, data: `w:${w.id}` }], button: 'Открыть игру' });
+        if (w.message_id || w.messages !== '[]') {
+          this.editWant(w, wantMessage(pet, w, status), done ? { button: 'Открыть игру' } : { buttons: [{ text: WANTS[w.kind].button, data: `w:${w.id}` }], button: 'Открыть игру' });
         } else if (done) {
           this.notify(chatId, wantMessage(pet, w, 'done'));
         }
@@ -153,7 +158,7 @@ export function installLife(Game) {
           if (w.kind === 'sleep') pet.sleep_until = now + 90 * MIN;
           if (w.kind === 'litter') pet.mood = clamp(pet.mood - 5);
           this.savePet(pet);
-          if (w.message_id) this.edit(w.chat_id, w.message_id, wantMessage(pet, w, 'failed'), { button: 'Помириться' });
+          this.editWant(w, wantMessage(pet, w, 'failed'), { button: 'Помириться' });
         });
       }
     },

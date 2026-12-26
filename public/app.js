@@ -104,7 +104,9 @@ async function boot() {
     return;
   }
   try {
-    S.me = await api('/api/me');
+    S.me = await api(`/api/me${DEV && qs.get('invite') ? `?invite=${encodeURIComponent(qs.get('invite'))}` : ''}`);
+    if (S.me.invite && !S.me.invite.mine) { $app.innerHTML = inviteScreen(); bind(); return; }
+    if (S.me.invite?.mine) { S.chat = S.me.invite.chat; await loadState(); return; }
     const fromUrl = Number(qs.get('chat')) || null;
     const last = Number(localStorage.getItem('chat')) || null;
     S.chat = fromUrl || S.me.startChat || (S.me.chats.find((c) => c.chat_id === last) ? last : null) || (S.me.chats.length === 1 ? S.me.chats[0].chat_id : null);
@@ -154,10 +156,12 @@ function chatsScreen() {
     <div class="center" style="margin:20px 0 10px">${petSVG({ look: randomLook(), stage: 3, mood: 90 }, { size: 150 })}</div>
     <h2 class="center" style="margin:0 0 6px">Кошка чата</h2>
     <p class="center muted" style="margin:0 0 18px">Общая кошка для вашей группы. Она мяукает в чат, когда ей что-то нужно — выхаживайте её вместе и соревнуйтесь с другими чатами!</p>
-    ${chats.length ? `<div class="section-title">Твои чаты</div>${chats.map((c) => `<button class="chat-item" data-a="pickChat" data-v="${c.chat_id}">
+    ${chats.length ? `<div class="section-title">Твои котики</div>${chats.map((c) => `<button class="chat-item" data-a="pickChat" data-v="${c.chat_id}">
       ${c.look ? petSVG({ look: c.look, stage: c.stage, status: c.status, mood: 80 }, { size: 46, animate: false }) : '<span style="font-size:36px">🐾</span>'}
-      <div><b>${esc(c.title)}</b><div class="muted">${c.pet_name ? esc(c.pet_name) : 'Нет кошки'}</div></div></button>`).join('')}` : ''}
-    <button class="btn block" style="margin-top:12px" data-a="addToGroup">➕ Добавить в группу</button>
+      <div><b>${c.kind === 'pair' ? '💞 ' : ''}${esc(c.title)}</b><div class="muted">${c.pet_name ? esc(c.pet_name) : 'Пока без котика'}</div></div></button>`).join('')}` : ''}
+    <button class="btn block" style="margin-top:12px" data-a="addToGroup">➕ Котик для группы</button>
+    <button class="btn blue block" style="margin-top:10px" data-a="createPair">💞 Котёнок на двоих</button>
+    <p class="muted center" style="margin-top:6px">Растите котёнка вдвоём с кем-то особенным: он будет мяукать вам обоим в личку</p>
     ${DEV ? `<button class="btn secondary block" style="margin-top:10px" data-a="pickChat" data-v="-100500">🧪 Тестовый чат</button>` : ''}
   </div>`;
 }
@@ -174,6 +178,27 @@ function optChips(key) {
     ${petSVG({ look: { ...S.ctor.look, [key]: v }, stage: 3, mood: 80 }, { size: 54, animate: false })}${L[v] || v}</button>`).join('')}</div></div>`;
 }
 
+function inviteScreen() {
+  const inv = S.me.invite;
+  return `<div class="screen"><div class="card pet-stage box-stage" style="margin-top:20px">
+    <div class="pet-wrap rustle">${petSVG({ status: 'egg', look: randomLook() }, { size: 200, warmers: 1 })}</div>
+    <h2 class="pet-name">💞 ${esc(inv.from)} зовёт тебя</h2>
+    <p class="muted" style="margin:4px 0 14px">${inv.full ? 'Но здесь уже двое — котёнок на двоих только для двоих 🙂' : 'Растить котёнка вместе: кормить, играть, откликаться на его «мяу». Он будет писать вам обоим в личку.'}</p>
+    ${inv.full ? '<button class="btn secondary block" data-a="switchChat">К моим котикам</button>' : '<button class="btn block big-cta" data-a="acceptInvite">💞 Принять приглашение</button>'}
+  </div></div>`;
+}
+
+function pairInviteCard() {
+  const c = S.state.chat;
+  if (c?.kind !== 'pair' || (c.members || []).length >= 2) return '';
+  return `<div class="card invite-card"><h3>💌 Позови свою половинку</h3>
+    <p class="muted" style="margin:-4px 0 10px">Котёнок на двоих — отправь ссылку тому, с кем будете его растить. Приласкать котёнка нужно вдвоём.</p>
+    <div class="row"><button class="btn" style="flex:2" data-a="sharePair">💌 Отправить приглашение</button><button class="btn secondary" style="flex:1" data-a="copyPair">🔗 Ссылка</button></div></div>`;
+}
+
+const pairLink = () => S.state.inviteLink || `${location.origin}/?dev=1&uid=2&name=${encodeURIComponent('Половинка')}&invite=${S.state.chat.invite}`;
+const askDm = () => { try { tg?.requestWriteAccess?.(() => {}); } catch {} };
+
 function departedCard() {
   const dep = S.state.departed || [];
   if (!dep.length) return '';
@@ -188,10 +213,11 @@ function boxScreen() {
   const mem = S.state.memorial;
   return `<div class="screen">
     <div class="topbar"><div class="chat-title"><b>${esc(S.state.chat?.title)}</b></div></div>
+    ${pairInviteCard()}
     <div class="card pet-stage box-stage">
       <div class="pet-wrap rustle" data-a="openBox">${petSVG({ status: 'egg', look: S.boxLook }, { size: 220, warmers: 0 })}</div>
       <h2 class="pet-name">Кто-то шуршит в коробке…</h2>
-      <p class="muted" style="margin:4px 0 14px">К вашему чату прибился бездомный котёнок и спрятался. Загляни — кто там?</p>
+      <p class="muted" style="margin:4px 0 14px">${S.state.chat?.kind === 'pair' ? 'К вашему дому прибился бездомный котёнок и спрятался. Загляни — кто там?' : 'К вашему чату прибился бездомный котёнок и спрятался. Загляни — кто там?'}</p>
       <button class="btn block big-cta" data-a="openBox">📦 Открыть коробку</button>
     </div>
     ${departedCard()}
@@ -213,9 +239,11 @@ function customScreen() {
 function eggScreen() {
   const { pet, egg } = S.state;
   const jump = S.jump ? 'jump-out' : '';
+  const invite = pairInviteCard();
   S.jump = false;
   return `<div class="screen">
     <div class="topbar"><div class="chat-title"><b>${esc(S.state.chat?.title)}</b></div></div>
+    ${invite}
     <div class="card pet-stage">
       <div class="pet-wrap ${jump}" data-a="poke">${petSVG({ ...pet, status: 'alive', stage: 1, mood: 70 }, { size: 210 })}</div>
       <h2 class="pet-name">${esc(pet.name)}</h2>
@@ -235,7 +263,7 @@ function mainScreen() {
   const body = { pet: petTab, games: gamesTab, fair: fairTab, shop: shopTab }[S.tab]();
   const tabs = [['pet', '🐈', 'Кошка'], ['games', '🎮', 'Игры'], ['fair', '🏆', 'Выставка'], ['shop', '🛍️', 'Магазин']];
   return `<div class="screen">
-    <div class="topbar"><div class="chat-title">${S.me.chats.length > 1 ? `<span data-a="switchChat">⇄ </span>` : ''}<b>${esc(S.state.chat?.title)}</b></div><div class="coins">🪙 ${S.state.pet.coins}</div></div>
+    <div class="topbar"><div class="chat-title"><span data-a="switchChat">⇄ </span><b>${esc(S.state.chat?.title)}</b></div><div class="coins">🪙 ${S.state.pet.coins}</div></div>
     ${body}
   </div>
   <nav class="tabbar">${tabs.map(([k, e, t]) => `<button class="tab ${S.tab === k ? 'on' : ''}" data-a="tab" data-v="${k}"><span class="em">${e}</span>${t}</button>`).join('')}</nav>`;
@@ -297,6 +325,7 @@ function petTab() {
   const blocked = (k) => pet.sleeping && (k === 'feed' || k === 'play');
   const act = (kind, em, t, left, alert) => `<button class="act ${left === 0 || blocked(kind) ? 'off' : ''} ${alert ? 'alert' : ''}" data-a="act" data-v="${kind}"><span class="em">${em}</span><span class="t">${t}</span><span class="n">${left === null ? '&nbsp;' : `${left}/${LIMITS[kind]}`}</span></button>`;
   return `
+  ${pairInviteCard()}
   ${wantBanner(pet)}
   <div class="card pet-stage">
     <div class="pet-wrap" data-a="poke">${petSVG(petData(pet), { size: 210 })}</div>
@@ -446,6 +475,26 @@ const handlers = {
   tab: (v) => { S.tab = v; haptic(); if (v === 'games') S.tour = null; if (v === 'fair') { S.fair = null; S.pair = null; } render(); window.scrollTo(0, 0); },
   poke: () => { poke(); haptic('soft'); const p = S.state.pet; if (p.status === 'alive') floatFx(p.sleeping ? '💤' : ['💗', 'мрр', '✨', 'мяу'][Math.floor(Math.random() * 4)]); },
   shopTab: (v) => { S.shopTab = v; haptic(); render(); },
+  createPair: () => guarded(async () => {
+    askDm();
+    const r = await api('/api/pair/create', {});
+    S.me = await api('/api/me');
+    S.chat = r.chat; S.tab = 'pet'; S.tour = S.fair = S.pair = null;
+    await loadState(); hapticN('success');
+  }),
+  acceptInvite: () => guarded(async () => {
+    askDm();
+    const r = await api('/api/pair/join', { code: S.me.invite.code });
+    S.me = await api('/api/me');
+    S.me.invite = null;
+    S.chat = r.chat; S.tab = 'pet';
+    await loadState(); hapticN('success'); toast('💞 Теперь у вас общий котёнок!');
+  }),
+  sharePair: () => {
+    const url = `https://t.me/share/url?url=${encodeURIComponent(pairLink())}&text=${encodeURIComponent('💞 Давай вместе растить котёнка? Он будет мяукать нам обоим 🐾')}`;
+    if (tg?.openTelegramLink && S.state.inviteLink) tg.openTelegramLink(url); else window.open(url, '_blank');
+  },
+  copyPair: async () => { try { await navigator.clipboard.writeText(pairLink()); toast('🔗 Ссылка скопирована'); } catch { prompt('Скопируй ссылку:', pairLink()); } },
   devPanel: async () => {
     const { log } = await api(`/api/dev/log?chat=${S.chat}`).catch(() => ({ log: [] }));
     const pet = S.state.pet;

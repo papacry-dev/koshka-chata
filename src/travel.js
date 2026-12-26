@@ -42,7 +42,7 @@ export function installTravel(Game) {
         const open = this.openWant(fromChat);
         if (open) {
           this.db.prepare(`UPDATE wants SET status = 'failed', closed_at = ? WHERE id = ?`).run(now, open.id);
-          if (open.message_id) this.edit(fromChat, open.message_id, `🐈 ${pet.name}: ${open.text}\n\n🧳 {Кота|Кошку} унесли в другую группу.`, { gender: pet.gender });
+          this.editWant(open, `🐈 ${pet.name}: ${open.text}\n\n🧳 {Кота|Кошку} унесли в другую группу.`, { gender: pet.gender });
         }
         pet.chat_id = toChat;
         pet.last_moved_at = now;

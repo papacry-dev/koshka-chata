@@ -10,7 +10,7 @@ function setup() {
   const edits = [];
   let mid = 100;
   const game = new Game(openDb(':memory:'), {
-    notify: (chat, text, opts = {}) => { sent.push({ chat, text, opts }); opts.onSent?.(++mid); },
+    notify: (chat, text, opts = {}) => { sent.push({ chat, text, opts }); opts.onSent?.(++mid, chat); },
     edit: (chat, messageId, text) => edits.push({ chat, messageId, text }),
     react: () => {},
   });
@@ -313,4 +313,27 @@ test('age: kittens grow every week, stages follow age, habits and games unlock',
   assert.equal(game.state(-1, 1).pet.age.days, 8);
   game.lifeTick(game.getChat(-1), game.getPet(-1), t0 + 60e3, 12);
   assert.equal(sent.filter((m) => /День роста/.test(m.text)).length, 1, 'no double growth');
+});
+
+test('kitten for two: invite, both get every «мяу» privately, both copies are updated', () => {
+  const { game, sent, edits } = setup();
+  const { chat, invite } = game.createPair({ id: 11, first_name: 'Маша' });
+  assert.ok(game.isPair(chat));
+  assert.equal(game.invitePreview(invite, 12).from, 'Маша');
+  game.joinPair(invite, { id: 12, first_name: 'Дима' });
+  assert.throws(() => game.joinPair(invite, { id: 13, first_name: 'Лишний' }), /уже двое/);
+  assert.equal(game.getChat(chat).title, 'Маша 💞 Дима');
+  assert.deepEqual(sent.at(-1).chat === 11 || sent.at(-1).chat === 12, true, 'pair news goes to people, not to a group');
+
+  game.createPet(chat, 11, { random: true });
+  game.warmEgg(chat, 11); game.warmEgg(chat, 12);
+  const n = sent.length;
+  const w = game.spawnWant(game.getPet(chat), 'play');
+  const copies = sent.slice(n);
+  assert.deepEqual(copies.map((m) => m.chat).sort(), [11, 12]);
+  assert.equal(copies[0].opts.linkChat, chat);
+  game.respondWant(chat, 12, w.id);
+  const ed = edits.slice(-2).map((e) => e.chat).sort();
+  assert.deepEqual(ed, [11, 12]);
+  assert.match(edits.at(-1).text, /Дима/);
 });

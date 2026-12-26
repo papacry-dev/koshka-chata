@@ -167,6 +167,7 @@ export function openDb(file = config.dbPath) {
       responders TEXT NOT NULL DEFAULT '[]',  -- [{id, name}]
       status TEXT NOT NULL DEFAULT 'open',    -- open | done | failed
       message_id INTEGER,
+      messages TEXT NOT NULL DEFAULT '[]',   -- [{c: chat, m: message id}] (a pair gets one copy per person)
       created_at INTEGER NOT NULL,
       expires_at INTEGER NOT NULL,
       closed_at INTEGER
@@ -217,6 +218,9 @@ export function openDb(file = config.dbPath) {
   };
   addColumn('pets', 'last_moved_at', 'INTEGER NOT NULL DEFAULT 0');
   addColumn('pets', 'gender', "TEXT NOT NULL DEFAULT 'f'");
+  addColumn('wants', 'messages', "TEXT NOT NULL DEFAULT '[]'");
+  addColumn('chats', 'kind', "TEXT NOT NULL DEFAULT 'group'"); // group | pair («котёнок на двоих»)
+  addColumn('chats', 'invite', 'TEXT');
   return db;
 }
 

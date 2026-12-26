@@ -8,10 +8,11 @@ import {
   sanitizeLook, randomLook, randomName, randomGender, isStockName, g,
 } from '../public/shared.js';
 
-import { GameError, fail, clamp, pick } from './util.js';
+import { GameError, fail, clamp, pick, isPairId } from './util.js';
 import { installLife } from './life.js';
 import { installTravel } from './travel.js';
 import { installAge } from './age.js';
+import { installPairs } from './pairs.js';
 
 export { GameError };
 const JSON_FIELDS = ['look', 'counters', 'items', 'equipped', 'medals', 'prev_stats', 'inv', 'toys', 'boosts', 'traits'];
@@ -34,8 +35,22 @@ export class Game {
     this.db = db;
     // texts may contain gender forms «поел{|а}» — resolve them for the chat's cat
     const genderOf = (chatId) => this.db.prepare(`SELECT gender FROM pets WHERE chat_id = ? ORDER BY (status != 'gone') DESC, id DESC LIMIT 1`).get(chatId)?.gender;
-    this.notify = (chatId, text, opts = {}) => notify(chatId, g(opts.gender ?? genderOf(chatId), text), opts);
+    const pairMembers = (chatId) => this.db.prepare('SELECT user_id FROM members WHERE chat_id = ?').all(chatId).map((r) => r.user_id);
+    this.notify = (chatId, text, opts = {}) => {
+      const t = g(opts.gender ?? genderOf(chatId), text);
+      // a pair has no group chat: every message goes to both people privately
+      if (isPairId(chatId)) for (const u of pairMembers(chatId)) notify(u, t, { ...opts, replyTo: undefined, linkChat: chatId });
+      else notify(chatId, t, opts);
+    };
     this.edit = (chatId, messageId, text, opts = {}) => edit(chatId, messageId, g(opts.gender ?? genderOf(chatId), text), opts);
+    /** Edit every copy of a «мяу» message (a pair has two). */
+    this.editWant = (w, text, opts = {}) => {
+      let msgs = [];
+      try { msgs = JSON.parse(w.messages || '[]'); } catch { /* old rows */ }
+      if (!msgs.length && w.message_id) msgs = [{ c: w.chat_id, m: w.message_id }];
+      const t = g(opts.gender ?? genderOf(w.chat_id), text);
+      for (const { c, m } of msgs) edit(c, m, t, { ...opts, linkChat: w.chat_id });
+    };
     this.react = react;
     this.rnd = rnd;
     this.pendingPairs = new Map(); // userId -> {month, a, b, exp}
@@ -69,7 +84,7 @@ export class Game {
     return !!this.db.prepare('SELECT 1 FROM members WHERE chat_id = ? AND user_id = ?').get(chatId, userId);
   }
   userChats(userId) {
-    return this.db.prepare(`SELECT c.chat_id, c.title, p.name AS pet_name, p.look, p.status, p.stage, p.gender
+    return this.db.prepare(`SELECT c.chat_id, c.title, c.kind, p.name AS pet_name, p.look, p.status, p.stage, p.gender
       FROM members m JOIN chats c ON c.chat_id = m.chat_id
       LEFT JOIN pets p ON p.chat_id = c.chat_id AND p.status != 'gone'
       WHERE m.user_id = ? ORDER BY m.last_seen DESC`).all(userId)
@@ -810,7 +825,7 @@ export class Game {
       .all(chatId).map((p) => ({ ...p, look: JSON.parse(p.look) }));
     const now = Date.now();
     const out = {
-      chat: chat && { id: chat.chat_id, title: chat.title },
+      chat: chat && { id: chat.chat_id, title: chat.title, kind: chat.kind, invite: chat.kind === 'pair' ? chat.invite : null, members: chat.kind === 'pair' ? this.pairMembers(chatId).map((m) => m.name) : null },
       me: { id: userId, limits: this.limitsLeft(chatId, userId) },
       pet: null, feed, memorial, now, stars: !!config.botToken || config.dev,
       departed: this.departedCats(chatId, userId),
@@ -913,3 +928,4 @@ export class Game {
 installLife(Game);
 installTravel(Game);
 installAge(Game);
+installPairs(Game);

@@ -1,15 +1,15 @@
 import { config } from './config.js';
 import { tg, appLink, setBotUsername, getBotUsername } from './telegram.js';
 import { STAGES, BRANCHES, TRAITS, g } from '../public/shared.js';
-import { GameError } from './util.js';
+import { GameError, isPairId } from './util.js';
 
 const isGroup = (chat) => chat.type === 'group' || chat.type === 'supergroup';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function markup(chatId, { button, buttons } = {}) {
+function markup(chatId, { button, buttons, linkChat } = {}) {
   const rows = [];
   if (buttons?.length) rows.push(buttons.map((b) => ({ text: b.text, callback_data: b.data })));
-  if (button) rows.push([{ text: `🐾 ${button}`, url: appLink(chatId) }]);
+  if (button) rows.push([{ text: `🐾 ${button}`, url: appLink(linkChat ?? chatId) }]);
   return rows.length ? { inline_keyboard: rows } : undefined;
 }
 
@@ -27,7 +27,7 @@ export function createIO(getGame) {
         chat_id: chatId, text: job.text, reply_markup: markup(chatId, job.opts),
         reply_parameters: job.opts.replyTo ? { message_id: job.opts.replyTo, allow_sending_without_reply: true } : undefined,
       });
-      job.opts.onSent?.(m.message_id);
+      job.opts.onSent?.(m.message_id, chatId);
     } else if (kind === 'edit') {
       await tg('editMessageText', { chat_id: chatId, message_id: job.messageId, text: job.text, reply_markup: markup(chatId, job.opts) })
         .catch((e) => { if (!/not modified/.test(e.message)) throw e; });
@@ -57,7 +57,7 @@ export function createIO(getGame) {
   const push = (job) => {
     if (!config.botToken) {
       if (job.kind !== 'react') console.log(`[${job.kind} ${job.chatId}] ${(job.text || '').replace(/\n/g, ' | ')}${job.opts?.buttons ? ` [${job.opts.buttons.map((b) => b.text).join(', ')}]` : ''}`);
-      if (job.kind === 'send') job.opts.onSent?.(Math.floor(Math.random() * 1e6));
+      if (job.kind === 'send') job.opts.onSent?.(Math.floor(Math.random() * 1e6), job.chatId);
       return;
     }
     queue.push(job);
@@ -133,11 +133,18 @@ async function handleUpdate(game, u) {
     const chat = q.message?.chat;
     const m = /^w:(\d+)$/.exec(q.data || '');
     let text = '';
-    if (m && chat && isGroup(chat)) {
-      game.upsertChat(chat.id, chat.title);
-      game.touchMember(chat.id, q.from);
-      try { text = game.respondWant(chat.id, q.from.id, Number(m[1])).toast; } catch (e) { text = e instanceof GameError ? e.message : 'Ошибка'; if (!(e instanceof GameError)) console.error(e); }
-    }
+    const want = m && game.db.prepare('SELECT chat_id FROM wants WHERE id = ?').get(Number(m[1]));
+    try {
+      if (want && isPairId(want.chat_id)) {
+        // «котёнок на двоих»: the button lives in a private chat — check the person belongs to the pair
+        if (!game.isMember(want.chat_id, q.from.id)) throw new GameError('Это не твой котёнок 🙂');
+        text = game.respondWant(want.chat_id, q.from.id, Number(m[1])).toast;
+      } else if (want && chat && isGroup(chat) && chat.id === want.chat_id) {
+        game.upsertChat(chat.id, chat.title);
+        game.touchMember(chat.id, q.from);
+        text = game.respondWant(chat.id, q.from.id, Number(m[1])).toast;
+      } else if (m) text = 'Уже не актуально';
+    } catch (e) { text = e instanceof GameError ? e.message : 'Ошибка'; if (!(e instanceof GameError)) console.error(e); }
     await tg('answerCallbackQuery', { callback_query_id: q.id, text }).catch(() => {});
     return;
   }

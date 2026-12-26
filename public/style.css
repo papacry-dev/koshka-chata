@@ -278,3 +278,4 @@ input { font: inherit; }
 .dev-log { max-height: 42vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
 .dev-log .msg { background: #eef4ff; border-radius: 14px 14px 14px 4px; padding: 8px 10px; font-size: 13px; }
 .dev-log .msg span { display: block; color: var(--muted); font-size: 11px; margin-top: 4px; text-align: right; }
+.invite-card { background: linear-gradient(135deg, #ffe3ef, #f1e4ff); border: 2px solid #ffc6e0; }

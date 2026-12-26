@@ -4,7 +4,7 @@ import path from 'node:path';
 import { config } from './src/config.js';
 import { openDb } from './src/db.js';
 import { Game, GameError } from './src/game.js';
-import { validateInitData, decodeChat, getBotUsername, appLink } from './src/telegram.js';
+import { validateInitData, decodeChat, getBotUsername, appLink, inviteLink } from './src/telegram.js';
 import { createIO, startBot, verifyMembership } from './src/bot.js';
 import { tg } from './src/telegram.js';
 
@@ -69,7 +69,10 @@ async function requireChat(chatIdRaw, user) {
   const key = `${chatId}:${user.id}`;
   if ((verified.get(key) || 0) > Date.now()) return chatId;
   let ok = false;
-  if (config.dev && !config.botToken) {
+  if (game.isPair(chatId)) {
+    ok = game.isMember(chatId, user.id); // a pair is ours, not Telegram's: membership is by invitation
+    if (!ok) throw new GameError('Это чужой котёнок на двоих');
+  } else if (config.dev && !config.botToken) {
     if (!game.getChat(chatId)) game.upsertChat(chatId, `Тестовый чат ${String(-chatId).slice(-3)}`);
     ok = true;
   } else {
@@ -119,13 +122,16 @@ const devRoutes = {
 };
 
 const routes = {
-  'GET /api/me': async ({ user, startParam }) => ({
+  'GET /api/me': async ({ user, startParam, q }) => ({
     user: { id: user.id, name: user.first_name },
     startChat: decodeChat(startParam),
+    invite: (() => { const code = /^p([\w-]{4,20})$/.exec(startParam || '')?.[1] || (config.dev ? q.invite : null); return code ? game.invitePreview(code, user.id) && { code, ...game.invitePreview(code, user.id) } : null; })(),
     chats: game.userChats(user.id),
     bot: getBotUsername(),
   }),
-  'GET /api/state': async ({ user, q }) => { const c = await requireChat(q.chat, user); return { ...game.state(c, user.id), link: getBotUsername() ? appLink(c) : null }; },
+  'POST /api/pair/create': async ({ user }) => game.createPair(user),
+  'POST /api/pair/join': async ({ user, body }) => game.joinPair(String(body.code || ''), user),
+  'GET /api/state': async ({ user, q }) => { const c = await requireChat(q.chat, user); return { ...game.state(c, user.id), link: getBotUsername() ? appLink(c) : null, inviteLink: game.isPair(c) && getBotUsername() ? inviteLink(game.getChat(c).invite) : null }; },
   'POST /api/create': async ({ user, body }) => {
     const c = await requireChat(body.chat, user);
     game.createPet(c, user.id, body);

@@ -52,6 +52,10 @@ let botUsername = '';
 export function setBotUsername(u) { botUsername = u; }
 export function getBotUsername() { return botUsername; }
 
+export function inviteLink(code) {
+  return config.appShortName ? `https://t.me/${botUsername}/${config.appShortName}?startapp=p${code}` : `https://t.me/${botUsername}?startapp=p${code}`;
+}
+
 export function appLink(chatId) {
   const p = chatId ? `?startapp=${encodeChat(chatId)}` : '';
   return config.appShortName ? `https://t.me/${botUsername}/${config.appShortName}${p}` : `https://t.me/${botUsername}${p ? p : '?startapp'}`;
