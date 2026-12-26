@@ -62,7 +62,7 @@ export function installAge(Game) {
         const items = Object.values(ITEMS).filter((it) => it.day > prevDay && it.day <= dayNow);
         if (items.length) t += `\n\n🛍 В магазине появилось: ${items.map((it) => `${it.emoji} ${it.name}`).join(', ')}`;
         if (c.grown > startedAt + 3) continue; // after a long downtime don't spam the chat with every missed week
-        this.notify(pet.chat_id, g(pet.gender, t), { button: 'Посмотреть' });
+        this.notify(pet.chat_id, g(pet.gender, t), { button: 'Посмотреть', kind: 'always' }); // once in 5 days
       }
       return true;
     },
@@ -79,6 +79,7 @@ export function installAge(Game) {
       ];
       const newItems = Object.values(ITEMS).filter((it) => it.day > c.seenDay && it.day <= day && it.day % GROW_DAYS !== 0);
       if (newItems.length) items.push(`🛍 В магазине появилось: ${newItems.map((it) => `${it.emoji} ${it.name}`).join(', ')}`);
+      if (items.length && !this.canPost(pet.chat_id, 'extra', now)) return; // no free post today — tell tomorrow
       c.seenDay = day;
       if (items.length) this.notify(pet.chat_id, g(pet.gender, `🐾 ${pet.name} взрослеет!\n\n${items.join('\n')}`), { button: 'Посмотреть' });
     },

@@ -58,7 +58,7 @@ export function installPairs(Game) {
         this.touchMember(c.chat_id, user);
         const all = this.pairMembers(c.chat_id);
         this.db.prepare('UPDATE chats SET title = ? WHERE chat_id = ?').run(all.map((m) => m.name.split(' ')[0]).join(' 💞 '), c.chat_id);
-        this.notify(c.chat_id, `💞 ${all[1].name} принял(а) приглашение ${all[0].name}!\n\nТеперь у вас общий дом. ${this.loadPet(c.chat_id) ? 'Заботьтесь о питомце вместе 🐾' : 'Откройте коробку — там вас ждёт котёнок 📦'}`, { button: 'Открыть' });
+        this.notify(c.chat_id, `💞 ${all[1].name} принял(а) приглашение ${all[0].name}!\n\nТеперь у вас общий дом. ${this.loadPet(c.chat_id) ? 'Заботьтесь о питомце вместе 🐾' : 'Откройте коробку — там вас ждёт котёнок 📦'}`, { button: 'Открыть', kind: 'always' });
         return { chat: c.chat_id };
       });
     },

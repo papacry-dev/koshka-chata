@@ -225,6 +225,11 @@ export function openDb(file = config.dbPath) {
   addColumn('wants', 'messages', "TEXT NOT NULL DEFAULT '[]'");
   addColumn('chats', 'kind', "TEXT NOT NULL DEFAULT 'group'"); // group | pair («котёнок на двоих»)
   addColumn('chats', 'invite', 'TEXT');
+  // daily ration of the bot's own posts (game.takePost)
+  addColumn('chats', 'post_day', "TEXT NOT NULL DEFAULT ''");
+  addColumn('chats', 'post_n', 'INTEGER NOT NULL DEFAULT 0');
+  addColumn('chats', 'post_extra', 'INTEGER NOT NULL DEFAULT 0');
+  addColumn('chats', 'egg_reminded', 'INTEGER NOT NULL DEFAULT 0');
   return db;
 }
 

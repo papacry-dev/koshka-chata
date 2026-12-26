@@ -361,3 +361,34 @@ test('breeds: most kittens have no breed, pedigrees are rare, hand-made ones hav
   game.restyle(-1, 1, { look: { fur: '#9a9a9a' } });
   assert.equal(game.loadPet(-1).breed, '', 'a hand-made look has no breed');
 });
+
+test('the cat posts at most 4 times a day: 3 «мяу» (2 of them food) + 1 extra; replies and big events are free', (t) => {
+  const { game, sent, mk } = setup();
+  const realNow = Date.now();
+  const d = new Date(realNow + DAY + config.tzOffset * HOUR);
+  const start = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 9) - config.tzOffset * HOUR; // tomorrow 09:00 local
+  let now = start;
+  t.mock.method(Date, 'now', () => now);
+  mk(-1);
+  game.rnd = () => 0.5;
+  sent.length = 0;
+  // a whole day of minute ticks, every «мяу» answered at once so the next one may come
+  for (; now < start + 14 * HOUR; now += 60e3) {
+    const pet = game.getPet(-1, now);
+    Object.assign(pet, { hunger: 50, mood: 50, clean: 80, energy: 80, health: 90, sleep_until: 0 }); game.savePet(pet);
+    game.lifeTick(game.getChat(-1), game.getPet(-1, now), now, 9 + Math.floor((now - start) / HOUR));
+    const w = game.openWant(-1);
+    if (w) game.db.prepare(`UPDATE wants SET status = 'done' WHERE id = ?`).run(w.id);
+  }
+  const wants = game.db.prepare('SELECT kind FROM wants WHERE chat_id = -1 ORDER BY id').all().map((r) => r.kind);
+  assert.equal(wants.length, 3);
+  assert.equal(wants.filter((k) => k === 'food').length, 2);
+  assert.ok(sent.length <= 4, `posted ${sent.length} times`);
+  // the next day: one extra post, then silence; replies to people and big events still go
+  now = start + DAY;
+  assert.equal(game.notify(-1, 'шалость 1'), true);
+  assert.equal(game.notify(-1, 'шалость 2'), false);
+  assert.equal(game.notify(-1, 'Мяу?', { replyTo: 5 }), true);
+  assert.equal(game.notify(-1, 'заболела', { kind: 'always' }), true);
+  assert.equal(game.postsLeft(-1).want, 3);
+});

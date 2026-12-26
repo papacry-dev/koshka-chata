@@ -23,6 +23,11 @@ export const config = {
   dbPath: process.env.DB_PATH || path.resolve('data/game.db'),
 };
 
+/** Daily ration of the bot's own posts into one chat (the cat mustn't flood the group). */
+export const POSTS_PER_DAY = 4;
+export const WANTS_PER_DAY = 3; // «мяу»: breakfast, a game or cuddles, dinner
+export const EXTRA_PER_DAY = 1; // a prank, a gift, an «I'm hungry» alert, a new habit…
+
 // ---- time helpers (game-local time = UTC + tzOffset) ----
 const H = 3600e3;
 export const HOUR = H;

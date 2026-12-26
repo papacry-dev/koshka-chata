@@ -1,6 +1,6 @@
 // «Живая кошка»: желания с «мяу» в чате, сон, шалости, подарки, реакции на сообщения.
 import { tx } from './db.js';
-import { HOUR, dayKey } from './config.js';
+import { HOUR, dayKey, WANTS_PER_DAY } from './config.js';
 import { WANTS, ITEMS, g } from '../public/shared.js';
 import { fail, clamp, pick } from './util.js';
 
@@ -26,7 +26,6 @@ const DONE_TEXT = {
   stuck: ['Спасен{|а}! Через 5 минут залез{|ла} обратно 🙃', '{Слез|Слезла} и делает вид, что так и задумано 😼'],
   praise: ['Сияет от гордости 🌟', 'Принимает овации с достоинством королевы 👑'],
 };
-const NAP_PLACES = ['на клавиатуре', 'в коробке из-под пиццы', 'на чьей-то куртке', 'в раковине', 'кверху пузом посреди коридора', 'на свежевыстиранном белье', 'в цветочном горшке', 'на ноутбуке, пока там созвон'];
 const GIFTS = ['🐭 мышку (игрушечную, к счастью)', '🧦 носок, пропавший неделю назад', '🦎 живую ящерицу', '🍬 фантик от конфеты', '🪶 голубиное пёрышко', '🐞 божью коровку (живую, отпустите её)', '🔑 чьи-то ключи', '🌿 листик с прогулки'];
 
 function wantMessage(pet, w, status) {
@@ -72,6 +71,7 @@ export function installLife(Game) {
     },
 
     spawnWant(pet, kind = this.chooseWant(pet), now = Date.now(), textOverride = null) {
+      if (!this.canPost(pet.chat_id, 'want', now)) return null;
       const def = WANTS[kind];
       const text = g(pet.gender, textOverride || pick(def.texts, this.rnd));
       const info = this.db.prepare(`INSERT INTO wants (chat_id, pet_id, kind, text, need, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
@@ -79,6 +79,7 @@ export function installLife(Game) {
       const id = Number(info.lastInsertRowid);
       const w = { id, kind, text, need: def.need, responders: [] };
       this.notify(pet.chat_id, wantMessage(pet, w, 'open'), {
+        kind: 'want',
         buttons: [{ text: def.button, data: `w:${id}` }],
         button: 'Открыть игру',
         onSent: (messageId, sentChat) => {
@@ -137,8 +138,6 @@ export function installLife(Game) {
         const status = done ? 'done' : 'open';
         if (w.message_id || w.messages !== '[]') {
           this.editWant(w, wantMessage(pet, w, status), done ? { button: 'Открыть игру' } : { buttons: [{ text: WANTS[w.kind].button, data: `w:${w.id}` }], button: 'Открыть игру' });
-        } else if (done) {
-          this.notify(chatId, wantMessage(pet, w, 'done'));
         }
         const left = w.need - w.responders.length;
         return { done, left, toast: done ? `${WANTS[w.kind].emoji} Спасибо! +5 🪙 в копилку` : `Записано! Нужно ещё ${left}` };
@@ -177,15 +176,17 @@ export function installLife(Game) {
       // --- habits with a schedule: morning alarm, evening zoomies (once a day each)
       const today = dayKey(now);
       const c = pet.counters;
-      if (!open && hourLocal === 9 && c.alarmDay !== today && this.hasHabit(pet, 'alarm', now)) {
+      if (!open && hourLocal === 9 && c.alarmDay !== today && this.hasHabit(pet, 'alarm', now) && this.canPost(chat.chat_id, 'want', now)) {
         c.alarmDay = today;
         if (now < pet.sleep_until) pet.sleep_until = now; // the alarm clock wakes up first
+        pet.next_want_at = now + (240 + this.rnd() * 60) * MIN; // this is the breakfast «мяу»
         this.savePet(pet);
         this.spawnWant(pet, 'food', now, pick(['МЯУ! Девять утра! Кто тут хозяин? Завтрак!', 'Подъём! Я уже час сижу у вашей двери. Мяу! Корми!', '*топчется по лицу* Мяу. Утро. Миска. Ты понял{|а}.'], this.rnd));
         return;
       }
-      if (!open && hourLocal === 22 && c.zoomDay !== today && now >= pet.sleep_until && this.hasHabit(pet, 'zoomies', now)) {
+      if (!open && hourLocal === 22 && c.zoomDay !== today && now >= pet.sleep_until && this.hasHabit(pet, 'zoomies', now) && this.canPost(chat.chat_id, 'want', now)) {
         c.zoomDay = today;
+        pet.next_want_at = Math.max(pet.next_want_at, now + 240 * MIN);
         this.savePet(pet);
         this.spawnWant(pet, 'play', now, pick(['🌪 22:00 — ВРЕМЯ ТЫГЫДЫКА! Кто со мной носиться по коридору?', '🌪 Тыгыдык-тыгыдык! Вечерняя пробежка по всем комнатам. Присоединяйтесь!'], this.rnd));
         return;
@@ -205,13 +206,7 @@ export function installLife(Game) {
             dur = hoursTo8 * HOUR - (now % HOUR) + this.rnd() * HOUR;
           } else dur = (40 + this.rnd() * 110) * MIN * (this.trait(pet, 'sleepy') ? 1.3 : 1);
           pet.sleep_until = now + dur;
-          this.savePet(pet);
-          if (daytime && now - pet.last_nap_post > 8 * HOUR && this.rnd() < 0.35) {
-            pet.last_nap_post = now;
-            this.savePet(pet);
-            const place = this.has(pet, 'bed') && this.rnd() < 0.4 ? 'на своей лежанке' : pick(NAP_PLACES, this.rnd);
-            this.notify(chat.chat_id, `😴 ${pet.name} уснул{|а} ${place}. Тсс!`);
-          }
+          this.savePet(pet); // naps are quiet: the app shows where she sleeps, the chat isn't pinged
           return;
         }
       }
@@ -221,11 +216,19 @@ export function installLife(Game) {
       if (!open && now >= pet.next_want_at) {
         // first want after a quiet night/creation shouldn't fire the very same minute for every chat
         if (pet.next_want_at === 0) { pet.next_want_at = now + this.rnd() * 30 * MIN; this.savePet(pet); return; }
+        // ≤ WANTS_PER_DAY a day, 4–5 h apart: breakfast, a game or cuddles, dinner
         const wantsToday = this.db.prepare('SELECT COUNT(*) n FROM wants WHERE chat_id = ? AND created_at > ?').get(chat.chat_id, now - 14 * HOUR).n;
-        if (wantsToday < 9) this.spawnWant(pet);
-        let gap = (70 + this.rnd() * 100) * MIN;
-        if (this.trait(pet, 'aloof')) gap *= 1.6;
-        if (this.trait(pet, 'chatty')) gap *= 0.8;
+        // the morning's first «мяу» comes at a random time, not at 9:00 sharp in every chat
+        if (!wantsToday && now - pet.next_want_at > HOUR) { pet.next_want_at = now + this.rnd() * 75 * MIN; this.savePet(pet); return; }
+        if (wantsToday < WANTS_PER_DAY) {
+          let kind = this.chooseWant(pet);
+          if (wantsToday !== 1) kind = 'food'; // feeding twice a day is the backbone
+          else if (kind === 'food' && pet.hunger >= 40) kind = pet.clean < 45 ? 'litter' : 'play';
+          this.spawnWant(pet, kind, now);
+        }
+        let gap = (240 + this.rnd() * 60) * MIN;
+        if (this.trait(pet, 'aloof')) gap *= 1.15;
+        if (this.trait(pet, 'chatty')) gap *= 0.9;
         pet.next_want_at = now + gap;
         this.savePet(pet);
         return;
@@ -236,11 +239,11 @@ export function installLife(Game) {
         let p = 1 / 45;
         if (this.trait(pet, 'naughty')) p *= 2;
         if (this.has(pet, 'tree')) p *= 0.3;
-        if (this.rnd() < p) { this.mischief(chat, pet, now); return; }
+        if (this.rnd() < p && this.canPost(chat.chat_id, 'extra', now)) { this.mischief(chat, pet, now); return; }
       }
 
       // --- gifts when happy
-      if (this.hasHabit(pet, 'gifts', now) && pet.mood > 80 && now - pet.last_gift > 8 * HOUR && this.rnd() < 1 / 120) this.gift(chat, pet, now);
+      if (this.hasHabit(pet, 'gifts', now) && pet.mood > 80 && now - pet.last_gift > 8 * HOUR && this.rnd() < 1 / 120 && this.canPost(chat.chat_id, 'extra', now)) this.gift(chat, pet, now);
     },
 
     mischief(chat, pet, now) {
@@ -323,14 +326,14 @@ export function installLife(Game) {
         return;
       }
       // habit: walks over the keyboard and «types» into the chat
-      if (!asleep && this.hasHabit(pet, 'keyboard', now) && now - (pet.counters.kbAt || 0) > 4 * HOUR && this.rnd() < 0.04) {
+      if (!asleep && this.hasHabit(pet, 'keyboard', now) && now - (pet.counters.kbAt || 0) > 4 * HOUR && this.rnd() < 0.04 && this.canPost(chatId, 'extra', now)) {
         pet.counters.kbAt = now;
         this.savePet(pet);
         const keys = 'фывапролджэйцукенгшщзхъячсмитьбю';
         const junk = Array.from({ length: 8 + Math.floor(this.rnd() * 14) }, () => keys[Math.floor(this.rnd() * keys.length)]).join('');
         this.notify(chatId, `${junk}
 
-🐾 (${pet.name} прош{ёлся|лась} по клавиатуре)`, { replyTo: msg.message_id });
+🐾 (${pet.name} прош{ёлся|лась} по клавиатуре)`, { replyTo: msg.message_id, kind: 'extra' });
         return;
       }
       const name = pet.name.toLowerCase();

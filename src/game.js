@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { tx } from './db.js';
 import {
-  config, HOUR, DAY, dayKey, monthKey, weekKey, prevWeekKey, prevMonthKey, weekEndsAt, monthEndsAt,
+  config, HOUR, DAY, dayKey, POSTS_PER_DAY, WANTS_PER_DAY, EXTRA_PER_DAY, monthKey, weekKey, prevWeekKey, prevMonthKey, weekEndsAt, monthEndsAt,
 } from './config.js';
 import {
   ITEMS, TRAITS, LIMITS, REWARDED_GAMES_PER_DAY, BRANCHES, GAMES, FAIR_WEIGHTS,
@@ -36,11 +36,17 @@ export class Game {
     // texts may contain gender forms «поел{|а}» — resolve them for the chat's cat
     const genderOf = (chatId) => this.db.prepare(`SELECT gender FROM pets WHERE chat_id = ? ORDER BY (status != 'gone') DESC, id DESC LIMIT 1`).get(chatId)?.gender;
     const pairMembers = (chatId) => this.db.prepare('SELECT user_id FROM members WHERE chat_id = ?').all(chatId).map((r) => r.user_id);
+    // Unprompted posts are rationed: ≤ POSTS_PER_DAY a day per chat (wants ≤ WANTS_PER_DAY, the rest ≤ EXTRA_PER_DAY).
+    // kind: 'always' — rare events people caused or must know (adoption, move, illness); 'want' — «мяу»;
+    // default 'extra' — everything else. A reply to someone's message (replyTo) without a kind is free.
     this.notify = (chatId, text, opts = {}) => {
+      const kind = opts.kind ?? (opts.replyTo ? 'always' : 'extra');
+      if (kind !== 'always' && !this.takePost(chatId, kind)) return false;
       const t = g(opts.gender ?? genderOf(chatId), text);
       // a pair has no group chat: every message goes to both people privately
       if (isPairId(chatId)) for (const u of pairMembers(chatId)) notify(u, t, { ...opts, replyTo: undefined, linkChat: chatId });
       else notify(chatId, t, opts);
+      return true;
     };
     this.edit = (chatId, messageId, text, opts = {}) => edit(chatId, messageId, g(opts.gender ?? genderOf(chatId), text), opts);
     /** Edit every copy of a «мяу» message (a pair has two). */
@@ -141,6 +147,26 @@ export class Game {
   }
 
   say(pet, text) { return g(pet?.gender, text); }
+
+  /** How many rationed posts the chat has left today: { total, want, extra }. */
+  postsLeft(chatId, now = Date.now()) {
+    const c = this.db.prepare('SELECT post_day, post_n, post_extra FROM chats WHERE chat_id = ?').get(chatId);
+    const fresh = !c || c.post_day !== dayKey(now);
+    const n = fresh ? 0 : c.post_n, extra = fresh ? 0 : c.post_extra;
+    const total = POSTS_PER_DAY - n;
+    return { total, want: Math.min(total, WANTS_PER_DAY - (n - extra)), extra: Math.min(total, EXTRA_PER_DAY - extra) };
+  }
+
+  canPost(chatId, kind = 'extra', now = Date.now()) { return this.postsLeft(chatId, now)[kind] > 0; }
+
+  takePost(chatId, kind = 'extra', now = Date.now()) {
+    if (!this.canPost(chatId, kind, now)) return false;
+    const day = dayKey(now);
+    this.db.prepare(`UPDATE chats SET post_n = CASE WHEN post_day = ? THEN post_n + 1 ELSE 1 END,
+      post_extra = CASE WHEN post_day = ? THEN post_extra ELSE 0 END + ?, post_day = ? WHERE chat_id = ?`)
+      .run(day, day, kind === 'extra' ? 1 : 0, day, chatId);
+    return true;
+  }
   has(pet, itemId) { return pet.items.includes(itemId); }
   trait(pet, t) { return pet.traits.includes(t); }
   boostActive(pet, id, t = Date.now()) { return (pet.boosts[id] || 0) > t; }
@@ -203,7 +229,7 @@ export class Game {
         pet.status = 'gone';
         pet.gone_at = t + step;
         this.db.prepare(`UPDATE wants SET status = 'failed', closed_at = ? WHERE pet_id = ? AND status = 'open'`).run(now, pet.id);
-        this.notify(pet.chat_id, `💔 ${pet.name} слишком долго жил{|а} без заботы и {ушёл|ушла} к соседке, которая {его|её} кормит...\n\n{Он|Она} останется в памяти чата. Возьмите нового котёнка — и в этот раз заботьтесь вместе!`, { button: 'Взять котёнка' });
+        this.notify(pet.chat_id, `💔 ${pet.name} слишком долго жил{|а} без заботы и {ушёл|ушла} к соседке, которая {его|её} кормит...\n\n{Он|Она} останется в памяти чата. Возьмите нового котёнка — и в этот раз заботьтесь вместе!`, { button: 'Взять котёнка', kind: 'always' });
       }
       t += step;
     }
@@ -211,7 +237,7 @@ export class Game {
     if (pet.status === 'alive') {
       if (pet.health < 35 && !pet.alerted_sick) {
         pet.alerted_sick = 1;
-        this.notify(pet.chat_id, `🤒 ${pet.name} заболел{|а}!\n\nКаждый может раз в день дать лекарство — нужно несколько разных людей, чтобы вылечить.`, { button: 'Вылечить' });
+        this.notify(pet.chat_id, `🤒 ${pet.name} заболел{|а}!\n\nКаждый может раз в день дать лекарство — нужно несколько разных людей, чтобы вылечить.`, { button: 'Вылечить', kind: 'always' });
       } else if (pet.health > 60) pet.alerted_sick = 0;
     }
   }
@@ -256,7 +282,7 @@ export class Game {
         const tr = pet.traits.map((k) => `${TRAITS[k].emoji} ${TRAITS[k].name}`).join(', ');
         const bi = breedInfo(pet.breed);
         const breedLine = ['rare', 'veryrare', 'legendary'].includes(bi.tier) ? `\n🏅 Порода: ${bi.title} — ${bi.name.toLowerCase()}${bi.tier === 'legendary' ? ', встречается 1 раз из 100!' : '!'}` : bi.tier === 'mix' ? `\n🧬 ${bi.title}` : '';
-        this.notify(chatId, `🏠 Вы приютили ${pet.name}! Теперь {он — кот|она — кошка} этого чата 🐈${breedLine}\n\nХарактер: ${tr}\n\n{Он|Она} будет писать сюда «мяу», когда {ему|ей} что-то нужно — откликайтесь кнопкой! Кормите, играйте, убирайте лоток — у каждого свой лимит заботы в день.`, { button: 'Познакомиться' });
+        this.notify(chatId, `🏠 Вы приютили ${pet.name}! Теперь {он — кот|она — кошка} этого чата 🐈${breedLine}\n\nХарактер: ${tr}\n\n{Он|Она} будет писать сюда «мяу», когда {ему|ей} что-то нужно — откликайтесь кнопкой! Кормите, играйте, убирайте лоток — у каждого свой лимит заботы в день.`, { button: 'Познакомиться', kind: 'always' });
         return { hatched: true };
       }
       return { hatched: false, warmers: warmers.length, need: config.hatchWarmers };
@@ -535,7 +561,7 @@ export class Game {
       this.savePet(pet);
       this.logAction(pet, p.user_id, 'stars', p.item);
       this.addAffinity(p.chat_id, p.user_id, 10);
-      this.notify(p.chat_id, `⭐ Подарок от щедрого человека!\n${this.memberName(p.chat_id, p.user_id)} → ${pet.name}: ${got} 💛`, { button: 'Посмотреть' });
+      this.notify(p.chat_id, `⭐ Подарок от щедрого человека!\n${this.memberName(p.chat_id, p.user_id)} → ${pet.name}: ${got} 💛`, { button: 'Посмотреть', kind: 'always' });
       return { got };
     });
   }
@@ -654,8 +680,7 @@ export class Game {
           if (i === 0) pet.medals.push({ type: 'cup', label: 'Кубок недели', period: week });
           this.savePet(pet);
         }
-        const medal = ['🥇', '🥈', '🥉'][i] || '🏅';
-        this.notify(r.chat_id, `${medal} Итоги недельного турнира чатов: вы на ${i + 1} месте из ${ranking.length}!\nОчки: ${r.score}. Приз в копилку: +${prize} 🪙\n\nНовая неделя уже началась — всё с нуля!`, { button: 'Играть' });
+        // no group post: results and the prize are shown in the app (see no-chat-spam)
       });
     });
   }
@@ -808,7 +833,7 @@ export class Game {
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(month, r.e.chat_id, r.pet.id, r.pet.name, JSON.stringify(r.pet.look),
           r.s.beauty, r.s.fitness, r.s.joy, r.s.friendship, r.s.total, i + 1, JSON.stringify(list));
         const aw = list.length ? `\n\nНаграды:\n${list.map((a) => a.label).join('\n')}` : '';
-        this.notify(r.e.chat_id, `🏆 Итоги кошачьей выставки!\n\n${r.pet.name} занял{|а} ${i + 1} место из ${rows.length}\n✨ Красота: ${r.s.beauty}\n🐾 Грация: ${r.s.fitness}\n😸 Радость жизни: ${r.s.joy}\n💞 Любовь чата: ${r.s.friendship}\n⭐ Итог: ${r.s.total}${aw}\n\n+${coins} 🪙 в копилку. Новая выставка уже открыта — записывайтесь!`, { button: 'На выставку' });
+        this.notify(r.e.chat_id, `🏆 Итоги кошачьей выставки!\n\n${r.pet.name} занял{|а} ${i + 1} место из ${rows.length}\n✨ Красота: ${r.s.beauty}\n🐾 Грация: ${r.s.fitness}\n😸 Радость жизни: ${r.s.joy}\n💞 Любовь чата: ${r.s.friendship}\n⭐ Итог: ${r.s.total}${aw}\n\n+${coins} 🪙 в копилку. Новая выставка уже открыта — записывайтесь!`, { button: 'На выставку', kind: 'always' });
       });
     });
   }
@@ -872,7 +897,7 @@ export class Game {
       if (!pet) continue;
       if (pet.status === 'alive') {
         this.lifeTick(chat, pet, now, hourLocal);
-        if (daytime && now >= pet.sleep_until && now - chat.last_hungry_alert > 6 * HOUR && !this.openWant(chat.chat_id)) {
+        if (daytime && now >= pet.sleep_until && now - chat.last_hungry_alert > 6 * HOUR && !this.openWant(chat.chat_id) && this.canPost(chat.chat_id, 'extra', now)) {
           let text = null;
           if (pet.health < 25) text = `🤒 ${pet.name} совсем плоха... Срочно нужен ветеринар — откройте игру и дайте лекарство!`;
           else if (pet.hunger < 15) text = `🥺 ${pet.name} очень голодная и уже не мяукает, а просто лежит у миски...`;
@@ -886,38 +911,43 @@ export class Game {
       if (hourLocal >= 10 && chat.last_report_day !== today) {
         this.db.prepare('UPDATE chats SET last_report_day = ? WHERE chat_id = ?').run(today, chat.chat_id);
         this.db.prepare('UPDATE members SET affinity = affinity * 0.97 WHERE chat_id = ?').run(chat.chat_id);
-        const report = this.dailyReport(chat, pet, now);
+        // the «доброе утро» summary goes out once a week (Monday), the box reminder — once ever
+        const monday = new Date(now + config.tzOffset * HOUR).getUTCDay() === 1;
+        let report = null;
+        if (pet.status === 'egg') {
+          if (!chat.egg_reminded && now - pet.created_at > 20 * HOUR) {
+            this.db.prepare('UPDATE chats SET egg_reminded = 1 WHERE chat_id = ?').run(chat.chat_id);
+            report = this.dailyReport(chat, pet, now);
+          }
+        } else if (pet.status === 'alive' && monday) report = this.dailyReport(chat, pet, now);
         if (report) this.notify(chat.chat_id, report, { button: 'Открыть' });
       }
     }
   }
 
   dailyReport(chat, pet, now) {
-    const yesterday = dayKey(now - DAY);
+    const weekAgo = dayKey(now - 7 * DAY);
     if (pet.status === 'egg') {
       return `🥺 Бездомный котёнок ${pet.name} всё ещё ждёт, что чат его приютит! Нужно, чтобы его приласкали ${config.hatchWarmers} разных человека.`;
     }
     const rows = this.db.prepare(`SELECT a.user_id, m.name, COUNT(*) n FROM actions a
       LEFT JOIN members m ON m.chat_id = a.chat_id AND m.user_id = a.user_id
-      WHERE a.chat_id = ? AND a.day = ? GROUP BY a.user_id ORDER BY n DESC`).all(chat.chat_id, yesterday);
+      WHERE a.chat_id = ? AND a.day >= ? AND a.day < ? GROUP BY a.user_id ORDER BY n DESC`).all(chat.chat_id, weekAgo, dayKey(now));
     const missed = this.db.prepare(`SELECT name FROM members WHERE chat_id = ? AND last_seen < ? AND last_seen > ? ORDER BY affinity DESC LIMIT 3`)
       .all(chat.chat_id, now - 3 * DAY, now - 30 * DAY).map((r) => r.name);
     const wants = this.db.prepare(`SELECT status, COUNT(*) n FROM wants WHERE chat_id = ? AND created_at >= ? AND created_at < ? GROUP BY status`)
-      .all(chat.chat_id, now - DAY, now);
+      .all(chat.chat_id, now - 7 * DAY, now);
     const wDone = wants.find((w) => w.status === 'done')?.n || 0;
     const wFail = wants.find((w) => w.status === 'failed')?.n || 0;
     const bar = (v) => (v > 70 ? '🟢' : v > 35 ? '🟡' : '🔴');
-    let t = `☀️ Доброе утро от ${pet.name}!\n\n${bar(pet.hunger)} Сытость ${Math.round(pet.hunger)}  ${bar(pet.mood)} Настроение ${Math.round(pet.mood)}\n${bar(pet.clean)} Лоток ${Math.round(pet.clean)}  ${bar(pet.health)} Здоровье ${Math.round(pet.health)}`;
-    if (wDone + wFail) t += `\n\n🐾 Вчера мяукал{|а} ${wDone + wFail} раз: откликнулись ${wDone}${wFail ? `, проигнорировали ${wFail} 😿` : ' — все! 😻'}`;
-    if (rows.length) t += `\n👑 Главный заботник дня: ${rows[0].name || 'Кто-то'} (${rows[0].n} дел)\nВчера заботились: ${rows.length} чел.`;
-    else t += `\n\nВчера никто не заходил... 😔`;
+    let t = `☀️ Доброе утро и хорошей недели от ${pet.name}!\n\n${bar(pet.hunger)} Сытость ${Math.round(pet.hunger)}  ${bar(pet.mood)} Настроение ${Math.round(pet.mood)}\n${bar(pet.clean)} Лоток ${Math.round(pet.clean)}  ${bar(pet.health)} Здоровье ${Math.round(pet.health)}`;
+    if (wDone + wFail) t += `\n\n🐾 За неделю мяукал{|а} ${wDone + wFail} раз: откликнулись ${wDone}${wFail ? `, проигнорировали ${wFail} 😿` : ' — все! 😻'}`;
+    if (rows.length) t += `\n👑 Главный заботник недели: ${rows[0].name || 'Кто-то'} (${rows[0].n} дел)\nЗаботились: ${rows.length} чел.`;
+    else t += `\n\nЗа неделю никто не заходил... 😔`;
     const fav = this.favorites(chat.chat_id, 1)[0];
     if (fav) t += `\n\n💞 Любимый человек: ${fav.name} 😻`;
-    if (this.rnd() < 0.3 && pet.mood > 50) t += `\n🌪 Ночью был тыгыдык. Пострадала ваза.`;
-    if (this.hasHabit(pet, 'fortune', now)) t += `\n\n🔮 Предсказание дня: ${this.fortune()}`;
+    if (this.hasHabit(pet, 'fortune', now)) t += `\n\n🔮 Предсказание недели: ${this.fortune()}`;
     if (missed.length) t += `\n\n🥲 Скучаю по: ${missed.join(', ')}`;
-    const rank = this.weekRanking().findIndex((r) => r.chat_id === chat.chat_id);
-    if (rank >= 0) t += `\n\n🏆 Ваш чат на ${rank + 1} месте в турнире недели`;
     return t;
   }
 

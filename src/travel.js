@@ -54,8 +54,8 @@ export function installTravel(Game) {
         this.addAffinity(toChat, userId, 5);
 
         const stays = this.petHistory(pet, null).stays.length;
-        this.notify(fromChat, `🧳 {Кота|Кошку} ${pet.name} унесли в другую группу — «${to.title}»!\n\nКто унёс — секрет 🤫 Узнать можно в игре за ⭐. А у вас теперь пусто: можно взять нового котёнка.`, { button: 'Узнать, кто унёс', gender: pet.gender });
-        this.notify(toChat, `📦 К вам принесли {кота|кошку} ${pet.name}!\n\n${stays > 2 ? `{Он|Она} уже пожил{|а} в ${stays - 1} группах.` : `Раньше {он жил|она жила} в «${from?.title || 'другом чате'}».`} Кто принёс — секрет 🤫\n{Он|Она} пока никого тут не знает: гладьте, кормите и откликайтесь на «мяу», чтобы подружиться.`, { button: 'Познакомиться', gender: pet.gender });
+        this.notify(fromChat, `🧳 {Кота|Кошку} ${pet.name} унесли в другую группу — «${to.title}»!\n\nКто унёс — секрет 🤫 Узнать можно в игре за ⭐. А у вас теперь пусто: можно взять нового котёнка.`, { button: 'Узнать, кто унёс', gender: pet.gender, kind: 'always' });
+        this.notify(toChat, `📦 К вам принесли {кота|кошку} ${pet.name}!\n\n${stays > 2 ? `{Он|Она} уже пожил{|а} в ${stays - 1} группах.` : `Раньше {он жил|она жила} в «${from?.title || 'другом чате'}».`} Кто принёс — секрет 🤫\n{Он|Она} пока никого тут не знает: гладьте, кормите и откликайтесь на «мяу», чтобы подружиться.`, { button: 'Познакомиться', gender: pet.gender, kind: 'always' });
         return { ok: true, to: toChat };
       });
     },
