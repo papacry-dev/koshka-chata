@@ -5,3 +5,5 @@ export const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
 export const PAIR_BASE = -8e15;
 export const isPairId = (id) => Number(id) <= PAIR_BASE;
 export const pick = (a, rnd = Math.random) => a[Math.floor(rnd() * a.length)];
+
+export const HOUR_MS = 3600e3;

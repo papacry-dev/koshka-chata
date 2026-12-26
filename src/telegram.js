@@ -4,9 +4,10 @@ import { config } from './config.js';
 export async function tg(method, params = {}) {
   const res = await fetch(`https://api.telegram.org/bot${config.botToken}/${method}`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(params),
-    signal: AbortSignal.timeout(method === 'getUpdates' ? 40e3 : 15e3),
+    // FormData (file upload) sets its own multipart content-type
+    headers: params instanceof FormData ? undefined : { 'content-type': 'application/json' },
+    body: params instanceof FormData ? params : JSON.stringify(params),
+    signal: AbortSignal.timeout(method === 'getUpdates' ? 40e3 : params instanceof FormData ? 30e3 : 15e3),
   });
   const data = await res.json();
   if (!data.ok) {

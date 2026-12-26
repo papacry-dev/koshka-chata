@@ -1,0 +1,7 @@
+[Unit]
+Description=Кошка чата: забрать одобренные изменения из GitHub
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/app
+ExecStart=%h/app/deploy/update.sh

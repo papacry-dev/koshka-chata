@@ -210,9 +210,53 @@ export function openDb(file = config.dbPath) {
       PRIMARY KEY (user_id, move_id)
     );
 
+    -- tapping (src/clicker.js): one counter per cat, energy per person and chat
+    CREATE TABLE IF NOT EXISTS clicker (
+      pet_id INTEGER PRIMARY KEY,
+      purrs INTEGER NOT NULL,                 -- can be spent
+      total INTEGER NOT NULL,                 -- ever earned, gives the level
+      paw INTEGER NOT NULL,
+      stamina INTEGER NOT NULL,
+      motor INTEGER NOT NULL,
+      idle_at INTEGER NOT NULL                -- purrs made on its own are counted from here
+    );
+    CREATE TABLE IF NOT EXISTS clicker_users (
+      pet_id INTEGER NOT NULL,
+      chat_id INTEGER NOT NULL,
+      user_id INTEGER NOT NULL,
+      energy REAL NOT NULL,
+      energy_at INTEGER NOT NULL,
+      taps INTEGER NOT NULL,
+      golden_at INTEGER NOT NULL,             -- the next golden paw is not given before
+      PRIMARY KEY (pet_id, chat_id, user_id)
+    );
+
     CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);
     -- people who pressed Start in the bot's private chat: they get game news there
     CREATE TABLE IF NOT EXISTS subscribers (user_id INTEGER PRIMARY KEY, name TEXT, source TEXT, created_at INTEGER NOT NULL, active INTEGER NOT NULL DEFAULT 1);
+
+    -- product events: no texts or names, uid / cid are salted HMACs (src/telemetry.js)
+    CREATE TABLE IF NOT EXISTS events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      at INTEGER NOT NULL,
+      name TEXT NOT NULL,
+      uid TEXT,
+      cid TEXT,
+      tag TEXT,
+      ref INTEGER,
+      n REAL
+    );
+    CREATE INDEX IF NOT EXISTS events_at ON events(at);
+    -- what people sent on purpose: /feedback and the weekly rating
+    CREATE TABLE IF NOT EXISTS feedback (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      uid TEXT NOT NULL,
+      cid TEXT,
+      text TEXT,
+      rating INTEGER,
+      source TEXT NOT NULL,                  -- cmd | weekly
+      created_at INTEGER NOT NULL
+    );
   `);
   // lightweight migrations for databases created by older versions
   const addColumn = (table, col, def) => {
@@ -230,6 +274,8 @@ export function openDb(file = config.dbPath) {
   addColumn('chats', 'post_n', 'INTEGER NOT NULL DEFAULT 0');
   addColumn('chats', 'post_extra', 'INTEGER NOT NULL DEFAULT 0');
   addColumn('chats', 'egg_reminded', 'INTEGER NOT NULL DEFAULT 0');
+  addColumn('subscribers', 'fb_asked_at', 'INTEGER NOT NULL DEFAULT 0');
+  addColumn('subscribers', 'fb_never', 'INTEGER NOT NULL DEFAULT 0');
   return db;
 }
 

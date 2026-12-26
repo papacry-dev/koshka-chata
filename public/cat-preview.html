@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Кошка чата · Проверка внешности</title>
+  <style>
+    * { box-sizing: border-box }
+    body { margin: auto; padding: 16px; max-width: 1100px; background: #fff7ed; color: #422c42; font: 15px system-ui, sans-serif }
+    h1 { font-size: 1.7rem; margin: .5em 0 }
+    h2 { margin: 1.5em 0 .5em; font-size: 1.2rem }
+    .grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px }
+    figure { margin: 0; padding: 19% 2% 10px; border-radius: 20px; background: linear-gradient(#ffdeb1 40%,#b3ded2 81%); text-align: center }
+    figcaption { padding: .2em; font-weight: 700; font-size: .85rem }
+    svg { display: block; overflow: visible; width: 100% }
+    header { position: sticky; z-index: 1; top: 0; display: flex; gap: 12px; flex-wrap: wrap; padding: 12px 0; background: #fff7ed }
+    select { padding: 8px; border: 1px solid #e4b89a; background: white; color: inherit; border-radius: 12px; font: inherit }
+    @media (max-width: 640px) { .grid { grid-template-columns: repeat(2,minmax(0,1fr)) } }
+  </style>
+</head>
+<body>
+  <h1>Кошка чата · Проверка внешности</h1>
+  <header>
+    <label>Поза <select id="pose"></select></label>
+    <label>Развитие <select id="branch"></select></label>
+    <label>Голова <select id="head"></select></label>
+    <label>Мордочка <select id="face"></select></label>
+    <label>Шея <select id="neck"></select></label>
+  </header>
+  <h2>Позы и реакции</h2>
+  <div class="grid" id="poses"></div>
+  <main></main>
+  <script type="module">
+    import { BREEDS, BRANCHES, ITEMS, STAGES, LOOK, LOOK_LABELS, g } from './shared.js';
+    import { catSVG, POSES } from './cat-live.js';
+
+    const labels = {
+      idle: 'Покой', happy: 'Радость', hungry: 'Голод', sad: 'Грусть', sick: 'Болезнь',
+      sleep: 'Сон', want: 'Просьба', eat: 'Еда', play: 'Игра', pet: 'Ласка', litter: 'Чистый лоток',
+    };
+    const get = id => document.getElementById(id);
+    const slots = ['head','face','neck'];
+    for (const pose of POSES) get('pose').add(new Option(labels[pose], pose));
+    for (const [id,b] of Object.entries(BRANCHES)) get('branch').add(new Option(g('f', b.name), id));
+    for (const slot of slots) {
+      get(slot).add(new Option('Без украшений', ''));
+      for (const [id,item] of Object.entries(ITEMS)) {
+        if (item.slot === slot) get(slot).add(new Option(item.name, id));
+      }
+    }
+    function render() {
+      const equipped = Object.fromEntries(slots.map(slot => [slot, get(slot).value]));
+      const branch = get('branch').value;
+      const pose = get('pose').value;
+      let serial = 0;
+      function tile(pet, state, label) {
+        const svg = catSVG({ ...pet, branch, equipped }, state, 'preview-' + serial++);
+        return `<figure>${svg}<figcaption>${label}</figcaption></figure>`;
+      }
+      const tortie = { stage: 1, look: { pattern:'tortie', fur:'#2e2a2b' } };
+      get('poses').innerHTML = POSES.map(state => tile(tortie, state, labels[state])).join('');
+      const rows = Object.entries(BREEDS).map(([breed,b]) => [b.name, { breed }]);
+      rows.push(['Метис шотландца', { breed:'mix:fold', look:{ ears:'fold', eyes:'odd', tail:'short', coat:'fluffy', fur:'#f7f3ee' } }]);
+      const patterns = LOOK.pattern.map((pattern,i) => tile({
+        stage: 3, look: { pattern, fur: pattern === 'tuxedo' ? '#2e2a2b' : LOOK.fur[(i+1)%LOOK.fur.length] },
+      }, pose, LOOK_LABELS.pattern[pattern]));
+      document.querySelector('main').innerHTML = '<h2>Рисунки</h2><div class="grid">' + patterns.join('') + '</div>' +
+        rows.map(([name,pet]) => `<h2>${name}</h2><div class="grid">${[1,2,3,4].map(stage =>
+          tile({ ...pet, stage }, pose, g('f', STAGES[stage].name))).join('')}</div>`).join('');
+    }
+    document.querySelector('header').addEventListener('change', render);
+    render();
+  </script>
+</body>
+</html>

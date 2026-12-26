@@ -1,14 +1,15 @@
 // «Живая кошка»: желания с «мяу» в чате, сон, шалости, подарки, реакции на сообщения.
 import { tx } from './db.js';
-import { HOUR, dayKey, WANTS_PER_DAY, POTTY_DIRT } from './config.js';
+import { HOUR, DAY, dayKey, WANTS_PER_DAY, POTTY_DIRT } from './config.js';
 import { WANTS, ITEMS, g } from '../public/shared.js';
 import { fail, clamp, pick } from './util.js';
+import * as voice from './voice.js';
 
 const MIN = 60e3;
 
 const FAIL_TEXT = {
-  food: ['Не дождал{ся|ась} и съел{|а} цветок с подоконника 🌱', '{Ушёл голодным|Ушла голодная}. Смотрит с укором.', 'Сама открыла шкаф с кормом. Теперь корм везде.'],
-  play: ['Поиграл{ сам|а сама} с собой. С вашими наушниками 🎧', 'Никто не поиграл… {Лёг|Легла} грустить.', 'Устроила тыгыдык в одиночку. Минус ваза.'],
+  food: ['Не дождал{ся|ась} и съел{|а} цветок с подоконника 🌱', '{Ушёл голодным|Ушла голодная}. Смотрит с укором.', 'Сам{|а} открыл{|а} шкаф с кормом. Теперь корм везде.'],
+  play: ['Поиграл{ сам|а сама} с собой. С вашими наушниками 🎧', 'Никто не поиграл… {Лёг|Легла} грустить.', 'Устроил{|а} тыгыдык в одиночку. Минус ваза.'],
   cuddle: ['Не набралось любви. {Ушёл|Ушла} обижаться под диван.', 'Никто не погладил. Запомнил{|а} всех.'],
   litter: ['Сходил{|а} в тапки. Сами виноваты 😾', '{Нашёл|Нашла} новое место для туалета. Вам не понравится.'],
   sleep: ['Уснул{|а} на клавиатуре: ыыыыыыыыыыыыыы', 'Задремал{|а} прямо посреди коридора. Осторожно, не наступите!'],
@@ -24,14 +25,14 @@ const DONE_TEXT = {
   sleep: ['Свернул{ся|ась} клубочком и сопит 💤', 'Спит, накрывшись хвостиком 💤'],
   door: ['{Вышел|Вышла}, посмотрел{|а} по сторонам… и вернул{ся|ась} 🙄', 'Сидит на балконе и считает голубей 🐦'],
   stuck: ['Спасен{|а}! Через 5 минут залез{|ла} обратно 🙃', '{Слез|Слезла} и делает вид, что так и задумано 😼'],
-  praise: ['Сияет от гордости 🌟', 'Принимает овации с достоинством королевы 👑'],
+  praise: ['Сияет от гордости 🌟', 'Принимает овации с достоинством {короля|королевы} 👑'],
 };
 const GIFTS = ['🐭 мышку (игрушечную, к счастью)', '🧦 носок, пропавший неделю назад', '🦎 живую ящерицу', '🍬 фантик от конфеты', '🪶 голубиное пёрышко', '🐞 божью коровку (живую, отпустите её)', '🔑 чьи-то ключи', '🌿 листик с прогулки'];
 
-function wantMessage(pet, w, status) {
-  return g(pet.gender, wantMessageRaw(pet, w, status));
+function wantMessage(pet, w, status, thanks = '') {
+  return g(pet.gender, wantMessageRaw(pet, w, status, thanks));
 }
-function wantMessageRaw(pet, w, status) {
+function wantMessageRaw(pet, w, status, thanks) {
   const def = WANTS[w.kind];
   const names = w.responders.map((r) => r.name);
   let t = `🐈 ${pet.name}: ${w.text}`;
@@ -39,8 +40,10 @@ function wantMessageRaw(pet, w, status) {
     if (w.need > 1) t += `\n\nОткликнулись ${names.length}/${w.need}${names.length ? `: ${names.join(', ')}` : ''}`;
     return t;
   }
-  if (status === 'done') return `${t}\n\n✅ Откликнулись: ${names.join(', ')}\n${def.emoji} ${pick(DONE_TEXT[w.kind])}`;
-  return `${t}\n\n😿 Никто не откликнулся. ${pick(FAIL_TEXT[w.kind])}`;
+  if (status === 'done') return `${t}\n\n✅ Откликнулись: ${names.join(', ')}\n${def.emoji} ${pick([...DONE_TEXT[w.kind], ...voice.MORE_DONE[w.kind]])}${thanks}`;
+  // someone did come: thank them instead of saying nobody cared
+  if (names.length) return `${t}\n\n😿 Откликнулись: ${names.join(', ')}. Нужно было ${w.need}, в этот раз не набралось.\nСпасибо, что пришли 💛`;
+  return `${t}\n\n😿 Никто не откликнулся. ${pick([...FAIL_TEXT[w.kind], ...voice.MORE_FAIL[w.kind]])}`;
 }
 
 export function installLife(Game) {
@@ -49,6 +52,31 @@ export function installLife(Game) {
       const w = this.db.prepare(`SELECT * FROM wants WHERE chat_id = ? AND status = 'open' ORDER BY id DESC LIMIT 1`).get(chatId);
       if (!w) return null;
       return { ...w, responders: JSON.parse(w.responders) };
+    },
+
+    /** A «мяу» line this chat hasn't heard for two weeks (history = the wants table). */
+    freshLine(pet, groups, now = Date.now()) {
+      const rows = this.db.prepare('SELECT text, MAX(created_at) at FROM wants WHERE chat_id = ? AND created_at > ? GROUP BY text')
+        .all(pet.chat_id, now - voice.NO_REPEAT_DAYS * DAY);
+      return voice.chooseLine(groups, pet.gender, new Map(rows.map((r) => [r.text, r.at])), this.rnd);
+    },
+
+    /** «Выручает уже N-й раз»: only on the 3rd, 5th and every 10th answer of this person to this cat. */
+    regularThanks(pet, responders) {
+      const count = this.db.prepare(`SELECT COUNT(*) n FROM actions WHERE chat_id = ? AND user_id = ? AND kind = 'want' AND pet_id = ?`);
+      for (const r of responders) {
+        const n = count.get(pet.chat_id, r.id, pet.id).n;
+        if (n === 3 || n === 5 || (n && n % 10 === 0)) return `\nЭто уже ${n}-й раз, когда ${r.name} приходит на помощь 💞`;
+      }
+      return '';
+    },
+
+    /** Is this group message a reply to something the cat said? */
+    isReplyToCat(chatId, pet, reply) {
+      if (!reply?.from?.is_bot) return false;
+      if ((reply.text || reply.caption || '').includes(pet.name)) return true;
+      return this.db.prepare('SELECT messages FROM wants WHERE chat_id = ? ORDER BY id DESC LIMIT 10').all(chatId)
+        .some((row) => JSON.parse(row.messages || '[]').some((m) => m.c === chatId && m.m === reply.message_id));
     },
 
     /** Pick what the cat wants right now (weights depend on needs and character). */
@@ -75,23 +103,25 @@ export function installLife(Game) {
       return pet.clean <= 100 - 3 * POTTY_DIRT * this.dirtMult(pet, now) + 1 && pet.counters.litterAskDay !== dayKey(now);
     },
 
-    spawnWant(pet, kind = this.chooseWant(pet), now = Date.now(), textOverride = null) {
+    spawnWant(pet, kind = this.chooseWant(pet), now = Date.now(), lines = null) {
       if (!this.canPost(pet.chat_id, 'want', now)) return null;
       if (kind === 'litter') { pet.counters.litterAskDay = dayKey(now); this.savePet(pet); }
       const def = WANTS[kind];
-      const text = g(pet.gender, textOverride || pick(def.texts, this.rnd));
+      const text = this.freshLine(pet, lines || voice.wantGroups(kind, pet), now);
       const info = this.db.prepare(`INSERT INTO wants (chat_id, pet_id, kind, text, need, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
         .run(pet.chat_id, pet.id, kind, text, def.need, now, now + def.ttl * MIN);
       const id = Number(info.lastInsertRowid);
       const w = { id, kind, text, need: def.need, responders: [] };
       this.notify(pet.chat_id, wantMessage(pet, w, 'open'), {
         kind: 'want',
+        pet,
+        moment: { kind: 'want', want: kind, have: 0 },
         buttons: [{ text: def.button, data: `w:${id}` }],
         button: 'Открыть игру',
-        onSent: (messageId, sentChat) => {
+        onSent: (messageId, sentChat, photo) => {
           const row = this.db.prepare('SELECT messages FROM wants WHERE id = ?').get(id);
           const msgs = JSON.parse(row?.messages || '[]');
-          msgs.push({ c: sentChat ?? pet.chat_id, m: messageId });
+          msgs.push({ c: sentChat ?? pet.chat_id, m: messageId, ...(photo && { p: 1 }) });
           this.db.prepare('UPDATE wants SET message_id = COALESCE(message_id, ?), messages = ? WHERE id = ?').run(messageId, JSON.stringify(msgs), id);
         },
       });
@@ -143,7 +173,8 @@ export function installLife(Game) {
         this.savePet(pet);
         const status = done ? 'done' : 'open';
         if (w.message_id || w.messages !== '[]') {
-          this.editWant(w, wantMessage(pet, w, status), done ? { button: 'Открыть игру' } : { buttons: [{ text: WANTS[w.kind].button, data: `w:${w.id}` }], button: 'Открыть игру' });
+          const moment = done ? { kind: 'answered', want: w.kind } : { kind: 'want', want: w.kind, have: w.responders.length };
+          this.editWant(w, wantMessage(pet, w, status, done ? this.regularThanks(pet, w.responders) : ''), done ? { button: 'Открыть игру', pet, moment } : { buttons: [{ text: WANTS[w.kind].button, data: `w:${w.id}` }], button: 'Открыть игру', pet, moment });
         }
         const left = w.need - w.responders.length;
         return { done, left, toast: done ? `${WANTS[w.kind].emoji} Спасибо! +5 🪙 в копилку` : `Записано! Нужно ещё ${left}` };
@@ -163,7 +194,7 @@ export function installLife(Game) {
           if (w.kind === 'sleep') pet.sleep_until = now + 90 * MIN;
           if (w.kind === 'litter') pet.mood = clamp(pet.mood - 5);
           this.savePet(pet);
-          this.editWant(w, wantMessage(pet, w, 'failed'), { button: 'Помириться' });
+          this.editWant(w, wantMessage(pet, w, 'failed'), { button: 'Помириться', pet, moment: { kind: 'ignored', want: w.kind } });
         });
       }
     },
@@ -187,14 +218,14 @@ export function installLife(Game) {
         if (now < pet.sleep_until) pet.sleep_until = now; // the alarm clock wakes up first
         pet.next_want_at = now + (240 + this.rnd() * 60) * MIN; // this is the breakfast «мяу»
         this.savePet(pet);
-        this.spawnWant(pet, 'food', now, pick(['МЯУ! Девять утра! Кто тут хозяин? Завтрак!', 'Подъём! Я уже час сижу у вашей двери. Мяу! Корми!', '*топчется по лицу* Мяу. Утро. Миска. Ты понял{|а}.'], this.rnd));
+        this.spawnWant(pet, 'food', now, [voice.ALARM]);
         return;
       }
       if (!open && hourLocal === 22 && c.zoomDay !== today && now >= pet.sleep_until && this.hasHabit(pet, 'zoomies', now) && this.canPost(chat.chat_id, 'want', now)) {
         c.zoomDay = today;
         pet.next_want_at = Math.max(pet.next_want_at, now + 240 * MIN);
         this.savePet(pet);
-        this.spawnWant(pet, 'play', now, pick(['🌪 22:00 — ВРЕМЯ ТЫГЫДЫКА! Кто со мной носиться по коридору?', '🌪 Тыгыдык-тыгыдык! Вечерняя пробежка по всем комнатам. Присоединяйтесь!'], this.rnd));
+        this.spawnWant(pet, 'play', now, [voice.ZOOMIES]);
         return;
       }
       const asleep = now < pet.sleep_until;
@@ -270,7 +301,7 @@ export function installLife(Game) {
       pet.coins -= loss;
       pet.last_mischief = now;
       this.savePet(pet);
-      this.notify(chat.chat_id, `😼 Шалость!\n${m.t}${loss ? `\nРемонт: −${loss} 🪙 из копилки` : ''}\n\n{Ему|Ей} скучно или обидно — поиграйте и погладьте {его|её}.`, { button: 'Помириться' });
+      this.notify(chat.chat_id, `${m.t}\n«${voice.own('mischief', pet, this.rnd)}»${loss ? `\n\nРемонт: −${loss} 🪙 из копилки` : ''}\n\n{Ему|Ей} скучно или обидно. Поиграйте и погладьте {его|её}.`, { button: 'Помириться', pet, moment: { kind: 'mischief' } });
     },
 
     gift(chat, pet, now) {
@@ -287,7 +318,7 @@ export function installLife(Game) {
       pet.last_gift = now;
       this.savePet(pet);
       this.addAffinity(chat.chat_id, to.user_id, 3);
-      this.notify(chat.chat_id, `🎁 ${pet.name} {принёс|принесла} подарок! ${to.name}, это тебе: ${pick(GIFTS, this.rnd)}.\nЭто знак большой любви 💞 (+10 🪙)${extra}`);
+      this.notify(chat.chat_id, `🎁 ${pet.name} {принёс|принесла} подарок! ${to.name}, это тебе: ${pick(GIFTS, this.rnd)}.\n«${voice.own('gift', pet, this.rnd)}»\n\nЭто знак большой любви 💞 (+10 🪙)${extra}`, { pet, moment: { kind: 'gift' } });
     },
 
     /** Group messages: «кис-кис», «мяу», the cat's name; chatter lifts her mood a little. */
@@ -316,20 +347,30 @@ export function installLife(Game) {
         if (asleep) t = `💤 ${pet.name} спит и только {повёл|повела} ухом`;
         else if (now < pet.offended_until) t = `😾 ${pet.name} услышал{|а}, но демонстративно отвернул{ся|ась}. Обижается.`;
         else {
-          t = pick([`😺 ${uname} позвал(а) — ${pet.name} прибежал{|а} и трётся об ноги`, `🐈 ${uname} позвал(а) — ${pet.name} {пришёл и лёг|пришла и легла} рядом. Мрр`,
-            `🐾 ${pet.name} примчал{ся|ась} на зов с топотом слона`, `😼 ${pet.name} {пришёл|пришла}. Но только потому, что {сам хотел|сама хотела}.`], this.rnd);
+          t = `${voice.variant(voice.KIS, { uname, name: pet.name }, this.rnd)}\n«${voice.own('kis', pet, this.rnd)}»`;
           pet.mood = clamp(pet.mood + 3);
           this.savePet(pet);
           if (user) this.addAffinity(chatId, user.id, 2);
         }
-        this.notify(chatId, t, { replyTo: msg.message_id });
+        this.notify(chatId, t, { replyTo: msg.message_id, moment: { kind: asleep ? 'sleep' : now < pet.offended_until ? 'ignored' : 'call' } });
         return;
       }
       if (/^\s*м+я+у+/.test(text)) {
         const chance = this.trait(pet, 'chatty') ? 0.8 : 0.35;
         if (now - chat.last_meow < 10 * MIN || asleep || this.rnd() > chance) return;
         this.db.prepare('UPDATE chats SET last_meow = ? WHERE chat_id = ?').run(now, chatId);
-        this.notify(chatId, pick(['Мяу? 🐈', 'Мяяяу! 😺', 'Мрр-мяу 😽', 'МЯУ. (это значит «корми»)', 'Мяу-мяу! Ты тоже {кот|кошка}? 🐱'], this.rnd), { replyTo: msg.message_id });
+        const back = this.rnd() < 0.5 ? voice.own('meow', pet, this.rnd) : voice.variant(voice.MEOW_BACK, {}, this.rnd);
+        this.notify(chatId, back, { replyTo: msg.message_id, moment: { kind: 'call' } });
+        return;
+      }
+      // someone answered the cat's own message
+      if (this.isReplyToCat(chatId, pet, msg.reply_to_message)) {
+        if (now - (pet.counters.replyAt || 0) < 10 * MIN) return;
+        pet.counters.replyAt = now;
+        this.savePet(pet);
+        const answer = asleep ? `💤 ${pet.name} спит и только {повёл|повела} ухом`
+          : this.rnd() < 0.5 ? voice.own('reply', pet, this.rnd) : voice.variant(voice.REPLY, {}, this.rnd);
+        this.notify(chatId, answer, { replyTo: msg.message_id, moment: { kind: asleep ? 'sleep' : 'call' } });
         return;
       }
       // habit: walks over the keyboard and «types» into the chat
@@ -340,7 +381,7 @@ export function installLife(Game) {
         const junk = Array.from({ length: 8 + Math.floor(this.rnd() * 14) }, () => keys[Math.floor(this.rnd() * keys.length)]).join('');
         this.notify(chatId, `${junk}
 
-🐾 (${pet.name} прош{ёлся|лась} по клавиатуре)`, { replyTo: msg.message_id, kind: 'extra' });
+🐾 (${pet.name} прош{ёлся|лась} по клавиатуре)`, { replyTo: msg.message_id, kind: 'extra', moment: { kind: 'keyboard' } });
         return;
       }
       const name = pet.name.toLowerCase();

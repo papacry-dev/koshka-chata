@@ -6,9 +6,12 @@
   "type": "module",
   "main": "server.js",
   "engines": { "node": ">=22.5" },
+  "optionalDependencies": { "@resvg/resvg-js": "^2.6.2" },
   "scripts": {
     "start": "node --no-warnings server.js",
     "dev": "DEV=1 node --no-warnings --watch server.js",
-    "test": "node --no-warnings --test test/*.test.js"
+    "report": "node --no-warnings scripts/report.js",
+    "test": "node --no-warnings --test test/*.test.js",
+    "check": "node --no-warnings scripts/check.js"
   }
 }
