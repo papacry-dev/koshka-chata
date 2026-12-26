@@ -1,5 +1,6 @@
 // Возраст: «день роста» каждые GROW_DAYS дней, стадии по возрасту, привычки, которые появляются со временем.
 import { DAY } from './config.js';
+import * as voice from './voice.js';
 import { STAGES, BRANCHES, HABITS, GAMES, ITEMS, GROW_DAYS, stageForGrowth, g } from '../public/shared.js';
 
 const START_SIZE = 10; // см
@@ -42,8 +43,8 @@ export function installAge(Game) {
         c.wk_sum = 0; c.wk_h = 0;
         const oldStage = pet.stage;
         pet.stage = Math.max(pet.stage, stageForGrowth(c.grown));
-        let t = `📏 День роста! ${pet.name} уже ${c.grown * GROW_DAYS} дн. — подрос{|ла} на ${cm} см (теперь ${c.size} см).`;
-        t += care >= 70 ? ' Отличный уход — растёт крепк{им|ой} 💪' : care >= 45 ? '' : ' Маловато заботы — растёт медленнее 😿';
+        let t = `${voice.variant(voice.GROWTH_HEAD, { name: pet.name, cm }, this.rnd)}\n«${voice.own('growth', pet, this.rnd)}»\n\nУже ${c.grown * GROW_DAYS} дн., теперь ${c.size} см.`;
+        t += care >= 70 ? ' Отличный уход, растёт крепк{им|ой} 💪' : care >= 45 ? '' : ' Забота ускорит рост 🌱';
         if (pet.stage !== oldStage) {
           t += `\n\n🎉 Теперь {он|она} — ${STAGES[pet.stage].name.toLowerCase()}!`;
           if (pet.stage === 2 && !pet.branch) {
