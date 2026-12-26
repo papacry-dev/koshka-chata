@@ -107,17 +107,16 @@ const bar = (v, color) => `<div class="bar"><i style="width:${Math.max(2, Math.r
 const needColor = (v) => (v > 60 ? 'var(--green)' : v > 30 ? 'var(--yellow)' : 'var(--red)');
 
 // ------------------------------------------------------------------ boot
-function bootMessage(text, retry) {
-  $app.innerHTML = `<div class="boot boot-end"><div class="boot-cat"><img src="boot-cat.svg" alt=""></div><b role="status">${esc(text)}</b>${retry ? '<button>Позвать ещё раз</button>' : ''}</div>`;
-  if (retry) $app.querySelector('button').onclick = () => location.reload();
-}
+/** The header matches the dark loading picture first, the light game later. */
+function chrome(color) { try { tg?.setHeaderColor(color); tg?.setBackgroundColor(color); } catch {} }
 async function boot() {
   if (tg) {
     tg.ready(); tg.expand();
-    try { tg.setHeaderColor('#fff7ec'); tg.setBackgroundColor('#fff7ec'); tg.disableVerticalSwipes?.(); } catch {}
+    chrome('#230c1c');
+    try { tg.disableVerticalSwipes?.(); } catch {}
   }
   if (!initData && !DEV) {
-    bootMessage('Открой игру из Telegram');
+    window.bootScreen('Открой игру из Telegram');
     return;
   }
   try {
@@ -130,7 +129,9 @@ async function boot() {
     S.chat = fromUrl || S.me.startChat || (S.me.chats.find((c) => c.chat_id === last) ? last : null) || (S.me.chats.length === 1 ? S.me.chats[0].chat_id : null);
     if (S.chat) await loadState(); else render();
   } catch (e) {
-    bootMessage(e instanceof TypeError ? 'Нет связи с кошкой' : e.message, true);
+    window.bootScreen(e instanceof TypeError ? 'Нет связи с кошкой' : e.message, 'retry');
+  } finally {
+    if (!document.querySelector('.boot')) chrome('#fff7ec');
   }
   setInterval(() => { if (!document.hidden && S.chat && S.tab === 'pet' && !S.busy && !document.querySelector('.game-overlay')) loadState().catch(() => {}); }, 30000);
 }
