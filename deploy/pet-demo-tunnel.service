@@ -1,0 +1,13 @@
+[Unit]
+Description=Кошка чата: туннель для пробной версии
+After=network-online.target
+
+[Service]
+WorkingDirectory=/home/charness/projects/Game 1
+ExecStartPre=/bin/rm -f "/home/charness/projects/Game 1/data/demo-tunnel.log"
+ExecStart="/home/charness/projects/Game 1/tools/cloudflared" tunnel --no-autoupdate --logfile "/home/charness/projects/Game 1/data/demo-tunnel.log" --url http://localhost:8090
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

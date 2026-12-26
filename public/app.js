@@ -132,6 +132,7 @@ function render() {
   else if (!st.pet) html = boxScreen();
   else if (st.pet.status === 'egg') html = S.ctor ? customScreen() : eggScreen();
   else html = mainScreen();
+  if (DEV && S.chat) html += `<button class="dev-fab" data-a="devPanel">🧪</button>`;
   $app.innerHTML = st?.pet ? g(st.pet.gender, html) : html; // «{кот|кошка}» → нужный род
   document.querySelectorAll('[data-keep]').forEach((el) => { if (keep[el.dataset.keep]) el.scrollLeft = keep[el.dataset.keep]; });
   window.scrollTo(0, y);
@@ -445,6 +446,31 @@ const handlers = {
   tab: (v) => { S.tab = v; haptic(); if (v === 'games') S.tour = null; if (v === 'fair') { S.fair = null; S.pair = null; } render(); window.scrollTo(0, 0); },
   poke: () => { poke(); haptic('soft'); const p = S.state.pet; if (p.status === 'alive') floatFx(p.sleeping ? '💤' : ['💗', 'мрр', '✨', 'мяу'][Math.floor(Math.random() * 4)]); },
   shopTab: (v) => { S.shopTab = v; haptic(); render(); },
+  devPanel: async () => {
+    const { log } = await api(`/api/dev/log?chat=${S.chat}`).catch(() => ({ log: [] }));
+    const pet = S.state.pet;
+    openSheet(`<h3>🧪 Пробная версия</h3>
+      <p class="muted" style="margin-top:-4px">Тут всё отдельно от настоящего бота. Покупки за ⭐ бесплатные. Кнопки перематывают время, чтобы быстро посмотреть рост, привычки и игры.</p>
+      <div class="dev-grid">
+        <button class="btn small" data-d="advance:1">⏩ +1 день</button>
+        <button class="btn small" data-d="advance:7">⏩ +7 дней</button>
+        <button class="btn small" data-d="advance:30">⏩ +30 дней</button>
+        <button class="btn small blue" data-d="meow">🐾 Мяу сейчас</button>
+        <button class="btn small green" data-d="coins">🪙 +300 монет</button>
+        <button class="btn small secondary" data-d="reset">🔄 Начать заново</button>
+      </div>
+      ${pet ? `<p class="muted center">Возраст: ${pet.age ? pet.age.days : 0} дн</p>` : ''}
+      <h3 style="margin-top:14px">💬 Что бот написал бы в чат</h3>
+      <div class="dev-log">${log.length ? log.map((m) => `<div class="msg"><div>${esc(m.text).replace(/\n/g, '<br>')}</div><span>${ago(m.at)}</span></div>`).join('') : '<p class="muted">Пока ничего</p>'}</div>`,
+    (el) => el.querySelectorAll('[data-d]').forEach((b) => { b.onclick = () => guarded(async () => {
+      const [cmd, arg] = b.dataset.d.split(':');
+      if (cmd === 'reset' && !confirm('Удалить питомца и начать с коробки?')) return;
+      S.state = await api(`/api/dev/${cmd}`, { chat: S.chat, days: Number(arg) });
+      S.tour = S.fair = S.pair = null; S.ctor = null;
+      closeSheet(); render(); toast(cmd === 'advance' ? `⏩ +${arg} дн` : 'Готово');
+      if (cmd === 'advance' || cmd === 'meow') setTimeout(() => handlers.devPanel(), 400);
+    }); }));
+  },
   want: (id) => guarded(async () => {
     const r = await api('/api/want', { chat: S.chat, id: Number(id) });
     S.state = r.state; hapticN('success'); render(); poke(); floatFx(r.done ? '😻' : '💗'); toast(r.toast);

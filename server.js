@@ -10,7 +10,16 @@ import { tg } from './src/telegram.js';
 
 const db = openDb();
 let game;
-game = new Game(db, createIO(() => game));
+const io = createIO(() => game);
+// DEV without a bot: remember what the bot would have posted, so the trial version can show it
+const devLog = new Map();
+if (config.dev && !config.botToken) {
+  const keep = (chatId, text) => { const l = devLog.get(chatId) || []; l.unshift({ text, at: Date.now() }); devLog.set(chatId, l.slice(0, 40)); };
+  const { notify, edit } = io;
+  io.notify = (chatId, text, opts = {}) => { keep(chatId, text); notify(chatId, text, opts); };
+  io.edit = (chatId, messageId, text, opts = {}) => { keep(chatId, `✏️ ${text}`); edit(chatId, messageId, text, opts); };
+}
+game = new Game(db, io);
 
 const PUBLIC = path.resolve('public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json' };
@@ -72,6 +81,43 @@ async function requireChat(chatIdRaw, user) {
   return chatId;
 }
 
+const devRoutes = {
+  'POST /api/dev/advance': async ({ user, body }) => {
+    const c = await requireChat(body.chat, user);
+    const days = Math.max(0, Math.min(90, Number(body.days) || 1));
+    const pet = game.getPet(c);
+    if (!pet || pet.status !== 'alive') throw new GameError('Сначала приютите котёнка');
+    const shift = days * 86400000;
+    db.prepare('UPDATE pets SET hatched_at = hatched_at - ?, created_at = created_at - ?, last_moved_at = 0, sleep_until = 0, next_want_at = 0 WHERE id = ?').run(shift, shift, pet.id);
+    const p = game.getPet(c);
+    game.lifeTick(game.getChat(c), p, Date.now(), 12);
+    return game.state(c, user.id);
+  },
+  'POST /api/dev/meow': async ({ user, body }) => {
+    const c = await requireChat(body.chat, user);
+    db.prepare(`UPDATE wants SET status = 'failed' WHERE chat_id = ? AND status = 'open'`).run(c);
+    const pet = game.getPet(c);
+    if (!pet || pet.status !== 'alive') throw new GameError('Сначала приютите котёнка');
+    pet.sleep_until = 0; game.savePet(pet);
+    game.spawnWant(game.getPet(c), body.kind || undefined);
+    return game.state(c, user.id);
+  },
+  'POST /api/dev/reset': async ({ user, body }) => {
+    const c = await requireChat(body.chat, user);
+    db.prepare(`UPDATE pets SET status = 'gone', gone_at = ? WHERE chat_id = ? AND status != 'gone'`).run(Date.now(), c);
+    db.prepare(`DELETE FROM pets WHERE chat_id = ? AND status = 'gone'`).run(c);
+    db.prepare(`UPDATE wants SET status = 'failed' WHERE chat_id = ?`).run(c);
+    return game.state(c, user.id);
+  },
+  'POST /api/dev/coins': async ({ user, body }) => {
+    const c = await requireChat(body.chat, user);
+    const pet = game.getPet(c);
+    if (pet) { pet.coins += 300; game.savePet(pet); }
+    return game.state(c, user.id);
+  },
+  'GET /api/dev/log': async ({ user, q }) => { const c = await requireChat(q.chat, user); return { log: devLog.get(c) || [] }; },
+};
+
 const routes = {
   'GET /api/me': async ({ user, startParam }) => ({
     user: { id: user.id, name: user.first_name },
@@ -121,7 +167,7 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   try {
     if (url.pathname.startsWith('/api/')) {
-      const route = routes[`${req.method} ${url.pathname}`];
+      const route = routes[`${req.method} ${url.pathname}`] || (config.dev ? devRoutes[`${req.method} ${url.pathname}`] : null);
       if (!route) return send(res, 404, { error: 'Не найдено' });
       const a = auth(req);
       if (!a) return send(res, 401, { error: 'Открой игру из Telegram' });

@@ -1,0 +1,13 @@
+[Unit]
+Description=Кошка чата: пробная версия (DEV, без бота, отдельная база)
+
+[Service]
+WorkingDirectory=/home/charness/projects/Game 1
+Environment=DEV=1 PORT=8090 BOT_TOKEN= HATCH_WARMERS=1 PUBLIC_URL=
+Environment="DB_PATH=/home/charness/projects/Game 1/data/demo.db"
+ExecStart=/home/charness/.nvm/versions/node/v22.24.0/bin/node --no-warnings server.js
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

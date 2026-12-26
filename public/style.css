@@ -271,3 +271,10 @@ input { font: inherit; }
 .habits li.locked { color: var(--muted); }
 .habits li em { margin-left: auto; font-style: normal; font-size: 12px; white-space: nowrap; }
 .game-card.locked { opacity: .65; }
+
+/* trial version tools */
+.dev-fab { position: fixed; right: 14px; bottom: 92px; z-index: 30; width: 52px; height: 52px; border-radius: 50%; border: 0; background: #2b2d42; color: #fff; font-size: 24px; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
+.dev-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.dev-log { max-height: 42vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.dev-log .msg { background: #eef4ff; border-radius: 14px 14px 14px 4px; padding: 8px 10px; font-size: 13px; }
+.dev-log .msg span { display: block; color: var(--muted); font-size: 11px; margin-top: 4px; text-align: right; }

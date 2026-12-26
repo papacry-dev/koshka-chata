@@ -53,6 +53,7 @@ export function installAge(Game) {
           }
         }
         const dayNow = c.grown * 7;
+        c.seenDay = Math.max(c.seenDay || 0, dayNow); // the weekly message already lists what opened this week
         const prevDay = dayNow - 7;
         const habits = HABITS.filter((h) => h.day > prevDay && h.day <= dayNow);
         const games = Object.values(GAMES).filter((gm) => gm.day > prevDay && gm.day <= dayNow);

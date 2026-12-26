@@ -308,7 +308,7 @@ test('age: kittens grow every week, stages follow age, habits and games unlock',
   assert.equal(grown.counters.grown, 1);
   assert.ok(grown.counters.size > 10);
   assert.ok(sent.some((m) => /День роста/.test(m.text) && /Подросток|подросток/.test(m.text)));
-  assert.ok(sent.some((m) => /Лазерная точка/.test(m.text)), 'day-3 game announced');
+  assert.equal(sent.filter((m) => /Лазерная точка/.test(m.text)).length, 1, 'day-3 game announced once');
   assert.ok(game.hasHabit(grown, 'door'));
   assert.equal(game.state(-1, 1).pet.age.days, 8);
   game.lifeTick(game.getChat(-1), game.getPet(-1), t0 + 60e3, 12);
