@@ -1,5 +1,5 @@
 // Numbers for the author's page. No people's names and no chat titles: cats, counts and what people sent through /feedback.
-import { config, DAY, dayKey } from './config.js';
+import { config, DAY, HOUR, dayKey } from './config.js';
 import { pseudonym } from './telemetry.js';
 import { petView } from './scene.js';
 import { clickLevel } from './clicker.js';
@@ -28,6 +28,13 @@ export function adminStats(db, { now = Date.now(), days = 14 } = {}) {
     if (week.has(a.day)) kinds.set(a.kind, (kinds.get(a.kind) || 0) + a.n);
   }
 
+  const hours = Array(24).fill(0);
+  for (const r of db.prepare('SELECT CAST(created_at / ? + ? AS INTEGER) % 24 h, COUNT(*) n FROM actions WHERE day >= ? GROUP BY h').all(HOUR, config.tzOffset, keys.at(-7))) hours[r.h] = r.n;
+  const games = db.prepare(`SELECT substr(detail, 1, instr(detail, ':') - 1) game, COUNT(*) n FROM actions
+    WHERE kind = 'game' AND detail LIKE '%:%' AND day >= ? GROUP BY game ORDER BY n DESC`).all(keys.at(-7));
+  const newcomers = db.prepare('SELECT COUNT(*) n FROM (SELECT MIN(day) first FROM actions GROUP BY user_id) WHERE first >= ?').get(keys.at(-7)).n;
+
+  let stars = 0;
   const meow = { answered: 0, ignored: 0 };
   const errors = { server: 0, client: 0 };
   const events = db.prepare('SELECT at, name, uid, cid, tag, n FROM events WHERE at > ? AND at <= ?').all(now - (days + 1) * DAY, now);
@@ -40,8 +47,10 @@ export function adminStats(db, { now = Date.now(), days = 14 } = {}) {
     if (!week.has(day)) continue;
     if (e.name === 'meow_first') meow.answered++;
     if (e.name === 'meow_ignored') meow.ignored++;
+    if (e.name === 'purchase' && e.tag?.startsWith('stars:')) stars += e.n || 0;
     if (e.name === 'error') errors[e.tag?.startsWith('client:') ? 'client' : 'server']++;
   }
+  const people = (list) => list.reduce((all, day) => all.union(byDay.get(day).played), new Set()).size;
   const since = (name) => { const at = db.prepare('SELECT MIN(at) at FROM events WHERE name = ?').get(name).at; return at ? dayKey(at) : null; };
 
   const pets = db.prepare(`SELECT p.*, COALESCE(c.total, 0) purrs FROM pets p JOIN chats h ON h.chat_id = p.chat_id
@@ -59,7 +68,8 @@ export function adminStats(db, { now = Date.now(), days = 14 } = {}) {
     },
     days: keys.map((day) => { const d = byDay.get(day); return { day, opened: d.opened.size, played: d.played.size, actions: d.actions, taps: d.taps }; }),
     kinds: [...kinds].sort((a, b) => b[1] - a[1]).map(([kind, n]) => ({ kind, n })),
-    meow, errors,
+    week: { people: people(keys.slice(-7)), before: people(keys.slice(-14, -7)), newcomers, stars },
+    hours, games, meow, errors,
     cats: pets.slice(0, 60).map((p) => ({
       ...petView(p, now), name: p.name, clean: p.clean, visitors: visitors.get(pseudonym(db, 'c', p.chat_id))?.size || 0, level: clickLevel(p.purrs),
       days: p.hatched_at ? Math.floor((now - p.hatched_at) / DAY) : 0,
