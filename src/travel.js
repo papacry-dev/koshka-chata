@@ -9,7 +9,7 @@ export function installTravel(Game) {
   Object.assign(Game.prototype, {
     /** Can this user carry the cat away right now? Returns {ok, reason}. */
     moveCheck(pet, userId, now = Date.now()) {
-      if (!pet || pet.status !== 'alive') return { ok: false, reason: 'Котёнка из коробки пока нельзя уносить' };
+      if (!pet || pet.status !== 'alive') return { ok: false, reason: 'Котёнка ещё не приютили — его пока нельзя уносить' };
       const left = pet.last_moved_at + MOVE.cooldownHours * HOUR - now;
       if (left > 0) return { ok: false, reason: `Кошка только что переехала и привыкает. Можно снова через ${Math.ceil(left / HOUR)} ч` };
       const aff = this.db.prepare('SELECT affinity FROM members WHERE chat_id = ? AND user_id = ?').get(pet.chat_id, userId)?.affinity || 0;

@@ -155,7 +155,7 @@ function chatsScreen() {
     <h2 class="center" style="margin:0 0 6px">Кошка чата</h2>
     <p class="center muted" style="margin:0 0 18px">Общая кошка для вашей группы. Она мяукает в чат, когда ей что-то нужно — выхаживайте её вместе и соревнуйтесь с другими чатами!</p>
     ${chats.length ? `<div class="section-title">Твои чаты</div>${chats.map((c) => `<button class="chat-item" data-a="pickChat" data-v="${c.chat_id}">
-      ${c.look ? petSVG({ look: c.look, stage: c.stage, status: c.status, mood: 80 }, { size: 46, animate: false }) : '<span style="font-size:36px">📦</span>'}
+      ${c.look ? petSVG({ look: c.look, stage: c.stage, status: c.status, mood: 80 }, { size: 46, animate: false }) : '<span style="font-size:36px">🐾</span>'}
       <div><b>${esc(c.title)}</b><div class="muted">${c.pet_name ? esc(c.pet_name) : 'Нет кошки'}</div></div></button>`).join('')}` : ''}
     <button class="btn block" style="margin-top:12px" data-a="addToGroup">➕ Добавить в группу</button>
     ${DEV ? `<button class="btn secondary block" style="margin-top:10px" data-a="pickChat" data-v="-100500">🧪 Тестовый чат</button>` : ''}
@@ -207,7 +207,7 @@ function ctorScreen() {
       <div class="ctor-preview"><div class="pet-wrap">${petSVG({ look: c.look, stage: 3, mood: 90 }, { size: 170 })}</div></div>
       <input class="name-input" maxlength="20" placeholder="Имя кошки" value="${esc(c.name)}">
       <button class="btn block big-cta" style="margin-top:12px" data-a="create">✅ Выбрать эту кошку</button>
-      <p class="muted center" style="margin:8px 0 0">Котёнок сядет в коробку — его заберут домой, когда его погладят несколько человек из чата. Характер узнаете, когда вылезет</p>
+      <p class="muted center" style="margin:8px 0 0">Котёнок прибьётся к чату — он останется, когда его приласкают несколько человек. Характер узнаете, когда освоится</p>
     </div>
     <button class="btn blue block" data-a="createRandom">🎁 Котёнок-сюрприз (внешность — секрет)</button>
   </div>`;
@@ -220,10 +220,10 @@ function eggScreen() {
     <div class="card pet-stage">
       <div class="pet-wrap" data-a="poke">${petSVG(pet, { size: 200, warmers: egg.warmers.length })}</div>
       <h2 class="pet-name">Котёнок «${esc(pet.name)}»</h2>
-      <p class="muted" style="margin:4px 0 12px">Сидит в коробке у двери. Чтобы забрать домой, его должны погладить ${egg.need} разных человека из чата</p>
+      <p class="muted" style="margin:4px 0 12px">Прибился к чату и прячется в коробке — дрожит и боится. Чтобы он решился остаться, его должны приласкать ${egg.need} разных человека</p>
       <div style="width:80%;margin-bottom:12px">${bar((egg.warmers.length / egg.need) * 100, 'linear-gradient(90deg,#ffb703,#ff4d8d)')}<div class="center muted" style="margin-top:4px">🤲 ${egg.warmers.length} / ${egg.need}</div></div>
-      ${egg.warmers.length ? `<p class="muted">Погладили: ${egg.warmers.map(esc).join(', ')}</p>` : ''}
-      <button class="btn block" data-a="warm" ${egg.iWarmed ? 'disabled' : ''}>${egg.iWarmed ? '✅ Ты уже погладил(а)' : '🤲 Погладить котёнка'}</button>
+      ${egg.warmers.length ? `<p class="muted">Приласкали: ${egg.warmers.map(esc).join(', ')}</p>` : ''}
+      <button class="btn block" data-a="warm" ${egg.iWarmed ? 'disabled' : ''}>${egg.iWarmed ? '✅ Ты уже приласкал(а)' : '🤲 Приласкать котёнка'}</button>
       <button class="btn secondary block" style="margin-top:10px" data-a="shareEgg">📣 Позвать чат</button>
     </div>
   </div>`;
@@ -241,7 +241,7 @@ function mainScreen() {
 
 const itemEm = (id) => ITEMS[id]?.emoji || '🎁';
 const FEED_TEXT = {
-  create: () => 'нашёл(ла) котёнка 📦', warm: () => 'погладил(а) котёнка 🤲', play: (d) => `поиграл(а) ${itemEm(d)}`,
+  create: () => 'нашёл(ла) бездомного котёнка 🐾', warm: () => 'приласкал(а) котёнка 🤲', play: (d) => `поиграл(а) ${itemEm(d)}`,
   pet: () => 'погладил(а) 🤲', litter: () => 'убрал(а) лоток 🧹', heal: () => 'дал(а) лекарство 💊',
   feed: (d) => `покормил(а) ${itemEm(d)}`,
   game: (d) => { const [g, s] = (d || '').split(':'); return `${GAMES[g]?.emoji || '🎮'} набрал(а) ${s}`; },
@@ -476,9 +476,9 @@ const handlers = {
   warm: () => guarded(async () => {
     const r = await api('/api/warm', { chat: S.chat });
     S.state = r.state; hapticN('success'); render();
-    toast(r.hatched ? '🐈 Котёнок дома!' : `🤲 Мрр! ${r.warmers}/${r.need}`);
+    toast(r.hatched ? '🏠 Приютили! Теперь это кошка чата' : `🤲 Мрр! ${r.warmers}/${r.need}`);
   }),
-  shareEgg: () => share(`📦 У нас в коробке котёнок «${S.state.pet.name}»! Помоги забрать его домой 🐈`),
+  shareEgg: () => share(`🥺 К нашему чату прибился котёнок «${S.state.pet.name}»! Зайди приласкать — нужно, чтобы он решился остаться 🐈`),
   shareFair: () => share('🐈 Заведи кошку своему чату и приходи на кошачью выставку!'),
 
   act: (kind) => {

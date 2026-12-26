@@ -38,7 +38,7 @@ export function openDb(file = config.dbPath) {
     CREATE TABLE IF NOT EXISTS pets (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       chat_id INTEGER NOT NULL,
-      status TEXT NOT NULL DEFAULT 'egg',      -- egg (котёнок в коробке) | alive | gone
+      status TEXT NOT NULL DEFAULT 'egg',      -- egg (бездомный котёнок, ещё не приютили) | alive | gone
       name TEXT NOT NULL,
       look TEXT NOT NULL,                       -- JSON appearance
       created_by INTEGER,

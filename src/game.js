@@ -204,13 +204,13 @@ export class Game {
     });
   }
 
-  /** «Забрать домой»: нужно несколько разных людей, чтобы котёнок из коробки поселился в чате. */
+  /** «Приютить»: котёнок остаётся в чате, когда его приласкают несколько разных людей. */
   warmEgg(chatId, userId) {
     return tx(this.db, () => {
       const pet = this.loadPet(chatId);
-      if (!pet || pet.status !== 'egg') fail('Коробки нет');
+      if (!pet || pet.status !== 'egg') fail('Котёнок уже приютился');
       const already = this.db.prepare(`SELECT 1 FROM actions WHERE pet_id = ? AND user_id = ? AND kind = 'warm'`).get(pet.id, userId);
-      if (already) fail('Ты уже погладил(а) котёнка — позови друзей из чата!');
+      if (already) fail('Ты уже приласкал(а) котёнка — позови друзей из чата!');
       this.logAction(pet, userId, 'warm');
       this.addAffinity(chatId, userId, 5);
       const warmers = this.eggWarmers(pet);
@@ -219,7 +219,7 @@ export class Game {
         Object.assign(pet, { status: 'alive', stage: 1, hatched_at: now, updated_at: now, next_want_at: now + 40 * 60e3 });
         this.savePet(pet);
         const tr = pet.traits.map((k) => `${TRAITS[k].emoji} ${TRAITS[k].name}`).join(', ');
-        this.notify(chatId, `🐈 ${pet.name} вылезла из коробки и теперь живёт у вас!\n\nХарактер: ${tr}\n\nОна будет писать сюда «мяу», когда ей что-то нужно — откликайтесь кнопкой! Кормите, играйте, убирайте лоток — у каждого свой лимит заботы в день.`, { button: 'Познакомиться' });
+        this.notify(chatId, `🏠 Вы приютили ${pet.name}! Теперь она — кошка этого чата 🐈\n\nХарактер: ${tr}\n\nОна будет писать сюда «мяу», когда ей что-то нужно — откликайтесь кнопкой! Кормите, играйте, убирайте лоток — у каждого свой лимит заботы в день.`, { button: 'Познакомиться' });
         return { hatched: true };
       }
       return { hatched: false, warmers: warmers.length, need: config.hatchWarmers };
@@ -264,7 +264,7 @@ export class Game {
     const res = tx(this.db, () => {
       const pet = this.getPet(chatId);
       if (!pet) fail('Кошки нет');
-      if (pet.status !== 'alive') fail('Котёнок ещё в коробке');
+      if (pet.status !== 'alive') fail('Котёнка ещё не приютили');
       const now = Date.now();
       const asleep = now < pet.sleep_until;
       if (asleep && (kind === 'feed' || kind === 'play')) fail(`${pet.name} спит 😴 Тсс!`);
@@ -490,7 +490,7 @@ export class Game {
   startGame(chatId, userId, game) {
     if (!GAMES[game]) fail('Нет такой игры');
     const pet = this.getPet(chatId);
-    if (!pet || pet.status !== 'alive') fail('Сначала заберите котёнка домой');
+    if (!pet || pet.status !== 'alive') fail('Сначала приютите котёнка');
     const sid = crypto.randomBytes(12).toString('hex');
     this.db.prepare('INSERT INTO game_sessions (sid, chat_id, user_id, game, started_at) VALUES (?, ?, ?, ?, ?)')
       .run(sid, chatId, userId, game, Date.now());
@@ -623,7 +623,7 @@ export class Game {
   // ------------------------------------------------------------------ monthly fair
   fairRegister(chatId) {
     const pet = this.getPet(chatId);
-    if (!pet || pet.status !== 'alive') fail('Сначала заберите котёнка домой');
+    if (!pet || pet.status !== 'alive') fail('Сначала приютите котёнка');
     const month = monthKey();
     const exists = this.db.prepare('SELECT 1 FROM fair_entries WHERE month = ? AND chat_id = ?').get(month, chatId);
     if (exists) fail('Уже записаны!');
@@ -855,7 +855,7 @@ export class Game {
   dailyReport(chat, pet, now) {
     const yesterday = dayKey(now - DAY);
     if (pet.status === 'egg') {
-      return `📦 Котёнок всё ещё сидит в коробке у двери! Нужно ${config.hatchWarmers} разных человека, чтобы забрать ${pet.name} домой.`;
+      return `🥺 Бездомный котёнок ${pet.name} всё ещё ждёт, что чат его приютит! Нужно, чтобы его приласкали ${config.hatchWarmers} разных человека.`;
     }
     const rows = this.db.prepare(`SELECT a.user_id, m.name, COUNT(*) n FROM actions a
       LEFT JOIN members m ON m.chat_id = a.chat_id AND m.user_id = a.user_id
