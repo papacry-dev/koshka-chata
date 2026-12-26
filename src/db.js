@@ -209,6 +209,12 @@ export function openDb(file = config.dbPath) {
 
     CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);
   `);
+  // lightweight migrations for databases created by older versions
+  const addColumn = (table, col, def) => {
+    const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
+    if (!cols.includes(col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
+  };
+  addColumn('pets', 'last_moved_at', 'INTEGER NOT NULL DEFAULT 0');
   return db;
 }
 
