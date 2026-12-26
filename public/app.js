@@ -128,6 +128,7 @@ async function loadState() {
 
 // ------------------------------------------------------------------ render dispatcher (keeps scroll positions)
 let liveRoom;
+let taps = 0, tapAt = 0;
 
 function startRoom(host, pet) {
   const room = liveRoom = { host, id: pet.id };
@@ -594,7 +595,21 @@ const handlers = {
     tg?.openTelegramLink ? tg.openTelegramLink(url) : window.open(url);
   },
   tab: (v) => { S.tab = v; haptic(); if (v === 'games') S.tour = null; if (v === 'fair') { S.fair = null; S.pair = null; } render(); window.scrollTo(0, 0); },
-  poke: () => { poke(); haptic('soft'); const p = S.state.pet; catSfx.tap(p); if (p.status === 'alive') floatFx(p.sleeping ? '💤' : ['💗', 'мрр', '✨', 'мяу'][Math.floor(Math.random() * 4)]); },
+  // Tapping is free play: no coins, no needs, nothing is sent to the server.
+  poke: () => {
+    const now = Date.now(), pet = S.state.pet;
+    taps = now - tapAt < 1200 ? taps + 1 : 1;
+    tapAt = now;
+    poke(); haptic(taps % 10 ? 'soft' : 'medium');
+    if (taps < 4 || taps % 5 === 0) catSfx.tap(pet);
+    if (pet.status !== 'alive') return;
+    if (pet.sleeping) return floatFx('💤');
+    if (taps % 10 === 0) {
+      liveRoom?.controller?.update(pet, 'pet');
+      return floatFx(`😻 ×${taps}`);
+    }
+    floatFx(taps > 3 ? `💗 ×${taps}` : ['💗', 'мрр', '✨', 'мяу'][Math.floor(Math.random() * 4)]);
+  },
   shopTab: (v) => { S.shopTab = v; haptic(); render(); },
   createPair: () => guarded(async () => {
     askDm();

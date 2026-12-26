@@ -1,6 +1,6 @@
 // Picture for a chat message: this very cat, in the room, at this moment.
 // sceneSVG(pet, moment) is pure (same input → same string) and has no <text>: the server needs no fonts.
-import { petSVG } from '../public/pet.js';
+import { catSVG } from '../public/cat-live.js';
 
 export const W = 1280;
 export const H = 720;
@@ -19,25 +19,16 @@ export function petView(pet, now = Date.now()) {
 }
 
 /**
- * The only place that knows how a cat is drawn. Paws stand at (x, y); `size` is px per unit of the
- * 200×220 drawing. pose: sit | meow | happy | content | sad | sick | sleep | hungry.
- * To switch to another renderer (public/cat-live.js), replace the body of this function.
+ * The only place that knows how a cat is drawn. Paws stand at (x, y); `size` is the cat's scale.
+ * pose: sit | meow | happy | content | sad | sick | sleep | hungry, or any pose of cat-live.js.
  */
 export function drawCat(pet, { x = W / 2, y = FLOOR, size = 2.95, pose = 'sit' } = {}) {
-  const p = { ...pet, sleeping: pose === 'sleep', want: pose === 'meow' || null };
-  if (pose === 'happy') p.mood = Math.min(97, Math.max(90, pet.mood ?? 90));
-  if (pose === 'content') p.mood = 100;
-  if (pose === 'sad') p.mood = 10;
-  if (pose === 'sick') { p.health = 20; p.mood = 40; p.hunger = 10; } // hunger: droopy lids
-  if (pose === 'hungry') p.hunger = 10;
-  if (pose !== 'sick') p.health = Math.max(p.health ?? 100, 50);
-  const svg = petSVG(p, { animate: false, warmers: 2 });
-  // petSVG numbers its ids on every call; make the output stable
-  const uid = /id="(p\d+)/.exec(svg)?.[1];
-  let inner = svg.slice(svg.indexOf('>') + 1, svg.lastIndexOf('</svg>'))
-    .replace(/<g class="(?:meow|zzz)"[^>]*>[\s\S]*?<\/g>/g, ''); // bubble and «zzz» are text
-  if (uid) inner = inner.replace(new RegExp(`(id="|url\\(#)${uid}(?=\\D)`, 'g'), '$1cat');
-  return `<g transform="translate(${x - 100 * size} ${y - 200 * size}) scale(${size})">${inner}</g>`;
+  const calm = pose === 'sit' || pose === 'meow';
+  const state = calm && pet.mood < 30 ? 'sad' : { sit: 'idle', meow: 'want', content: 'happy' }[pose] ?? pose;
+  const svg = catSVG(pet, state, 'chat');
+  const inner = svg.slice(svg.indexOf('>') + 1, svg.lastIndexOf('</svg>'));
+  const k = size * 0.6; // the live cat is drawn on a larger grid
+  return `<g transform="translate(${x} ${y}) scale(${k})" stroke-linejoin="round" stroke-linecap="round">${inner}</g>`;
 }
 
 // ---------- room ----------
