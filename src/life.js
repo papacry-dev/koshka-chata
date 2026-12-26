@@ -1,6 +1,6 @@
 // «Живая кошка»: желания с «мяу» в чате, сон, шалости, подарки, реакции на сообщения.
 import { tx } from './db.js';
-import { HOUR } from './config.js';
+import { HOUR, dayKey } from './config.js';
 import { WANTS, ITEMS, g } from '../public/shared.js';
 import { fail, clamp, pick } from './util.js';
 
@@ -61,9 +61,9 @@ export function installLife(Game) {
         sleep: pet.energy < 35 ? 3 * tr('sleepy', 1.5) : 0,
         play: (pet.mood < 60 ? 2 : 1.3) * tr('playful', 2) * (pet.energy < 20 ? 0.2 : 1),
         cuddle: 1.1 * tr('cuddly', 2.2),
-        door: 0.6,
-        stuck: 0.3,
-        praise: 0.45,
+        door: this.hasHabit(pet, 'door') ? 0.6 : 0,
+        stuck: this.hasHabit(pet, 'door') ? 0.3 : 0,
+        praise: this.hasHabit(pet, 'gifts') ? 0.45 : 0,
       };
       let total = Object.values(weights).reduce((a, b) => a + b, 0);
       let r = this.rnd() * total;
@@ -71,9 +71,9 @@ export function installLife(Game) {
       return 'play';
     },
 
-    spawnWant(pet, kind = this.chooseWant(pet), now = Date.now()) {
+    spawnWant(pet, kind = this.chooseWant(pet), now = Date.now(), textOverride = null) {
       const def = WANTS[kind];
-      const text = g(pet.gender, pick(def.texts, this.rnd));
+      const text = g(pet.gender, textOverride || pick(def.texts, this.rnd));
       const info = this.db.prepare(`INSERT INTO wants (chat_id, pet_id, kind, text, need, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
         .run(pet.chat_id, pet.id, kind, text, def.need, now, now + def.ttl * MIN);
       const id = Number(info.lastInsertRowid);
@@ -161,8 +161,31 @@ export function installLife(Game) {
     /** Called every minute for each live cat: sleep, wants, mischief, gifts. */
     lifeTick(chat, pet, now, hourLocal) {
       const daytime = hourLocal >= 9 && hourLocal < 23;
-      const asleep = now < pet.sleep_until;
       const open = this.openWant(chat.chat_id);
+
+      // --- age: weekly growth, new habits and games
+      const before = JSON.stringify(pet.counters);
+      this.grow(pet, now);
+      this.announceUnlocks(pet, now);
+      if (JSON.stringify(pet.counters) !== before || pet.stage !== this.loadPet(chat.chat_id)?.stage) this.savePet(pet);
+
+      // --- habits with a schedule: morning alarm, evening zoomies (once a day each)
+      const today = dayKey(now);
+      const c = pet.counters;
+      if (!open && hourLocal === 9 && c.alarmDay !== today && this.hasHabit(pet, 'alarm', now)) {
+        c.alarmDay = today;
+        if (now < pet.sleep_until) pet.sleep_until = now; // the alarm clock wakes up first
+        this.savePet(pet);
+        this.spawnWant(pet, 'food', now, pick(['МЯУ! Девять утра! Кто тут хозяин? Завтрак!', 'Подъём! Я уже час сижу у вашей двери. Мяу! Корми!', '*топчется по лицу* Мяу. Утро. Миска. Ты понял{|а}.'], this.rnd));
+        return;
+      }
+      if (!open && hourLocal === 22 && c.zoomDay !== today && now >= pet.sleep_until && this.hasHabit(pet, 'zoomies', now)) {
+        c.zoomDay = today;
+        this.savePet(pet);
+        this.spawnWant(pet, 'play', now, pick(['🌪 22:00 — ВРЕМЯ ТЫГЫДЫКА! Кто со мной носиться по коридору?', '🌪 Тыгыдык-тыгыдык! Вечерняя пробежка по всем комнатам. Присоединяйтесь!'], this.rnd));
+        return;
+      }
+      const asleep = now < pet.sleep_until;
 
       // --- sleep: cats nap a lot, mostly at night
       if (!asleep && !open && now - pet.sleep_until > 45 * MIN) {
@@ -204,7 +227,7 @@ export function installLife(Game) {
       }
 
       // --- mischief when bored or offended
-      if (!open && (pet.mood < 40 || now < pet.offended_until) && now - pet.last_mischief > 5 * HOUR) {
+      if (!open && this.hasHabit(pet, 'mischief', now) && (pet.mood < 40 || now < pet.offended_until) && now - pet.last_mischief > 5 * HOUR) {
         let p = 1 / 45;
         if (this.trait(pet, 'naughty')) p *= 2;
         if (this.has(pet, 'tree')) p *= 0.3;
@@ -212,7 +235,7 @@ export function installLife(Game) {
       }
 
       // --- gifts when happy
-      if (pet.mood > 80 && now - pet.last_gift > 8 * HOUR && this.rnd() < 1 / 120) this.gift(chat, pet, now);
+      if (this.hasHabit(pet, 'gifts', now) && pet.mood > 80 && now - pet.last_gift > 8 * HOUR && this.rnd() < 1 / 120) this.gift(chat, pet, now);
     },
 
     mischief(chat, pet, now) {
@@ -292,6 +315,17 @@ export function installLife(Game) {
         if (now - chat.last_meow < 10 * MIN || asleep || this.rnd() > chance) return;
         this.db.prepare('UPDATE chats SET last_meow = ? WHERE chat_id = ?').run(now, chatId);
         this.notify(chatId, pick(['Мяу? 🐈', 'Мяяяу! 😺', 'Мрр-мяу 😽', 'МЯУ. (это значит «корми»)', 'Мяу-мяу! Ты тоже {кот|кошка}? 🐱'], this.rnd), { replyTo: msg.message_id });
+        return;
+      }
+      // habit: walks over the keyboard and «types» into the chat
+      if (!asleep && this.hasHabit(pet, 'keyboard', now) && now - (pet.counters.kbAt || 0) > 4 * HOUR && this.rnd() < 0.04) {
+        pet.counters.kbAt = now;
+        this.savePet(pet);
+        const keys = 'фывапролджэйцукенгшщзхъячсмитьбю';
+        const junk = Array.from({ length: 8 + Math.floor(this.rnd() * 14) }, () => keys[Math.floor(this.rnd() * keys.length)]).join('');
+        this.notify(chatId, `${junk}
+
+🐾 (${pet.name} прош{ёлся|лась} по клавиатуре)`, { replyTo: msg.message_id });
         return;
       }
       const name = pet.name.toLowerCase();

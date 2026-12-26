@@ -261,3 +261,13 @@ input { font: inherit; }
 .link { background: none; border: 0; color: var(--muted); font-weight: 700; font-size: 13px; padding: 6px 2px; }
 .link:active { color: var(--primary-2); }
 .box-stage, .pet-stage:has(.subtle-row) { padding: 6px 16px 16px; text-align: center; }
+
+/* age & habits */
+.age-row { display: flex; gap: 14px; justify-content: center; font-weight: 800; font-size: 14px; margin: 6px 0 2px; }
+.habits { list-style: none; margin: 0; padding: 0; }
+.habits li { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-size: 14px; border-bottom: 1px dashed var(--line); }
+.habits li:last-child { border-bottom: 0; }
+.habits li span { width: 24px; text-align: center; }
+.habits li.locked { color: var(--muted); }
+.habits li em { margin-left: auto; font-style: normal; font-size: 12px; white-space: nowrap; }
+.game-card.locked { opacity: .65; }

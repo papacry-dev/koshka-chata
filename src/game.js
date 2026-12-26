@@ -4,13 +4,14 @@ import {
   config, HOUR, DAY, dayKey, monthKey, weekKey, prevWeekKey, prevMonthKey, weekEndsAt, monthEndsAt,
 } from './config.js';
 import {
-  ITEMS, TRAITS, LIMITS, REWARDED_GAMES_PER_DAY, STAGES, BRANCHES, GAMES, FAIR_WEIGHTS,
+  ITEMS, TRAITS, LIMITS, REWARDED_GAMES_PER_DAY, BRANCHES, GAMES, FAIR_WEIGHTS,
   sanitizeLook, randomLook, randomName, randomGender, isStockName, g,
 } from '../public/shared.js';
 
 import { GameError, fail, clamp, pick } from './util.js';
 import { installLife } from './life.js';
 import { installTravel } from './travel.js';
+import { installAge } from './age.js';
 
 export { GameError };
 const JSON_FIELDS = ['look', 'counters', 'items', 'equipped', 'medals', 'prev_stats', 'inv', 'toys', 'boosts', 'traits'];
@@ -167,6 +168,8 @@ export class Game {
         }
         pet.stat_month = m; pet.mood_sum = 0; pet.clean_sum = 0; pet.stat_hours = 0;
       }
+      pet.counters.wk_sum = (pet.counters.wk_sum || 0) + ((pet.mood + pet.health + pet.hunger) / 3) * h;
+      pet.counters.wk_h = (pet.counters.wk_h || 0) + h;
       pet.mood_sum += pet.mood * h;
       pet.clean_sum += pet.clean * h;
       pet.stat_hours += h;
@@ -221,6 +224,7 @@ export class Game {
       if (warmers.length >= config.hatchWarmers) {
         const now = Date.now();
         Object.assign(pet, { status: 'alive', stage: 1, hatched_at: now, updated_at: now, next_want_at: now + 40 * 60e3 });
+        Object.assign(pet.counters, { size: 10, grown: 0, seenDay: 0, wk_sum: 0, wk_h: 0 });
         this.savePet(pet);
         const tr = pet.traits.map((k) => `${TRAITS[k].emoji} ${TRAITS[k].name}`).join(', ');
         this.notify(chatId, `🏠 Вы приютили ${pet.name}! Теперь {он — кот|она — кошка} этого чата 🐈\n\nХарактер: ${tr}\n\n{Он|Она} будет писать сюда «мяу», когда {ему|ей} что-то нужно — откликайтесь кнопкой! Кормите, играйте, убирайте лоток — у каждого свой лимит заботы в день.`, { button: 'Познакомиться' });
@@ -385,18 +389,9 @@ export class Game {
     return res;
   }
 
+  /** Опыт копится, но расти кошку заставляет только возраст (см. age.js). */
   addXp(pet, amount) {
     pet.xp += amount;
-    while (pet.stage < STAGES.length - 1 && pet.xp >= STAGES[pet.stage + 1].xp) {
-      pet.stage += 1;
-      let extra = '';
-      if (pet.stage === 2 && !pet.branch) {
-        pet.branch = this.pickBranch(pet);
-        const b = BRANCHES[pet.branch];
-        if (pet.branch) extra = `\n{Он вырос и стал|Она выросла и стала}: ${b.emoji} ${b.name}! (${b.desc.toLowerCase()})`;
-      }
-      this.notify(pet.chat_id, `🎉 ${pet.name} подрос{|ла}: теперь {он|она} ${STAGES[pet.stage].name.toLowerCase()}!${extra}`, { button: 'Посмотреть' });
-    }
   }
 
   pickBranch(pet) {
@@ -518,6 +513,7 @@ export class Game {
     if (!GAMES[game]) fail('Нет такой игры');
     const pet = this.getPet(chatId);
     if (!pet || pet.status !== 'alive') fail('Сначала приютите котёнка');
+    if (!this.gameUnlocked(pet, game)) fail(this.say(pet, `${pet.name} ещё мал{|а} для этой игры — откроется на ${GAMES[game].day}-й день`));
     const sid = crypto.randomBytes(12).toString('hex');
     this.db.prepare('INSERT INTO game_sessions (sid, chat_id, user_id, game, started_at) VALUES (?, ?, ?, ?, ?)')
       .run(sid, chatId, userId, game, Date.now());
@@ -533,8 +529,10 @@ export class Game {
       const elapsed = (Date.now() - s.started_at) / 1000;
       let score = Math.max(0, Math.floor(Number(rawScore) || 0));
       // light anti-cheat: plausible score for the time played
-      if (s.game === 'catch') { if (elapsed < 20) score = 0; score = Math.min(score, 1500); }
-      if (s.game === 'power') score = Math.min(score, Math.floor(elapsed * 100), 6000);
+      const def = GAMES[s.game];
+      if (def.minSec && elapsed < def.minSec) score = 0;
+      if (def.perSec) score = Math.min(score, Math.floor(elapsed * def.perSec));
+      score = Math.min(score, def.max);
 
       const chatId = s.chat_id;
       const week = weekKey();
@@ -549,7 +547,7 @@ export class Game {
       const pet = this.getPet(chatId);
       let rewards = null;
       if (pet?.status === 'alive' && this.usedToday(chatId, userId, 'game') < REWARDED_GAMES_PER_DAY) {
-        const perf = Math.min(1, score / (s.game === 'catch' ? 600 : 800));
+        const perf = Math.min(1, score / GAMES[s.game].par);
         const stat = GAMES[s.game].stat;
         const gain = +(3 * perf * (1 - pet[stat] / 110)).toFixed(2);
         const coins = Math.min(40, Math.floor(score / 15));
@@ -609,7 +607,7 @@ export class Game {
       WHERE g.week = ? AND g.chat_id = ? ORDER BY g.best DESC`).all(week, chatId);
     const byUser = {};
     for (const p of players) {
-      byUser[p.user_id] ??= { user_id: p.user_id, name: p.name || 'Игрок', catch: 0, power: 0 };
+      byUser[p.user_id] ??= { user_id: p.user_id, name: p.name || 'Игрок', ...Object.fromEntries(Object.keys(GAMES).map((k) => [k, 0])) };
       byUser[p.user_id][p.game] = p.best;
     }
     const lastWeek = this.db.prepare('SELECT rank, score FROM week_results WHERE week = ? AND chat_id = ?').get(prevWeekKey(), chatId);
@@ -618,8 +616,8 @@ export class Game {
       top: ranking.slice(0, 10).map((r, i) => ({ rank: i + 1, chat_id: r.chat_id, title: r.title, score: r.score, players: r.players })),
       mine: idx >= 0 ? { rank: idx + 1, score: ranking[idx].score, gapUp: idx > 0 ? ranking[idx - 1].score - ranking[idx].score + 1 : 0 } : null,
       totalChats: ranking.length,
-      players: Object.values(byUser).sort((a, b) => b.catch + b.power - a.catch - a.power),
-      myBest: byUser[userId] || { catch: 0, power: 0 },
+      players: Object.values(byUser).sort((a, b) => Object.keys(GAMES).reduce((acc, k) => acc + b[k] - a[k], 0)),
+      myBest: byUser[userId] || Object.fromEntries(Object.keys(GAMES).map((k) => [k, 0])),
       lastWeek,
     };
   }
@@ -824,7 +822,7 @@ export class Game {
         hunger: pet.hunger, mood: pet.mood, clean: pet.clean, energy: pet.energy, health: pet.health,
         sleeping: now < pet.sleep_until, sleep_until: pet.sleep_until,
         offended: now < pet.offended_until,
-        xp: pet.xp, nextXp: STAGES[pet.stage + 1]?.xp ?? null, stageXp: STAGES[pet.stage]?.xp ?? 0,
+        xp: pet.xp, age: this.ageInfo(pet, now),
         strength: pet.strength, agility: pet.agility, coins: pet.coins,
         items: pet.items, equipped: pet.equipped, medals: pet.medals,
         inv: pet.inv, toys: pet.toys, traits: pet.traits,
@@ -901,6 +899,7 @@ export class Game {
     const fav = this.favorites(chat.chat_id, 1)[0];
     if (fav) t += `\n\n💞 Любимый человек: ${fav.name} 😻`;
     if (this.rnd() < 0.3 && pet.mood > 50) t += `\n🌪 Ночью был тыгыдык. Пострадала ваза.`;
+    if (this.hasHabit(pet, 'fortune', now)) t += `\n\n🔮 Предсказание дня: ${this.fortune()}`;
     if (missed.length) t += `\n\n🥲 Скучаю по: ${missed.join(', ')}`;
     const rank = this.weekRanking().findIndex((r) => r.chat_id === chat.chat_id);
     if (rank >= 0) t += `\n\n🏆 Ваш чат на ${rank + 1} месте в турнире недели`;
@@ -913,3 +912,4 @@ export class Game {
 
 installLife(Game);
 installTravel(Game);
+installAge(Game);

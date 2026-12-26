@@ -50,10 +50,10 @@ test('neglected pet gets sick, then leaves; chat can start over', () => {
   const t0 = Date.now();
   game.getPet(-1, t0 + 30 * HOUR);
   assert.ok(game.loadPet(-1).health < 100);
-  assert.ok(sent.some((m) => m.text.includes('заболела')));
+  assert.ok(sent.some((m) => /заболел/.test(m.text)));
   game.getPet(-1, t0 + 6 * DAY);
   assert.equal(game.loadPet(-1), null);
-  assert.ok(sent.some((m) => m.text.includes('ушла')));
+  assert.ok(sent.some((m) => /ушла|ушёл/.test(m.text)));
   game.createPet(-1, 1, { random: true });
   assert.notEqual(game.loadPet(-1).id, pet.id);
 });
@@ -71,6 +71,7 @@ test('mini-game score goes to tournament; weekly results pay prizes', () => {
   assert.equal(game.getPet(-1).coins, before + 300);
   assert.equal(db.prepare('SELECT rank FROM week_results WHERE chat_id = -2').get().rank, 2);
 
+  db.prepare('UPDATE pets SET hatched_at = ? WHERE chat_id = -1').run(Date.now() - 11 * DAY);
   const { sid } = game.startGame(-1, 1, 'power');
   db.prepare('UPDATE game_sessions SET started_at = ? WHERE sid = ?').run(Date.now() - 20e3, sid);
   const r = game.finishGame(1, sid, 999999);
@@ -289,4 +290,27 @@ test('switching the kitten to a tomcat swaps a stock female name', () => {
   game.restyle(-1, 1, { name: 'Зефир' });
   game.restyle(-1, 1, { gender: 'f' });
   assert.equal(game.loadPet(-1).name, 'Зефир'); // custom names stay
+});
+
+test('age: kittens grow every week, stages follow age, habits and games unlock', () => {
+  const { game, sent, mk } = setup();
+  mk(-1);
+  assert.throws(() => game.startGame(-1, 1, 'power'), /мал/);
+  assert.equal(game.hasHabit(game.loadPet(-1), 'mischief'), false);
+  const t0 = Date.now();
+  const p = game.loadPet(-1);
+  p.hatched_at = t0 - 8 * DAY; game.savePet(p);
+  game.db.prepare('UPDATE pets SET hatched_at = ? WHERE id = ?').run(p.hatched_at, p.id);
+  const pet = game.getPet(-1);
+  game.lifeTick(game.getChat(-1), pet, t0, 12);
+  const grown = game.loadPet(-1);
+  assert.equal(grown.stage, 2);
+  assert.equal(grown.counters.grown, 1);
+  assert.ok(grown.counters.size > 10);
+  assert.ok(sent.some((m) => /День роста/.test(m.text) && /Подросток|подросток/.test(m.text)));
+  assert.ok(sent.some((m) => /Лазерная точка/.test(m.text)), 'day-3 game announced');
+  assert.ok(game.hasHabit(grown, 'door'));
+  assert.equal(game.state(-1, 1).pet.age.days, 8);
+  game.lifeTick(game.getChat(-1), game.getPet(-1), t0 + 60e3, 12);
+  assert.equal(sent.filter((m) => /День роста/.test(m.text)).length, 1, 'no double growth');
 });

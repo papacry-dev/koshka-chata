@@ -131,13 +131,29 @@ export const MOVE = { cooldownHours: 24, minAffinity: 10, revealStars: 5 };
 export const LIMITS = { feed: 5, play: 4, pet: 8, litter: 3, heal: 1 };
 export const REWARDED_GAMES_PER_DAY = 6;
 
+// Возраст: котёнок растёт раз в неделю («день роста»); стадия зависит от возраста в неделях
 export const STAGES = [
-  { name: 'В коробке', xp: 0 },
-  { name: 'Котёнок', xp: 0 },
-  { name: 'Подросток', xp: 150 },
-  { name: 'Взросл{ый|ая}', xp: 500 },
-  { name: 'Мудр{ый кот|ая кошка}', xp: 1500 },
+  { name: 'В коробке', week: 0 },
+  { name: 'Котёнок', week: 0 },
+  { name: 'Подросток', week: 1 },
+  { name: 'Взросл{ый|ая}', week: 3 },
+  { name: 'Мудр{ый кот|ая кошка}', week: 8 },
 ];
+export const stageForWeek = (w) => (w >= 8 ? 4 : w >= 3 ? 3 : w >= 1 ? 2 : 1);
+
+// Привычки появляются с возрастом (day — с какого дня после того, как приютили)
+export const HABITS = [
+  { id: 'meow', day: 0, emoji: '🐾', name: 'Мяукает в чат, когда что-то нужно' },
+  { id: 'naps', day: 0, emoji: '😴', name: 'Засыпает где попало' },
+  { id: 'door', day: 7, emoji: '🚪', name: 'Просится на балкон и залезает на шкаф' },
+  { id: 'mischief', day: 10, emoji: '😼', name: 'Шалит, когда скучно или обидно' },
+  { id: 'gifts', day: 14, emoji: '🎁', name: 'Приносит подарки любимчикам и ждёт похвалы' },
+  { id: 'alarm', day: 21, emoji: '⏰', name: 'Будит чат по утрам: «Мяу! Завтрак!»' },
+  { id: 'keyboard', day: 28, emoji: '⌨️', name: 'Ходит по клавиатуре и «пишет» в чат' },
+  { id: 'zoomies', day: 42, emoji: '🌪', name: 'Вечерний тыгыдык в 22:00 — зовёт всех играть' },
+  { id: 'fortune', day: 60, emoji: '🔮', name: 'Мудрость: каждое утро предсказание для чата' },
+];
+
 
 export const BRANCHES = {
   '': { name: 'Обычн{ый|ая}', emoji: '🐈' },
@@ -168,10 +184,15 @@ export const WANTS = {
     texts: ['Мяу! Я поймал{|а} муху! Где аплодисменты? (нужно трое)', '{Принёс|Принесла} вам носок. Это подарок. Хвалите!', 'Я сегодня сходил{|а} в лоток с первого раза. Жду оваций 👏'] },
 };
 
+// Мини-игры открываются с возрастом. par — результат «на отлично», max — потолок (античит), minSec — меньше нельзя
 export const GAMES = {
-  catch: { name: 'Рыбный дождь', emoji: '🐟', stat: 'agility', desc: 'Лови рыбок, уворачивайся от огурцов. 30 секунд.' },
-  power: { name: 'Прыжок на шкаф', emoji: '🐈', stat: 'strength', desc: 'Жми, когда стрелка в зелёной зоне. 3 жизни.' },
+  catch:  { name: 'Рыбный дождь', emoji: '🐟', stat: 'agility', day: 0, par: 600, max: 1500, minSec: 20, desc: 'Лови рыбок, уворачивайся от огурцов. 30 секунд.' },
+  laser:  { name: 'Лазерная точка', emoji: '🔴', stat: 'agility', day: 3, par: 600, max: 1500, minSec: 20, desc: 'Лови красную точку, пока она не убежала. 30 секунд.' },
+  power:  { name: 'Прыжок на шкаф', emoji: '🐈', stat: 'strength', day: 10, par: 800, max: 6000, perSec: 100, desc: 'Жми, когда стрелка в зелёной зоне. 3 жизни.' },
+  mice:   { name: 'Охота на мышей', emoji: '🐭', stat: 'strength', day: 21, par: 600, max: 1500, minSec: 20, desc: 'Хватай мышей из норок, не трогай пса. 30 секунд.' },
+  memory: { name: 'Кошачья память', emoji: '🧠', stat: 'agility', day: 42, par: 800, max: 1200, minSec: 8, desc: 'Найди пары: чем быстрее и точнее, тем больше очков.' },
 };
+
 
 export const FAIR_CATEGORIES = {
   beauty: { name: 'Красота', emoji: '✨', desc: 'Народное голосование «Кто милее?», ухоженность и наряд' },

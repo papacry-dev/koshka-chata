@@ -1,7 +1,7 @@
 import { petSVG } from './pet.js';
 import { runGame } from './games.js';
 import {
-  LOOK, LOOK_LABELS, randomLook, randomName, randomGender, g, MOVE, ITEMS, SHOP_TABS, RARITY, TRAITS, WANTS, LIMITS, STAGES, BRANCHES, GAMES, FAIR_CATEGORIES, FAIR_WEIGHTS, REWARDED_GAMES_PER_DAY,
+  LOOK, LOOK_LABELS, randomLook, randomName, randomGender, g, MOVE, ITEMS, SHOP_TABS, RARITY, TRAITS, WANTS, LIMITS, STAGES, HABITS, BRANCHES, GAMES, FAIR_CATEGORIES, FAIR_WEIGHTS, REWARDED_GAMES_PER_DAY,
 } from './shared.js';
 
 const tg = window.Telegram?.WebApp;
@@ -261,6 +261,22 @@ function wantBanner(pet) {
     ${w.mine ? `<div class="center muted" style="margin-top:8px">✅ Ты откликнулся(ась)${left ? ` — нужно ещё ${left}. Позови чат!` : ''}</div>` : `<button class="btn block" style="margin-top:10px" data-a="want" data-v="${w.id}">${def.button}</button>`}</div>`;
 }
 
+function ageText(d) {
+  if (d < 7) return `${d} ${d % 10 === 1 && d % 100 !== 11 ? 'день' : [2, 3, 4].includes(d % 10) && ![12, 13, 14].includes(d % 100) ? 'дня' : 'дней'}`;
+  const w = Math.floor(d / 7);
+  if (w < 9) return `${w} нед.`;
+  return `${Math.floor(d / 30)} мес.`;
+}
+
+function habitsCard(pet) {
+  const d = pet.age.days;
+  const open = HABITS.filter((h) => d >= h.day);
+  const next = HABITS.filter((h) => d < h.day).slice(0, 2);
+  return `<div class="card"><h3>✨ Привычки</h3><ul class="habits">${open.map((h) => `<li><span>${h.emoji}</span>${h.name}</li>`).join('')}
+    ${next.map((h) => `<li class="locked"><span>🔒</span>${h.name}<em>через ${h.day - d} дн</em></li>`).join('')}</ul>
+    <p class="muted" style="margin:6px 0 0">Чем старше питомец, тем больше у {него|неё} привычек и мини-игр</p></div>`;
+}
+
 function historyCard() {
   const h = S.state.history;
   if (!h) return '';
@@ -276,7 +292,7 @@ function petTab() {
   const b = BRANCHES[pet.branch] || BRANCHES[''];
   const lim = me.limits;
   const sleepLeft = pet.sleeping ? fmtLeft(pet.sleep_until - Date.now()) : '';
-  const xpPct = pet.nextXp ? ((pet.xp - pet.stageXp) / (pet.nextXp - pet.stageXp)) * 100 : 100;
+  const age = pet.age;
   const blocked = (k) => pet.sleeping && (k === 'feed' || k === 'play');
   const act = (kind, em, t, left, alert) => `<button class="act ${left === 0 || blocked(kind) ? 'off' : ''} ${alert ? 'alert' : ''}" data-a="act" data-v="${kind}"><span class="em">${em}</span><span class="t">${t}</span><span class="n">${left === null ? '&nbsp;' : `${left}/${LIMITS[kind]}`}</span></button>`;
   return `
@@ -287,7 +303,8 @@ function petTab() {
     <div class="badges"><span class="badge">${STAGES[pet.stage].name}</span>${pet.branch ? `<span class="badge">${b.emoji} ${b.name}</span>` : ''}${pet.traits.map((t) => `<span class="badge" title="${esc(TRAITS[t]?.desc)}">${TRAITS[t]?.emoji} ${TRAITS[t]?.name}</span>`).join('')}</div>
     <div class="badges">${pet.sleeping ? `<span class="badge">😴 спит ещё ${sleepLeft}</span>` : ''}${pet.offended ? '<span class="badge">😾 обидел{ся|ась}</span>' : ''}${pet.boosts.feast ? '<span class="badge">🎉 праздник</span>' : ''}</div>
     ${pet.medals.length ? `<div class="medals">${pet.medals.slice(-4).map((m) => `<span class="medal">${esc(m.label)}</span>`).join('')}</div>` : ''}
-    <div class="xp"><div class="xp-bar"><i style="width:${xpPct}%"></i></div><div class="center muted" style="margin-top:3px">${pet.nextXp ? `${pet.xp} / ${pet.nextXp} опыта до «${STAGES[pet.stage + 1].name}»` : 'Максимальная стадия 🌟'}</div></div>
+    <div class="age-row"><span>🎂 ${ageText(age.days)}</span><span>📏 ${age.size} см</span></div>
+    <div class="xp"><div class="xp-bar"><i style="width:${Math.round(age.weekProgress * 100)}%"></i></div><div class="center muted" style="margin-top:3px">📅 День роста через ${fmtLeft(age.nextGrowAt - Date.now())}${age.care != null ? ` · уход за неделю: ${age.care >= 70 ? 'отличный 💪' : age.care >= 45 ? 'нормальный' : 'слабый 😿'}` : ''}</div></div>
   </div>
   ${pet.health < 70 ? `<div class="heal-banner"><span>${pet.health < 35 ? '🤒 {Кот болеет|Кошка болеет}!' : '🤧 {Коту|Кошке} нездоровится'} Нужны лекарства от разных людей</span><button class="btn small" data-a="act" data-v="heal" ${lim.heal ? '' : 'disabled'}>💊 ${lim.heal}/${LIMITS.heal}</button></div>` : ''}
   <div class="card"><div class="needs">
@@ -301,7 +318,8 @@ function petTab() {
     ${act('litter', '🧹', 'Лоток', lim.litter, pet.clean < 30)}
   </div>
   <p class="muted center" style="margin:-4px 0 12px">${pet.sleeping ? '{Спящего|Спящую} не кормят и не зовут играть. Погладить можно — но может проснуться 😾' : 'У каждого свои лимиты в день — заботьтесь всем чатом 💛'}</p>
-  ${favorites.length ? `<div class="card"><h3>💞 Кого больше всех любит ${esc(pet.name)}</h3><ul class="lb">${favorites.map((f, i) => `<li class="${f.user_id === S.me.user.id ? 'me' : ''}"><span class="pos">${['😻', '😺', '🐱'][i]}</span><span class="name">${esc(f.name)}</span><span class="sc">${f.affinity} 💗</span></li>`).join('')}</ul><p class="muted" style="margin:6px 0 0">Любовь растёт от заботы и откликов на «мяу». Любимчикам кошка чаще приносит подарки</p></div>` : ''}
+  ${favorites.length ? `<div class="card"><h3>💞 Кого больше всех любит ${esc(pet.name)}</h3><ul class="lb">${favorites.map((f, i) => `<li class="${f.user_id === S.me.user.id ? 'me' : ''}"><span class="pos">${['😻', '😺', '🐱'][i]}</span><span class="name">${esc(f.name)}</span><span class="sc">${f.affinity} 💗</span></li>`).join('')}</ul><p class="muted" style="margin:6px 0 0">Любовь растёт от заботы и откликов на «мяу». Любимчикам {кот|кошка} чаще приносит подарки</p></div>` : ''}
+  ${habitsCard(pet)}
   ${historyCard()}
   <div class="card"><h3>📜 Лента чата</h3>
     <ul class="feed">${feed.length ? feed.map((f) => `<li><span><b>${esc(f.name || 'Кто-то')}</b> ${FEED_TEXT[f.kind]?.(f.detail) || f.kind}</span><span class="when">${ago(f.created_at)}</span></li>`).join('') : '<li class="muted">Пока пусто</li>'}</ul>
@@ -324,10 +342,10 @@ function gamesTab() {
     : `<div class="big" style="font-size:28px">Ваш чат ещё не в игре</div><div class="muted">Сыграйте, чтобы попасть в таблицу</div>`}
     <div class="muted" style="margin-top:8px">⏳ До конца недели: ${fmtLeft(t.endsAt - Date.now())} · в зачёт идут 5 лучших игроков чата</div>
   </div>
-  <div class="games">${Object.entries(GAMES).map(([k, g]) => `<div class="card game-card"><div class="gem">${g.emoji}</div><div class="info"><b>${g.name}</b><div class="muted">${g.desc}</div><div class="muted">Твой рекорд недели: <b>${t.myBest[k] || 0}</b></div></div><button class="btn small" data-a="play" data-v="${k}">Играть</button></div>`).join('')}</div>
+  <div class="games">${Object.entries(GAMES).map(([k, g]) => S.state.pet.age.days < g.day ? `<div class="card game-card locked"><div class="gem">🔒</div><div class="info"><b>${g.emoji} ${g.name}</b><div class="muted">Откроется, когда {коту|кошке} будет ${g.day} дн — через ${g.day - S.state.pet.age.days} дн</div></div></div>` : `<div class="card game-card"><div class="gem">${g.emoji}</div><div class="info"><b>${g.name}</b><div class="muted">${g.desc}</div><div class="muted">Твой рекорд недели: <b>${t.myBest[k] || 0}</b></div></div><button class="btn small" data-a="play" data-v="${k}">Играть</button></div>`).join('')}</div>
   <p class="muted center">${left > 0 ? `Награды {коту|кошке} (монеты, опыт, сила/ловкость): ещё ${left} из ${REWARDED_GAMES_PER_DAY} игр сегодня` : 'Награды на сегодня собраны — но очки в турнир идут всегда!'}</p>
   <div class="card"><h3>🌍 Топ чатов недели</h3><ul class="lb">${t.top.length ? t.top.map((r) => `<li class="${r.chat_id === myId ? 'me' : ''}"><span class="pos">${['🥇', '🥈', '🥉'][r.rank - 1] || r.rank}</span><span class="name">${esc(r.title)}</span><span class="muted">👥${r.players}</span><span class="sc">${r.score}</span></li>`).join('') : '<li class="muted">Никто ещё не играл — станьте первыми!</li>'}</ul></div>
-  <div class="card"><h3>👥 Игроки вашего чата</h3><ul class="lb">${t.players.length ? t.players.map((p, i) => `<li class="${p.user_id === S.me.user.id ? 'me' : ''}"><span class="pos">${i + 1}</span><span class="name">${esc(p.name)}</span><span class="muted">${GAMES.catch.emoji}${p.catch} ${GAMES.power.emoji}${p.power}</span></li>`).join('') : '<li class="muted">Пока никто</li>'}</ul></div>
+  <div class="card"><h3>👥 Игроки вашего чата</h3><ul class="lb">${t.players.length ? t.players.map((p, i) => `<li class="${p.user_id === S.me.user.id ? 'me' : ''}"><span class="pos">${i + 1}</span><span class="name">${esc(p.name)}</span><span class="muted">${Object.entries(GAMES).filter(([k]) => p[k]).map(([k, gm]) => `${gm.emoji}${p[k]}`).join(' ')}</span></li>`).join('') : '<li class="muted">Пока никто</li>'}</ul></div>
   ${t.lastWeek ? `<p class="muted center">Прошлая неделя: ${t.lastWeek.rank} место (${t.lastWeek.score} очков)</p>` : ''}`;
 }
 
