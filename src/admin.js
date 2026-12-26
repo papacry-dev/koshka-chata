@@ -12,27 +12,31 @@ export function adminStats(db, { now = Date.now(), days = 14 } = {}) {
   const keys = Array.from({ length: days }, (_, i) => dayKey(now - (days - 1 - i) * DAY));
   const byDay = new Map(keys.map((day) => [day, { opened: new Set(), played: new Set(), actions: 0, taps: 0 }]));
   const kinds = new Map();
+  const today = keys.at(-1);
+  const visitors = new Map(); // chat pseudonym -> who came to this cat today
+  const visit = (cid, person) => { if (!visitors.has(cid)) visitors.set(cid, new Set()); visitors.get(cid).add(person); };
   const week = new Set(keys.slice(-7));
 
   const ids = new Map(); // events know people only by pseudonym, actions by id: bring both to one form
   const uid = (id) => ids.get(id) ?? ids.set(id, pseudonym(db, 'u', id)).get(id);
-  for (const a of db.prepare(`SELECT day, kind, user_id, COUNT(*) n FROM actions WHERE day >= ? GROUP BY day, kind, user_id`).all(keys[0])) {
+  for (const a of db.prepare(`SELECT day, kind, user_id, chat_id, COUNT(*) n FROM actions WHERE day >= ? GROUP BY day, kind, user_id, chat_id`).all(keys[0])) {
     const d = byDay.get(a.day);
     if (!d) continue;
     d.played.add(uid(a.user_id));
     d.actions += a.n;
+    if (a.day === today) visit(pseudonym(db, 'c', a.chat_id), uid(a.user_id));
     if (week.has(a.day)) kinds.set(a.kind, (kinds.get(a.kind) || 0) + a.n);
   }
 
   const meow = { answered: 0, ignored: 0 };
   const errors = { server: 0, client: 0 };
-  const events = db.prepare('SELECT at, name, uid, tag, n FROM events WHERE at > ? AND at <= ?').all(now - (days + 1) * DAY, now);
+  const events = db.prepare('SELECT at, name, uid, cid, tag, n FROM events WHERE at > ? AND at <= ?').all(now - (days + 1) * DAY, now);
   for (const e of events) {
     const day = dayKey(e.at);
     const d = byDay.get(day);
     if (!d) continue;
     if (e.name === 'open') d.opened.add(e.uid);
-    if (e.name === 'taps') { d.taps += e.n; d.played.add(e.uid); }
+    if (e.name === 'taps') { d.taps += e.n; d.played.add(e.uid); if (day === today) visit(e.cid, e.uid); }
     if (!week.has(day)) continue;
     if (e.name === 'meow_first') meow.answered++;
     if (e.name === 'meow_ignored') meow.ignored++;
@@ -57,7 +61,7 @@ export function adminStats(db, { now = Date.now(), days = 14 } = {}) {
     kinds: [...kinds].sort((a, b) => b[1] - a[1]).map(([kind, n]) => ({ kind, n })),
     meow, errors,
     cats: pets.slice(0, 60).map((p) => ({
-      ...petView(p, now), name: p.name, clean: p.clean, level: clickLevel(p.purrs),
+      ...petView(p, now), name: p.name, clean: p.clean, visitors: visitors.get(pseudonym(db, 'c', p.chat_id))?.size || 0, level: clickLevel(p.purrs),
       days: p.hatched_at ? Math.floor((now - p.hatched_at) / DAY) : 0,
     })),
     feedback: db.prepare('SELECT text, rating, created_at at FROM feedback WHERE created_at <= ? ORDER BY id DESC LIMIT 10').all(now),

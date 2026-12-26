@@ -38,6 +38,7 @@ test('taps are added up in one row per hour, and a person counts once', () => {
   assert.equal(s.totals.cats, 1);
   assert.equal(s.totals.people, 2);
   assert.equal(s.cats[0].name, 'Пельмень');
+  assert.ok(s.cats[0].visitors <= 2);
   assert.equal(s.kinds.find((k) => k.kind === 'pet').n, 1);
 });
 

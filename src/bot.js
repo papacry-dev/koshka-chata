@@ -255,7 +255,7 @@ async function handleUpdate(game, u) {
 
   if (msg.chat.type === 'private') {
     if (command === 'admin' && isAdmin(msg.from?.id) && config.publicUrl) {
-      await tg('sendMessage', { chat_id: msg.chat.id, text: '📊 Как живут кошки', reply_markup: { inline_keyboard: [[{ text: 'Открыть', web_app: { url: `${config.publicUrl}/admin.html` } }]] } });
+      await tg('sendMessage', { chat_id: msg.chat.id, text: '🏠 Кошкин дом: кто сегодня заходил к кошкам', reply_markup: { inline_keyboard: [[{ text: 'Открыть', web_app: { url: `${config.publicUrl}/admin.html` } }]] } });
       return;
     }
     if (command !== 'start' && command !== 'help') return; // no auto-replies to random private messages
