@@ -1,6 +1,6 @@
 import { config } from './config.js';
 import { tg, appLink, setBotUsername, getBotUsername } from './telegram.js';
-import { STAGES, BRANCHES, TRAITS } from '../public/shared.js';
+import { STAGES, BRANCHES, TRAITS, g } from '../public/shared.js';
 import { GameError } from './util.js';
 
 const isGroup = (chat) => chat.type === 'group' || chat.type === 'supergroup';
@@ -208,6 +208,7 @@ async function handleUpdate(game, u) {
       t = `${Date.now() < pet.sleep_until ? '😴' : '🐈'} ${pet.name} ${tr} · ${STAGES[pet.stage].name}${pet.branch ? ` · ${b.emoji} ${b.name}` : ''}\n🍗 ${Math.round(pet.hunger)}  😸 ${Math.round(pet.mood)}  🚽 ${Math.round(pet.clean)}  ⚡ ${Math.round(pet.energy)}  ❤️ ${Math.round(pet.health)}\n🪙 ${pet.coins} в копилке`;
       const fav = game.favorites(msg.chat.id, 1)[0];
       if (fav) t += `\n💞 Любимый человек: ${fav.name}`;
+      t = g(pet.gender, t);
     }
     await tg('sendMessage', { chat_id: msg.chat.id, text: t, reply_markup: openButton(msg.chat.id) });
   } else if (command === 'top') {

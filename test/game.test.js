@@ -259,3 +259,34 @@ test('before adoption anyone can rename or swap the kitten; after — locked', (
   game.warmEgg(-1, 1); game.warmEgg(-1, 2);
   assert.throws(() => game.restyle(-1, 1, { random: true }), /уже приютили/);
 });
+
+test('about 30% are tomcats, and every text speaks about them in the right gender', () => {
+  const { game, sent } = setup();
+  let males = 0;
+  for (let i = 0; i < 600; i++) { game.upsertChat(-1000 - i, 'x'); if (game.createPet(-1000 - i, 1, { random: true }).gender === 'm') males++; }
+  assert.ok(males > 130 && males < 230, `males: ${males}`);
+
+  game.upsertChat(-5, 'Кото-чат');
+  game.touchMember(-5, { id: 1, first_name: 'Маша' }); game.touchMember(-5, { id: 2, first_name: 'Дима' });
+  game.createPet(-5, 1, { random: true, gender: 'm', name: 'Барсик' });
+  game.warmEgg(-5, 1); game.warmEgg(-5, 2);
+  const hello = sent.at(-1).text;
+  assert.match(hello, /Теперь он — кот этого чата/);
+  assert.doesNotMatch(hello, /[{}|]/);
+  const w = game.spawnWant(game.getPet(-5), 'stuck');
+  assert.doesNotMatch(sent.at(-1).text, /[{}]/);
+  assert.doesNotMatch(game.openWant(-5).text, /Залезла|Застряла|Забралась/);
+  game.respondWant(-5, 2, w.id);
+  assert.equal(game.state(-5, 1).pet.gender, 'm');
+});
+
+test('switching the kitten to a tomcat swaps a stock female name', () => {
+  const { game } = setup();
+  game.upsertChat(-1, 'A');
+  game.createPet(-1, 1, { random: true, gender: 'f', name: 'Мурка' });
+  game.restyle(-1, 1, { gender: 'm' });
+  assert.notEqual(game.loadPet(-1).name, 'Мурка');
+  game.restyle(-1, 1, { name: 'Зефир' });
+  game.restyle(-1, 1, { gender: 'f' });
+  assert.equal(game.loadPet(-1).name, 'Зефир'); // custom names stay
+});

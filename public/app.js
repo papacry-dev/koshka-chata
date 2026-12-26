@@ -1,7 +1,7 @@
 import { petSVG } from './pet.js';
 import { runGame } from './games.js';
 import {
-  LOOK, LOOK_LABELS, randomLook, randomName, MOVE, ITEMS, SHOP_TABS, RARITY, TRAITS, WANTS, LIMITS, STAGES, BRANCHES, GAMES, FAIR_CATEGORIES, FAIR_WEIGHTS, REWARDED_GAMES_PER_DAY,
+  LOOK, LOOK_LABELS, randomLook, randomName, randomGender, g, MOVE, ITEMS, SHOP_TABS, RARITY, TRAITS, WANTS, LIMITS, STAGES, BRANCHES, GAMES, FAIR_CATEGORIES, FAIR_WEIGHTS, REWARDED_GAMES_PER_DAY,
 } from './shared.js';
 
 const tg = window.Telegram?.WebApp;
@@ -32,7 +32,7 @@ function fmtLeft(ms) {
 }
 function toast(text) {
   const t = document.getElementById('toast');
-  t.textContent = text;
+  t.textContent = g(S.state?.pet?.gender, text);
   t.classList.add('show');
   clearTimeout(toast.tm);
   toast.tm = setTimeout(() => t.classList.remove('show'), 2600);
@@ -82,7 +82,7 @@ function poke() {
 
 function openSheet(html, bind) {
   const sheet = document.getElementById('sheet');
-  sheet.querySelector('.sheet-body').innerHTML = html;
+  sheet.querySelector('.sheet-body').innerHTML = g(S.state?.pet?.gender, html);
   sheet.classList.remove('hidden');
   sheet.querySelector('.sheet-bg').onclick = closeSheet;
   bind?.(sheet.querySelector('.sheet-body'));
@@ -132,7 +132,7 @@ function render() {
   else if (!st.pet) html = boxScreen();
   else if (st.pet.status === 'egg') html = S.ctor ? customScreen() : eggScreen();
   else html = mainScreen();
-  $app.innerHTML = html;
+  $app.innerHTML = st?.pet ? g(st.pet.gender, html) : html; // «{кот|кошка}» → нужный род
   document.querySelectorAll('[data-keep]').forEach((el) => { if (keep[el.dataset.keep]) el.scrollLeft = keep[el.dataset.keep]; });
   window.scrollTo(0, y);
   bind();
@@ -201,8 +201,9 @@ function boxScreen() {
 function customScreen() {
   const c = S.ctor;
   return `<div class="screen">
-    <div class="topbar"><div class="chat-title">🎨 Своя кошечка</div></div>
+    <div class="topbar"><div class="chat-title">🎨 Собираем котёнка</div></div>
     <div class="card"><div class="ctor-preview"><div class="pet-wrap">${petSVG({ look: c.look, stage: 1, mood: 85 }, { size: 170 })}</div></div>
+      <div class="opt-row"><div class="lbl">Кто это</div><div class="chips">${[['f', '🐈 Кошечка'], ['m', '🐈‍⬛ Котик']].map(([v, t]) => `<button class="chip ${c.gender === v ? 'on' : ''}" style="flex-direction:row;padding:10px 14px;font-size:14px" data-a="setGender" data-v="${v}">${t}</button>`).join('')}</div></div>
       ${['fur', 'pattern', 'eyes', 'ears', 'coat', 'tail', 'nose'].map(optChips).join('')}</div>
     <div class="row"><button class="btn secondary" style="flex:1" data-a="customCancel">Отмена</button><button class="btn" style="flex:2" data-a="customSave">✅ Готово</button></div>
   </div>`;
@@ -217,13 +218,13 @@ function eggScreen() {
     <div class="card pet-stage">
       <div class="pet-wrap ${jump}" data-a="poke">${petSVG({ ...pet, status: 'alive', stage: 1, mood: 70 }, { size: 210 })}</div>
       <h2 class="pet-name">${esc(pet.name)}</h2>
-      <p class="muted" style="margin:4px 0 12px">Выпрыгнула из коробки и осторожно осматривается. Чтобы она осталась в чате, её должны приласкать ${egg.need} разных человека</p>
+      <p class="muted" style="margin:4px 0 12px">{Выпрыгнул|Выпрыгнула} из коробки и осторожно осматривается. Чтобы {он остался|она осталась} в чате, {его|её} должны приласкать ${egg.need} разных человека</p>
       <div style="width:80%;margin-bottom:12px">${bar((egg.warmers.length / egg.need) * 100, 'linear-gradient(90deg,#ffb703,#ff4d8d)')}<div class="center muted" style="margin-top:4px">🤲 ${egg.warmers.length} / ${egg.need}${egg.warmers.length ? ` · ${egg.warmers.map(esc).join(', ')}` : ''}</div></div>
       ${egg.iWarmed ? `<button class="btn block" data-a="shareEgg">📣 Позвать чат приласкать</button>` : `<button class="btn block big-cta" data-a="warm">🤲 Приласкать</button>`}
       <div class="subtle-row">
         <button class="link" data-a="rename">✏️ Переименовать</button>
-        <button class="link" data-a="reroll">🔄 Другая кошечка</button>
-        <button class="link" data-a="customOpen">🎨 Создать свою</button>
+        <button class="link" data-a="reroll">🔄 Другой котёнок</button>
+        <button class="link" data-a="customOpen">🎨 Собрать самому</button>
       </div>
     </div>
   </div>`;
@@ -264,7 +265,7 @@ function historyCard() {
   const h = S.state.history;
   if (!h) return '';
   const days = (a, b) => { const d = Math.max(0, Math.round(((b ?? Date.now()) - a) / 86400000)); return d < 1 ? 'меньше дня' : `${d} дн`; };
-  return `<div class="card"><h3>🧳 Где жила ${esc(S.state.pet.name)}</h3>
+  return `<div class="card"><h3>🧳 Где жил{|а} ${esc(S.state.pet.name)}</h3>
     <ul class="journey">${h.stays.map((st, i) => `<li><span class="dot">${st.to ? '🏠' : '📍'}</span><div><b>${esc(st.title)}</b> <span class="muted">· ${days(st.from, st.to)}${st.to ? '' : ' · сейчас'}</span>
       ${h.moves[i] ? `<div class="mv">🚚 Унёс(ла): ${h.moves[i].who ? `<b>${esc(h.moves[i].who)}</b>${h.moves[i].mine ? ' (это ты)' : ''}` : `🔒 секрет <button class="btn small star" data-a="reveal" data-v="${h.moves[i].id}">Узнать ⭐ ${MOVE.revealStars}</button>`}</div>` : ''}</div></li>`).join('')}</ul>
     <button class="btn secondary block" style="margin-top:8px" data-a="moveCat">🧳 Отнести в другую группу</button></div>`;
@@ -284,11 +285,11 @@ function petTab() {
     <div class="pet-wrap" data-a="poke">${petSVG(petData(pet), { size: 210 })}</div>
     <h2 class="pet-name">${esc(pet.name)}</h2>
     <div class="badges"><span class="badge">${STAGES[pet.stage].name}</span>${pet.branch ? `<span class="badge">${b.emoji} ${b.name}</span>` : ''}${pet.traits.map((t) => `<span class="badge" title="${esc(TRAITS[t]?.desc)}">${TRAITS[t]?.emoji} ${TRAITS[t]?.name}</span>`).join('')}</div>
-    <div class="badges">${pet.sleeping ? `<span class="badge">😴 спит ещё ${sleepLeft}</span>` : ''}${pet.offended ? '<span class="badge">😾 обиделась</span>' : ''}${pet.boosts.feast ? '<span class="badge">🎉 праздник</span>' : ''}</div>
+    <div class="badges">${pet.sleeping ? `<span class="badge">😴 спит ещё ${sleepLeft}</span>` : ''}${pet.offended ? '<span class="badge">😾 обидел{ся|ась}</span>' : ''}${pet.boosts.feast ? '<span class="badge">🎉 праздник</span>' : ''}</div>
     ${pet.medals.length ? `<div class="medals">${pet.medals.slice(-4).map((m) => `<span class="medal">${esc(m.label)}</span>`).join('')}</div>` : ''}
     <div class="xp"><div class="xp-bar"><i style="width:${xpPct}%"></i></div><div class="center muted" style="margin-top:3px">${pet.nextXp ? `${pet.xp} / ${pet.nextXp} опыта до «${STAGES[pet.stage + 1].name}»` : 'Максимальная стадия 🌟'}</div></div>
   </div>
-  ${pet.health < 70 ? `<div class="heal-banner"><span>${pet.health < 35 ? '🤒 Кошка болеет!' : '🤧 Кошке нездоровится'} Нужны лекарства от разных людей</span><button class="btn small" data-a="act" data-v="heal" ${lim.heal ? '' : 'disabled'}>💊 ${lim.heal}/${LIMITS.heal}</button></div>` : ''}
+  ${pet.health < 70 ? `<div class="heal-banner"><span>${pet.health < 35 ? '🤒 {Кот болеет|Кошка болеет}!' : '🤧 {Коту|Кошке} нездоровится'} Нужны лекарства от разных людей</span><button class="btn small" data-a="act" data-v="heal" ${lim.heal ? '' : 'disabled'}>💊 ${lim.heal}/${LIMITS.heal}</button></div>` : ''}
   <div class="card"><div class="needs">
     ${[['hunger', '🍗 Сытость'], ['mood', '😸 Настроение'], ['clean', '🚽 Лоток'], ['energy', '⚡ Энергия']].map(([k, l]) => `<div class="need"><div class="lbl"><span>${l}</span><span>${Math.round(pet[k])}</span></div>${bar(pet[k], needColor(pet[k]))}</div>`).join('')}
     <div class="need full"><div class="lbl"><span>❤️ Здоровье</span><span>${Math.round(pet.health)}</span></div>${bar(pet.health, needColor(pet.health))}</div>
@@ -299,7 +300,7 @@ function petTab() {
     ${act('pet', '🤲', 'Гладить', lim.pet, pet.offended)}
     ${act('litter', '🧹', 'Лоток', lim.litter, pet.clean < 30)}
   </div>
-  <p class="muted center" style="margin:-4px 0 12px">${pet.sleeping ? 'Спящую не кормят и не зовут играть. Погладить можно — но может проснуться 😾' : 'У каждого свои лимиты в день — заботьтесь всем чатом 💛'}</p>
+  <p class="muted center" style="margin:-4px 0 12px">${pet.sleeping ? '{Спящего|Спящую} не кормят и не зовут играть. Погладить можно — но может проснуться 😾' : 'У каждого свои лимиты в день — заботьтесь всем чатом 💛'}</p>
   ${favorites.length ? `<div class="card"><h3>💞 Кого больше всех любит ${esc(pet.name)}</h3><ul class="lb">${favorites.map((f, i) => `<li class="${f.user_id === S.me.user.id ? 'me' : ''}"><span class="pos">${['😻', '😺', '🐱'][i]}</span><span class="name">${esc(f.name)}</span><span class="sc">${f.affinity} 💗</span></li>`).join('')}</ul><p class="muted" style="margin:6px 0 0">Любовь растёт от заботы и откликов на «мяу». Любимчикам кошка чаще приносит подарки</p></div>` : ''}
   ${historyCard()}
   <div class="card"><h3>📜 Лента чата</h3>
@@ -324,7 +325,7 @@ function gamesTab() {
     <div class="muted" style="margin-top:8px">⏳ До конца недели: ${fmtLeft(t.endsAt - Date.now())} · в зачёт идут 5 лучших игроков чата</div>
   </div>
   <div class="games">${Object.entries(GAMES).map(([k, g]) => `<div class="card game-card"><div class="gem">${g.emoji}</div><div class="info"><b>${g.name}</b><div class="muted">${g.desc}</div><div class="muted">Твой рекорд недели: <b>${t.myBest[k] || 0}</b></div></div><button class="btn small" data-a="play" data-v="${k}">Играть</button></div>`).join('')}</div>
-  <p class="muted center">${left > 0 ? `Награды кошке (монеты, опыт, сила/ловкость): ещё ${left} из ${REWARDED_GAMES_PER_DAY} игр сегодня` : 'Награды на сегодня собраны — но очки в турнир идут всегда!'}</p>
+  <p class="muted center">${left > 0 ? `Награды {коту|кошке} (монеты, опыт, сила/ловкость): ещё ${left} из ${REWARDED_GAMES_PER_DAY} игр сегодня` : 'Награды на сегодня собраны — но очки в турнир идут всегда!'}</p>
   <div class="card"><h3>🌍 Топ чатов недели</h3><ul class="lb">${t.top.length ? t.top.map((r) => `<li class="${r.chat_id === myId ? 'me' : ''}"><span class="pos">${['🥇', '🥈', '🥉'][r.rank - 1] || r.rank}</span><span class="name">${esc(r.title)}</span><span class="muted">👥${r.players}</span><span class="sc">${r.score}</span></li>`).join('') : '<li class="muted">Никто ещё не играл — станьте первыми!</li>'}</ul></div>
   <div class="card"><h3>👥 Игроки вашего чата</h3><ul class="lb">${t.players.length ? t.players.map((p, i) => `<li class="${p.user_id === S.me.user.id ? 'me' : ''}"><span class="pos">${i + 1}</span><span class="name">${esc(p.name)}</span><span class="muted">${GAMES.catch.emoji}${p.catch} ${GAMES.power.emoji}${p.power}</span></li>`).join('') : '<li class="muted">Пока никто</li>'}</ul></div>
   ${t.lastWeek ? `<p class="muted center">Прошлая неделя: ${t.lastWeek.rank} место (${t.lastWeek.score} очков)</p>` : ''}`;
@@ -354,7 +355,7 @@ function fairTab() {
   </div>` : ''}
   <div class="card"><h3>📖 Как проходит выставка</h3>
     <p class="muted" style="margin:0">Весь месяц: записывайтесь и голосуйте в «Кто милее?». 1-го числа следующего месяца жюри подводит итоги по 4 категориям.<br><br>
-    🥇🥈🥉 Топ-3 по итоговому баллу — медали и 1000/600/400 🪙<br>✨🐾😸💞 Лучшая в каждой категории — свой титул и 250 🪙<br>❤️ «Народный любимец» — лидер голосования<br>Каждый участник получает 50 🪙. Медали навсегда остаются у кошки.</p></div>`;
+    🥇🥈🥉 Топ-3 по итоговому баллу — медали и 1000/600/400 🪙<br>✨🐾😸💞 Лучший в каждой категории — свой титул и 250 🪙<br>❤️ «Народный любимец» — лидер голосования<br>Каждый участник получает 50 🪙. Медали навсегда остаются у кошки.</p></div>`;
 }
 
 function voteBlock() {
@@ -379,7 +380,7 @@ function shopTab() {
   const kind = S.shopTab;
   const list = Object.entries(ITEMS).filter(([, it]) => it.kind === kind || (kind === 'tray' && it.kind === 'boost'));
   const hints = {
-    food: 'Деликатесы поднимают настроение и здоровье — а кошка запоминает, кто её угостил',
+    food: 'Деликатесы поднимают настроение и здоровье — а {кот запоминает, кто его|кошка запоминает, кто её} угостил',
     toy: 'С любимой игрушкой веселее, а ловкость растёт быстрее. Только со временем всё рвётся',
     tray: 'Хороший лоток пачкается медленнее — меньше «мяу, уберите!» и испорченных тапок',
     home: 'Мебель навсегда: меньше шалостей, крепче сон, лучше настроение',
@@ -402,7 +403,7 @@ function shopTab() {
     return `<div class="item2" style="--rc:${r.color}"><span class="em">${it.emoji}</span><div class="nfo"><b>${it.name}${it.pack ? ` ×${it.pack}` : ''}</b>
       <div class="rar">${r.name}</div><div class="muted">${esc(it.desc || '')}</div>${info ? `<div class="own">${info}</div>` : ''}</div>${btn}</div>`;
   }).join('')}</div>
-  <p class="muted center" style="margin-top:14px">🪙 Монетки общие для чата: за мини-игры, отклики на «мяу», турниры и выставку.<br>⭐ Покупки за звёзды — подарок кошке от тебя, весь чат увидит 💛</p>`;
+  <p class="muted center" style="margin-top:14px">🪙 Монетки общие для чата: за мини-игры, отклики на «мяу», турниры и выставку.<br>⭐ Покупки за звёзды — подарок {коту|кошке} от тебя, весь чат увидит 💛</p>`;
 }
 
 // ------------------------------------------------------------------ data loaders
@@ -430,7 +431,7 @@ const handlers = {
     const r = await api('/api/want', { chat: S.chat, id: Number(id) });
     S.state = r.state; hapticN('success'); render(); poke(); floatFx(r.done ? '😻' : '💗'); toast(r.toast);
   }),
-  buyStars: (id) => buyStars(id, '⭐ Спасибо! Подарок уже у кошки 😻'),
+  buyStars: (id) => buyStars(id, '⭐ Спасибо! Подарок уже у {кота|кошки} 😻'),
 
   setLook: (v) => {
     const [k, val] = v.split('|');
@@ -447,19 +448,20 @@ const handlers = {
     openSheet(`<h3>✏️ Как назовём?</h3><input class="name-input" id="newName" maxlength="20" value="${esc(pet.name)}">
       <button class="btn block" style="margin-top:12px" data-x="ok">Сохранить</button>`, (el) => {
       const inp = el.querySelector('#newName'); setTimeout(() => inp.focus(), 50);
-      el.querySelector('[data-x=ok]').onclick = () => guarded(async () => { S.state = await api('/api/restyle', { chat: S.chat, name: inp.value }); closeSheet(); render(); toast(`Теперь её зовут ${S.state.pet.name} 💕`); });
+      el.querySelector('[data-x=ok]').onclick = () => guarded(async () => { S.state = await api('/api/restyle', { chat: S.chat, name: inp.value }); closeSheet(); render(); toast(`Теперь {его|её} зовут ${S.state.pet.name} 💕`); });
     });
   },
-  customOpen: () => { S.ctor = { look: { ...S.state.pet.look } }; haptic(); render(); window.scrollTo(0, 0); },
+  customOpen: () => { S.ctor = { look: { ...S.state.pet.look }, gender: S.state.pet.gender }; haptic(); render(); window.scrollTo(0, 0); },
   customCancel: () => { S.ctor = null; render(); },
-  customSave: () => guarded(async () => { S.state = await api('/api/restyle', { chat: S.chat, look: S.ctor.look }); S.ctor = null; S.jump = true; hapticN('success'); render(); window.scrollTo(0, 0); }),
+  setGender: (v) => { S.ctor.gender = v; haptic(); render(); },
+  customSave: () => guarded(async () => { S.state = await api('/api/restyle', { chat: S.chat, look: S.ctor.look, gender: S.ctor.gender }); S.ctor = null; S.jump = true; hapticN('success'); render(); window.scrollTo(0, 0); }),
   reveal: (id) => buyStars(`reveal:${id}`, '🔓 Раскрыто!'),
   moveCat: () => guarded(async () => {
     const pet = S.state.pet;
     const mv = S.state.move;
     const { targets } = await api(`/api/move/targets?chat=${S.chat}`);
     openSheet(`<h3>🧳 Переезд в другую группу</h3>
-      <p class="muted" style="margin-top:-4px">Кошка переедет со всеми вещами, монетками и медалями. Здесь станет пусто — можно будет взять нового котёнка. В каждой группе — только одна кошка.</p>
+      <p class="muted" style="margin-top:-4px">{Кот переедет|Кошка переедет} со всеми вещами, монетками и медалями. Здесь станет пусто — можно будет взять нового котёнка. В каждой группе — только одна кошка.</p>
       <p class="muted">🤫 Чаты не узнают, что это ты… если кто-то не заплатит ⭐, чтобы узнать.</p>
       ${!mv.ok ? `<div class="heal-banner">${esc(mv.reason)}</div>` : ''}
       ${targets.length ? targets.map((t) => `<button class="food" data-to="${t.chat_id}" ${t.busy || !mv.ok ? 'disabled' : ''}><span class="em">${t.busy ? '🐈' : '🏠'}</span><div style="flex:1"><b>${esc(t.title)}</b><div class="muted">${t.busy ? `там уже живёт ${esc(t.pet_name || 'кошка')}` : 'свободно — можно переехать'}</div></div></button>`).join('')
@@ -470,7 +472,7 @@ const handlers = {
       el.querySelector('[data-x=add]').onclick = () => handlers.addToGroup();
       el.querySelectorAll('[data-to]').forEach((b) => { b.onclick = () => {
         const title = b.querySelector('b').textContent;
-        el.innerHTML = `<h3>Точно унести кошку в «${esc(title)}»?</h3><p class="muted">Вернуть можно будет не раньше чем через ${MOVE.cooldownHours} ч.</p>
+        el.innerHTML = `<h3>Точно унести {кота|кошку} в «${esc(title)}»?</h3><p class="muted">Вернуть можно будет не раньше чем через ${MOVE.cooldownHours} ч.</p>
           <div class="row"><button class="btn secondary" style="flex:1" data-y="no">Остаться</button><button class="btn" style="flex:1" data-y="yes">🧳 Унести</button></div>`;
         el.querySelector('[data-y=no]').onclick = closeSheet;
         el.querySelector('[data-y=yes]').onclick = () => guarded(async () => {
@@ -486,7 +488,7 @@ const handlers = {
   warm: () => guarded(async () => {
     const r = await api('/api/warm', { chat: S.chat });
     S.state = r.state; hapticN('success'); render();
-    toast(r.hatched ? '🏠 Приютили! Теперь это кошка чата' : `🤲 Мрр! ${r.warmers}/${r.need}`);
+    toast(r.hatched ? '🏠 Приютили! Теперь это {кот|кошка} чата' : `🤲 Мрр! ${r.warmers}/${r.need}`);
   }),
   shareEgg: () => share(`🥺 К нашему чату прибился котёнок «${S.state.pet.name}»! Зайди приласкать — нужно, чтобы он решился остаться 🐈`),
   shareFair: () => share('🐈 Заведи кошку своему чату и приходи на кошачью выставку!'),

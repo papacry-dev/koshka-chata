@@ -70,6 +70,7 @@ export function openDb(file = config.dbPath) {
       last_gift INTEGER NOT NULL DEFAULT 0,
       last_nap_post INTEGER NOT NULL DEFAULT 0,
       last_moved_at INTEGER NOT NULL DEFAULT 0,
+      gender TEXT NOT NULL DEFAULT 'f',          -- f кошка | m кот
       equipped TEXT NOT NULL DEFAULT '{}',      -- slot -> item id
       medals TEXT NOT NULL DEFAULT '[]',        -- [{type, label, period}]
       stat_month TEXT NOT NULL DEFAULT '',
@@ -215,6 +216,7 @@ export function openDb(file = config.dbPath) {
     if (!cols.includes(col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
   };
   addColumn('pets', 'last_moved_at', 'INTEGER NOT NULL DEFAULT 0');
+  addColumn('pets', 'gender', "TEXT NOT NULL DEFAULT 'f'");
   return db;
 }
 

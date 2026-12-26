@@ -11,9 +11,9 @@ export function installTravel(Game) {
     moveCheck(pet, userId, now = Date.now()) {
       if (!pet || pet.status !== 'alive') return { ok: false, reason: 'Котёнка ещё не приютили — его пока нельзя уносить' };
       const left = pet.last_moved_at + MOVE.cooldownHours * HOUR - now;
-      if (left > 0) return { ok: false, reason: `Кошка только что переехала и привыкает. Можно снова через ${Math.ceil(left / HOUR)} ч` };
+      if (left > 0) return { ok: false, reason: `Только что переехали, ещё привыкает. Можно снова через ${Math.ceil(left / HOUR)} ч` };
       const aff = this.db.prepare('SELECT affinity FROM members WHERE chat_id = ? AND user_id = ?').get(pet.chat_id, userId)?.affinity || 0;
-      if (aff < MOVE.minAffinity) return { ok: false, reason: `Кошка не идёт на руки к малознакомым 😼 Подружись с ней: корми, гладь, откликайся на «мяу» (любовь ${Math.floor(aff)} из ${MOVE.minAffinity})` };
+      if (aff < MOVE.minAffinity) return { ok: false, reason: `К малознакомым на руки не идут 😼 Сначала подружитесь: корми, гладь, откликайся на «мяу» (любовь ${Math.floor(aff)} из ${MOVE.minAffinity})` };
       return { ok: true };
     },
 
@@ -29,7 +29,7 @@ export function installTravel(Game) {
         const pet = this.getPet(fromChat);
         const chk = this.moveCheck(pet, userId);
         if (!chk.ok) fail(chk.reason);
-        if (this.loadPet(toChat)) fail('В той группе уже есть кошка — одна кошка на группу');
+        if (this.loadPet(toChat)) fail('В той группе уже есть питомец — одна кошка на группу');
         const to = this.getChat(toChat);
         if (!to) fail('Бота нет в той группе — сначала добавьте его туда');
         const from = this.getChat(fromChat);
@@ -42,7 +42,7 @@ export function installTravel(Game) {
         const open = this.openWant(fromChat);
         if (open) {
           this.db.prepare(`UPDATE wants SET status = 'failed', closed_at = ? WHERE id = ?`).run(now, open.id);
-          if (open.message_id) this.edit(fromChat, open.message_id, `🐈 ${pet.name}: ${open.text}\n\n🧳 Кошку унесли в другую группу.`, {});
+          if (open.message_id) this.edit(fromChat, open.message_id, `🐈 ${pet.name}: ${open.text}\n\n🧳 {Кота|Кошку} унесли в другую группу.`, { gender: pet.gender });
         }
         pet.chat_id = toChat;
         pet.last_moved_at = now;
@@ -54,8 +54,8 @@ export function installTravel(Game) {
         this.addAffinity(toChat, userId, 5);
 
         const stays = this.petHistory(pet, null).stays.length;
-        this.notify(fromChat, `🧳 Кошку ${pet.name} унесли в другую группу — «${to.title}»!\n\nКто унёс — секрет 🤫 Узнать можно в игре за ⭐. А у вас теперь пусто: можно взять нового котёнка.`, { button: 'Узнать, кто унёс' });
-        this.notify(toChat, `📦 К вам принесли кошку ${pet.name}!\n\n${stays > 2 ? `Она уже пожила в ${stays - 1} группах.` : `Раньше она жила в «${from?.title || 'другом чате'}».`} Кто принёс — секрет 🤫\nОна пока никого тут не знает: гладьте, кормите и откликайтесь на «мяу», чтобы подружиться.`, { button: 'Познакомиться' });
+        this.notify(fromChat, `🧳 {Кота|Кошку} ${pet.name} унесли в другую группу — «${to.title}»!\n\nКто унёс — секрет 🤫 Узнать можно в игре за ⭐. А у вас теперь пусто: можно взять нового котёнка.`, { button: 'Узнать, кто унёс', gender: pet.gender });
+        this.notify(toChat, `📦 К вам принесли {кота|кошку} ${pet.name}!\n\n${stays > 2 ? `{Он|Она} уже пожил{|а} в ${stays - 1} группах.` : `Раньше {он жил|она жила} в «${from?.title || 'другом чате'}».`} Кто принёс — секрет 🤫\n{Он|Она} пока никого тут не знает: гладьте, кормите и откликайтесь на «мяу», чтобы подружиться.`, { button: 'Познакомиться', gender: pet.gender });
         return { ok: true, to: toChat };
       });
     },
@@ -100,7 +100,7 @@ export function installTravel(Game) {
       const id = `r${crypto.randomBytes(9).toString('hex')}`;
       this.db.prepare('INSERT INTO purchases (id, chat_id, user_id, item, stars, created_at) VALUES (?, ?, ?, ?, ?, ?)')
         .run(id, chatId, userId, `reveal:${moveId}`, MOVE.revealStars, Date.now());
-      return { id, amount: MOVE.revealStars, title: 'Кто унёс кошку?', description: `Узнать, кто перенёс кошку из «${m.from_title}» в «${m.to_title}». Увидишь только ты.` };
+      return { id, amount: MOVE.revealStars, title: 'Кто унёс питомца?', description: `Узнать, кто перенёс питомца из «${m.from_title}» в «${m.to_title}». Увидишь только ты.` };
     },
   });
 }
