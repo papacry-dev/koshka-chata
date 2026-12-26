@@ -379,9 +379,9 @@ function shopTab() {
   const kind = S.shopTab;
   const list = Object.entries(ITEMS).filter(([, it]) => it.kind === kind || (kind === 'tray' && it.kind === 'boost'));
   const hints = {
-    food: 'Сухой корм всегда бесплатный. Деликатесы поднимают настроение и здоровье — и кошка запоминает, кто её угостил',
-    toy: 'Бумажный шарик всегда бесплатный. Хорошие игрушки радуют сильнее и тренируют ловкость, но со временем рвутся',
-    tray: 'Простой лоток бесплатный. Лоток получше пачкается медленнее — меньше «мяу, уберите!» и испорченных тапок',
+    food: 'Деликатесы поднимают настроение и здоровье — а кошка запоминает, кто её угостил',
+    toy: 'С любимой игрушкой веселее, а ловкость растёт быстрее. Только со временем всё рвётся',
+    tray: 'Хороший лоток пачкается медленнее — меньше «мяу, уберите!» и испорченных тапок',
     home: 'Мебель навсегда: меньше шалостей, крепче сон, лучше настроение',
     wear: 'Наряд даёт баллы в категории «Красота» на выставке',
   };
@@ -394,7 +394,7 @@ function shopTab() {
     const info = ownedInfo(pet, id, it);
     const permanentOwned = ['wear', 'home', 'tray'].includes(it.kind) && pet.items.includes(id) || (it.kind === 'toy' && pet.toys[id] === -1);
     let btn;
-    if (!it.price) btn = '<span class="free">Бесплатно</span>';
+    if (!it.price) btn = '<span class="free">✅ Есть</span>';
     else if (it.kind === 'wear' && permanentOwned) { const on = eq[it.slot] === id; btn = `<button class="btn small ${on ? 'secondary' : 'green'}" data-a="equip" data-v="${id}|${on ? 0 : 1}">${on ? 'Снять' : 'Надеть'}</button>`; }
     else if (permanentOwned) btn = '<span class="free">✅ Есть</span>';
     else if (it.price.coins) btn = `<button class="btn small" data-a="buy" data-v="${id}" ${pet.coins < it.price.coins ? 'disabled' : ''}>🪙 ${it.price.coins}</button>`;
