@@ -67,7 +67,7 @@
   position: absolute;
   left: 48%;
   bottom: 19.7%;
-  width: min(101cqw, calc((var(--base-height) * .803 - 40cqw) * 1.2));
+  width: min(101cqw, calc((var(--base-height) * .803 - 47cqw) * 1.2));
   transform: translate(-50%, 8.1081%);
   touch-action: pan-y;
   pointer-events: none;
@@ -116,7 +116,7 @@
 .room-identity {
   top: calc(var(--safe) + 13.5cqw);
   left: 4cqw;
-  max-width: 64cqw;
+  max-width: 45cqw;
   padding: 1.45cqw 4cqw 1.45cqw 1.5cqw;
   color: #886569;
   font-size: 2.9cqw;
@@ -124,6 +124,7 @@
   line-height: 1.35;
 }
 .room-identity > div { min-width: 0 }
+.room-identity .pet-name + div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .room-identity .pet-name {
   font-size: 5.1cqw;
   color: var(--ink);
@@ -141,6 +142,7 @@
   box-shadow: inset 0 -2px 0 #cf416653;
 }
 .room-clock {
+  display: none; /* the level stands here; the light in the window shows the time */
   top: 14.5cqw;
   right: 4cqw;
   padding: 0 3cqw 0 2.5cqw;
@@ -151,8 +153,9 @@
 }
 .room-clock svg { width: 5.8cqw }
 .room-speech {
+  z-index: 1;
   left: 50%;
-  top: 29cqw;
+  top: 40.5cqw;
   transform: translateX(-50%) rotate(-3deg);
   padding: 2.3cqw 4.2cqw;
   border-radius: 6cqw;
@@ -215,3 +218,50 @@
 @media (prefers-reduced-motion: reduce) {
   .live-screen *, .live-screen *::before, .live-screen *::after { transition: none !important; animation: none !important }
 }
+
+/* ---------- tapping (clicker.js) ---------- */
+.click-hud { position: absolute; z-index: 2; inset: var(--safe) 0 auto; pointer-events: none }
+.click-level {
+  position: absolute;
+  top: 13.5cqw;
+  right: 4cqw;
+  width: 45cqw;
+  min-height: 12.9cqw;
+  padding: 1.6cqw 3.6cqw 1.4cqw;
+  border-radius: 5cqw;
+  background: var(--cream);
+  box-shadow: var(--pill);
+  color: var(--ink);
+  line-height: 1.25;
+}
+.click-level > div { display: flex; justify-content: space-between; align-items: baseline; font-size: 2.9cqw; font-weight: 700; color: #886569; white-space: nowrap }
+.click-level b { font-size: 4.2cqw; font-weight: 900; color: var(--ink) }
+.click-level small { display: block; font-size: 2.8cqw; font-weight: 700; color: #886569; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.click-bar { display: block; height: 2cqw; margin: .5cqw 0; border-radius: 1cqw; background: #ead9cb; overflow: hidden }
+.click-bar > i { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg,#ff9f6d,#f1537d); transition: width .25s }
+.click-count { position: absolute; top: 28.2cqw; left: 0; right: 0; text-align: center; line-height: 1; color: #fff; white-space: nowrap; -webkit-text-stroke: 1.5cqw #57304d; paint-order: stroke fill }
+.click-count b { font-size: 10.5cqw; font-weight: 900; letter-spacing: -.2cqw; font-variant-numeric: tabular-nums }
+.click-count small { margin-left: 1.4cqw; font-size: 4.4cqw; font-weight: 900 }
+.click-row { display: flex; gap: 3cqw; align-items: center; margin-bottom: 3.6cqw; color: var(--ink); font-family: ui-rounded, "SF Pro Rounded", "Avenir Next", -apple-system, system-ui, sans-serif }
+.click-energy { flex: 1; font-size: 3.4cqw; font-weight: 800; font-variant-numeric: tabular-nums }
+.click-energy > div { display: flex; justify-content: space-between; white-space: nowrap }
+.click-power { color: #c8325e }
+.click-energy .click-bar { height: 2.8cqw }
+.click-energy .click-bar > i { background: linear-gradient(90deg,#ffd23d,#ff9f1c) }
+.click-energy.empty { animation: click-shake .3s }
+.click-up { position: relative; flex-shrink: 0; min-height: 44px; padding: 0 4cqw; border-radius: 4.4cqw; font-weight: 900; font-size: 3.7cqw; color: #fff; background: linear-gradient(160deg,#9b7bff,#7350e0); box-shadow: inset 0 .5cqw 0 #ffffff55, 0 1cqw 0 #5636b4 }
+.click-up:active { transform: translateY(.8cqw); box-shadow: 0 .2cqw 0 #5636b4 }
+.click-up > i { position: absolute; top: -5px; right: -3px; width: 15px; height: 15px; border-radius: 50%; background: #ff3b5c; border: 2px solid #fff }
+.click-up > i[hidden] { display: none }
+.click-fx { position: absolute; z-index: 3; transform: translate(-50%,-50%); font: 900 8cqw/1 ui-rounded, "SF Pro Rounded", system-ui, sans-serif; color: #ff4d7d; -webkit-text-stroke: 1.3cqw #fff; paint-order: stroke fill; pointer-events: none; white-space: nowrap; animation: click-fly .85s ease-out forwards }
+.click-fx.gold { font-size: 13cqw; color: #f59a00 }
+.room-stage .gold-paw { position: absolute; z-index: 4; width: 15cqw; height: 15cqw; border-radius: 50%; background: radial-gradient(circle at 35% 28%,#fff6b8,#ffc928 45%,#f08c00); box-shadow: 0 0 0 1cqw #fff8, 0 0 7cqw #ffd84d; animation: click-gold .7s ease-in-out infinite alternate }
+.gold-paw svg { fill: #fff; padding: 2.6cqw }
+.click-levelup { position: absolute; z-index: 5; left: 50%; top: 42%; transform: translate(-50%,-50%); display: flex; flex-direction: column; align-items: center; gap: 1cqw; width: max-content; max-width: 88%; padding: 4cqw 7cqw; border-radius: 7cqw; background: linear-gradient(160deg,#ff9f6d,#f1537d); border: 1cqw solid #fff; box-shadow: 0 3cqw 10cqw #54223966; color: #fff; text-align: center; font-weight: 800; pointer-events: none; animation: click-pop 2.6s both }
+.click-levelup b { font-size: 8cqw; font-weight: 900 }
+.click-levelup span { font-size: 4.6cqw }
+.click-levelup small { font-size: 3.5cqw }
+@keyframes click-fly { from { transform: translate(-50%,-50%) scale(.6) } 20% { transform: translate(-50%,-90%) scale(1.15) } to { transform: translate(-50%,-330%); opacity: 0 } }
+@keyframes click-shake { 25% { transform: translateX(-5px) } 75% { transform: translateX(5px) } }
+@keyframes click-gold { from { transform: scale(.92) rotate(-7deg) } to { transform: scale(1.1) rotate(7deg) } }
+@keyframes click-pop { 0% { transform: translate(-50%,-50%) scale(.3); opacity: 0 } 12% { transform: translate(-50%,-50%) scale(1.1); opacity: 1 } 20%,88% { transform: translate(-50%,-50%); opacity: 1 } 100% { transform: translate(-50%,-70%); opacity: 0 } }

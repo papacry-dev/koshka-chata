@@ -210,6 +210,27 @@ export function openDb(file = config.dbPath) {
       PRIMARY KEY (user_id, move_id)
     );
 
+    -- tapping (src/clicker.js): one counter per cat, energy per person and chat
+    CREATE TABLE IF NOT EXISTS clicker (
+      pet_id INTEGER PRIMARY KEY,
+      purrs INTEGER NOT NULL,                 -- can be spent
+      total INTEGER NOT NULL,                 -- ever earned, gives the level
+      paw INTEGER NOT NULL,
+      stamina INTEGER NOT NULL,
+      motor INTEGER NOT NULL,
+      idle_at INTEGER NOT NULL                -- purrs made on its own are counted from here
+    );
+    CREATE TABLE IF NOT EXISTS clicker_users (
+      pet_id INTEGER NOT NULL,
+      chat_id INTEGER NOT NULL,
+      user_id INTEGER NOT NULL,
+      energy REAL NOT NULL,
+      energy_at INTEGER NOT NULL,
+      taps INTEGER NOT NULL,
+      golden_at INTEGER NOT NULL,             -- the next golden paw is not given before
+      PRIMARY KEY (pet_id, chat_id, user_id)
+    );
+
     CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);
     -- people who pressed Start in the bot's private chat: they get game news there
     CREATE TABLE IF NOT EXISTS subscribers (user_id INTEGER PRIMARY KEY, name TEXT, source TEXT, created_at INTEGER NOT NULL, active INTEGER NOT NULL DEFAULT 1);

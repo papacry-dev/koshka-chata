@@ -1,6 +1,7 @@
 import { petSVG } from './pet.js';
 import { catSVG, poseFor } from './cat-live.js';
 import { runGame } from './games.js';
+import { createClicker, clickHud, clickRow } from './clicker.js';
 import { catSfx, sound } from './sfx.js';
 import {
   LOOK, LOOK_LABELS, randomLook, randomName, randomGender, g, MOVE, ITEMS, SHOP_TABS, RARITY, TRAITS, WANTS, LIMITS, STAGES, HABITS, BRANCHES, GAMES, GROW_DAYS, breedInfo, FAIR_CATEGORIES, FAIR_WEIGHTS, REWARDED_GAMES_PER_DAY,
@@ -48,7 +49,7 @@ async function api(path, body) {
     const uid = qs.get('uid') || '1';
     headers['x-dev-user'] = `${uid}:${encodeURIComponent(qs.get('name') || `Игрок ${uid}`)}`;
   }
-  const res = await fetch(path, { method: body ? 'POST' : 'GET', headers, body: body ? JSON.stringify(body) : undefined });
+  const res = await fetch(path, { method: body ? 'POST' : 'GET', headers, body: body ? JSON.stringify(body) : undefined, keepalive: path === '/api/tap' });
   const data = await res.json().catch(() => ({ error: 'Сеть недоступна' }));
   if (!res.ok) { const e = new Error(data.error || 'Ошибка'); e.status = res.status; throw e; }
   return data;
@@ -139,6 +140,11 @@ async function loadState() {
 // ------------------------------------------------------------------ render dispatcher (keeps scroll positions)
 let liveRoom;
 let taps = 0, tapAt = 0;
+const clicker = createClicker({
+  api, toast, haptic, hapticN, openSheet,
+  chat: () => S.chat, state: () => S.state, reload: () => loadState(),
+  onGold: () => catSfx.coin(),
+});
 
 function startRoom(host, pet) {
   const room = liveRoom = { host, id: pet.id };
@@ -192,7 +198,7 @@ function render(reaction) {
     // Keep the room connected, including pointer capture and the animation clock.
     const next = document.createElement('template');
     next.innerHTML = html;
-    for (const selector of ['.topbar', '.room-identity', '.pet-panel']) {
+    for (const selector of ['.topbar', '.room-identity', '.click-hud', '.pet-panel']) {
       $app.querySelector(selector).replaceWith(next.content.querySelector(selector));
     }
     try {
@@ -210,12 +216,13 @@ function render(reaction) {
   document.querySelectorAll('[data-keep]').forEach((el) => { if (keep[el.dataset.keep]) el.scrollLeft = keep[el.dataset.keep]; });
   window.scrollTo(0, y);
   bind();
+  clicker.sync();
 }
 
 // event delegation: data-a="action" data-v="value"
 function bind(root = $app) {
   root.querySelectorAll('[data-a]').forEach((el) => {
-    el.onclick = (e) => { e.stopPropagation(); handlers[el.dataset.a]?.(el.dataset.v, el); };
+    el.onclick = (e) => { e.stopPropagation(); handlers[el.dataset.a]?.(el.dataset.v, el, e); };
   });
 
 }
@@ -447,8 +454,10 @@ function petTab() {
       <div><h2 class="pet-name${pet.name.length > 10 ? ' long' : ''}">${esc(pet.name)}</h2>
       <div>${STAGES[pet.stage].name} · ${ageText(age.days)}</div></div>
     </div>
+    ${clickHud()}
   </section>
   <div class="pet-panel">
+  ${clickRow()}
   ${wantBanner(pet)}
   <div class="actions">
     ${act('feed', '🍗', 'Кормить', lim.feed, pet.hunger < 30)}
@@ -605,20 +614,16 @@ const handlers = {
     tg?.openTelegramLink ? tg.openTelegramLink(url) : window.open(url);
   },
   tab: (v) => { S.tab = v; haptic(); if (v === 'games') S.tour = null; if (v === 'fair') { S.fair = null; S.pair = null; } render(); window.scrollTo(0, 0); },
-  // Tapping is free play: no coins, no needs, nothing is sent to the server.
-  poke: () => {
+  upgrades: () => { haptic(); clicker.sheet(); },
+  // Tapping earns purrs (clicker.js), never coins or needs.
+  poke: (_v, _el, event) => {
     const now = Date.now(), pet = S.state.pet;
     taps = now - tapAt < 1200 ? taps + 1 : 1;
     tapAt = now;
     poke(); haptic(taps % 10 ? 'soft' : 'medium');
     if (taps < 4 || taps % 5 === 0) catSfx.tap(pet);
     if (pet.status !== 'alive') return;
-    if (pet.sleeping) return floatFx('💤');
-    if (taps % 10 === 0) {
-      liveRoom?.controller?.update(pet, 'pet');
-      return floatFx(`😻 ×${taps}`);
-    }
-    floatFx(taps > 3 ? `💗 ×${taps}` : ['💗', 'мрр', '✨', 'мяу'][Math.floor(Math.random() * 4)]);
+    if (clicker.tap(event) && taps % 10 === 0 && !pet.sleeping) liveRoom?.controller?.update(pet, 'pet');
   },
   shopTab: (v) => { S.shopTab = v; haptic(); render(); },
   createPair: () => guarded(async () => {

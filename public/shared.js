@@ -263,3 +263,22 @@ export const FAIR_CATEGORIES = {
   friendship: { name: 'Любовь чата', emoji: '💞', desc: 'Сколько разных людей заботились в этом месяце' },
 };
 export const FAIR_WEIGHTS = { beauty: 0.3, fitness: 0.25, joy: 0.3, friendship: 0.15 };
+
+// ---------- tapping: levels by purrs ever earned, upgrades bought by the whole chat (src/clicker.js) ----------
+export const CLICK_LEVELS = [
+  { from: 0, name: 'Присматривается' },
+  { from: 100, name: 'Подставляет ушко' },
+  { from: 500, name: 'Тёплый бок' },
+  { from: 2000, name: 'Трётся о ноги' },
+  { from: 8000, name: 'Спит на клавиатуре' },
+  { from: 30000, name: 'Пузо не ловушка' },
+  { from: 100000, name: 'Хозяйская подушка' },
+  { from: 400000, name: 'Мурчит на весь дом' },
+  { from: 1500000, name: 'Трактор' },
+  { from: 5000000, name: 'Божество чата' },
+];
+export const CLICK_UPGRADES = {
+  paw: { emoji: '🤲', name: 'Мягкая ладонь', desc: '+1 мурр за каждый тап', cost: 50, growth: 1.6, step: 1, max: 30 },
+  stamina: { emoji: '⚡', name: 'Терпение', desc: '+100 энергии каждому', cost: 80, growth: 1.8, step: 100, max: 10 },
+  motor: { emoji: '🛋️', name: 'Моторчик', desc: 'Мурчит без вас: +60 в час, до 3 часов', cost: 120, growth: 1.6, step: 60, max: 30 },
+};

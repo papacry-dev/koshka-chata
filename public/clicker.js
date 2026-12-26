@@ -1,0 +1,209 @@
+// The tapping layer of the pet tab: counter, level, energy, upgrades, golden paw.
+// Numbers change at once on the screen; taps go to the server in batches and the server's answer wins.
+import { CLICK_LEVELS, CLICK_UPGRADES } from './shared.js';
+
+const BATCH_MS = 1500;
+const MAX_BATCH = 100;
+const GOLD_SHOWN = 9000;
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+export function big(n) {
+  const short = (v, unit) => `${(Math.floor(v * 10) / 10).toLocaleString('ru-RU')} ${unit}`;
+  if (n >= 1e9) return short(n / 1e9, 'млрд');
+  if (n >= 1e6) return short(n / 1e6, 'млн');
+  if (n >= 1e5) return short(n / 1e3, 'тыс');
+  return Math.floor(n).toLocaleString('ru-RU');
+}
+
+export const clickHud = () => `<div class="click-hud">
+  <div class="click-level"><div><b data-c="level"></b><span data-c="left"></span></div><i class="click-bar"><i data-c="progress"></i></i><small data-c="title"></small></div>
+  <div class="click-count"><b data-c="purrs"></b><small>мурр</small></div>
+</div>`;
+export const clickRow = () => `<div class="click-row">
+  <div class="click-energy"><div><span>⚡ <b data-c="energy"></b></span><span class="click-power"><span data-c="power"></span> за тап</span></div><i class="click-bar"><i data-c="energybar"></i></i></div>
+  <button class="click-up" data-a="upgrades">⬆️ Улучшить<i data-c="can" hidden></i></button>
+</div>`;
+
+/** @param io {api, chat(): current chat id, state(): last server state, toast, haptic, hapticN, openSheet, onGold} */
+export function createClicker(io) {
+  let base = null, at = 0, chat = null, cat = null;
+  let waiting = 0, sending = 0; // taps the server has not answered for yet
+  let timer, goldTimer, inFlight = null, level = null;
+
+  const stage = () => document.querySelector('.room-stage');
+  const unsent = () => waiting + sending;
+  const energy = () => Math.max(0, Math.min(base.energyMax, base.energy + (Date.now() - at) * base.energyMax / base.refill) - unsent());
+  const purrs = () => base.purrs + unsent() * base.power;
+
+  function adopt(view, sameCat = true) {
+    base = view; at = Date.now();
+    if (sameCat && level && view.level > level) celebrate();
+    level = view.level;
+  }
+
+  function paint() {
+    if (!base) return;
+    const put = (key, fn) => document.querySelectorAll(`[data-c="${key}"]`).forEach(fn);
+    const text = (key, v) => put(key, (el) => { if (el.textContent !== v) el.textContent = v; });
+    const total = base.total + unsent() * base.power;
+    text('purrs', big(purrs()));
+    text('power', `+${big(base.power)}`);
+    text('level', `Ур. ${base.level}`);
+    text('title', CLICK_LEVELS[base.level - 1].name);
+    text('left', base.next ? `ещё ${big(Math.max(0, base.next - total))}` : 'максимум');
+    put('progress', (el) => { el.style.width = `${base.next ? Math.min(100, (total - base.from) / (base.next - base.from) * 100) : 100}%`; });
+    text('energy', `${Math.floor(energy())} / ${base.energyMax}`);
+    put('energybar', (el) => { el.style.width = `${energy() / base.energyMax * 100}%`; });
+    put('can', (el) => { el.hidden = !Object.values(base.upgrades).some((u) => u.cost !== null && u.cost <= purrs()); });
+  }
+
+  /** Call after every render: picks up the state and fills the numbers. */
+  function sync() {
+    const state = io.state();
+    const view = state?.clicker;
+    if (!view) { flush(); base = level = cat = null; clearTimeout(goldTimer); goldTimer = null; return; }
+    if (chat !== io.chat() || cat !== state.pet.id) {
+      flush();
+      waiting = 0; level = null;
+      chat = io.chat(); cat = state.pet.id;
+      clearTimeout(goldTimer); goldTimer = null;
+    }
+    if (view !== base) adopt(view);
+    paint();
+    if (base.idle > 0 && !inFlight) flush({ claim: true });
+    planGold(base.goldenIn);
+  }
+
+  function fx(x, y, text, cls = '') {
+    const host = stage();
+    if (!host) return;
+    const old = host.querySelectorAll('.click-fx');
+    if (old.length > 14) old[0].remove();
+    const box = host.getBoundingClientRect();
+    const el = document.createElement('div');
+    el.className = `click-fx ${cls}`;
+    el.textContent = text;
+    el.style.left = `${Math.max(30, Math.min(box.width - 30, x - box.left + Math.random() * 24 - 12))}px`;
+    el.style.top = `${y - box.top}px`;
+    host.appendChild(el);
+    setTimeout(() => el.remove(), 850);
+  }
+
+  /** @returns false when the person has no energy left */
+  function tap(event) {
+    if (!base) return true;
+    const box = document.querySelector('.live-actor')?.getBoundingClientRect();
+    // a tap from the keyboard has no coordinates
+    const x = event?.clientX || (box ? box.left + box.width / 2 : 0);
+    const y = event?.clientY || (box ? box.top + box.height / 3 : 0);
+    if (energy() < 1) {
+      fx(x, y, '💤');
+      const row = document.querySelector('.click-energy');
+      row?.classList.remove('empty'); void row?.offsetWidth; row?.classList.add('empty');
+      return false;
+    }
+    waiting += 1;
+    fx(x, y, `+${big(base.power)}`);
+    paint();
+    if (waiting >= MAX_BATCH) flush();
+    else timer ??= setTimeout(flush, BATCH_MS);
+    return true;
+  }
+
+  async function flush({ golden = false, claim = false } = {}) {
+    clearTimeout(timer); timer = null;
+    while (inFlight) await inFlight;
+    if (!chat || (!waiting && !golden && !claim)) return null;
+    const to = chat, n = Math.min(waiting, MAX_BATCH);
+    waiting -= n; sending = n;
+    const job = (async () => {
+      try {
+        const r = await io.api('/api/tap', { chat: to, n, golden });
+        if (to !== chat || !base) return r;
+        sending = 0;
+        io.state().clicker = r.clicker;
+        adopt(r.clicker);
+        if (r.idle >= 5) io.toast(`😽 Намурчал{|а} без вас: +${big(r.idle)}`);
+        return r;
+      } catch (e) {
+        if (to === chat) io.toast(e.message);
+        return null;
+      } finally { sending = 0; }
+    })();
+    inFlight = job;
+    const r = await job;
+    inFlight = null;
+    paint();
+    if (waiting) timer ??= setTimeout(flush, BATCH_MS);
+    return r;
+  }
+
+  function planGold(wait) {
+    if (goldTimer || document.querySelector('.gold-paw')) return;
+    goldTimer = setTimeout(() => {
+      goldTimer = null;
+      const host = stage();
+      if (!host || document.hidden || !base) return planGold(20e3);
+      const el = document.createElement('button');
+      el.className = 'gold-paw';
+      el.type = 'button';
+      el.setAttribute('aria-label', 'Золотая лапка');
+      el.innerHTML = '<svg viewBox="-20 -20 40 40" aria-hidden="true"><use href="#room-paw"/></svg>';
+      el.style.left = `${Math.random() < 0.5 ? 6 + Math.random() * 6 : 78 + Math.random() * 6}%`;
+      el.style.top = `${46 + Math.random() * 20}%`;
+      const gone = setTimeout(() => { el.remove(); planGold(40e3); }, GOLD_SHOWN);
+      el.onclick = async (e) => {
+        e.stopPropagation();
+        clearTimeout(gone); el.remove();
+        io.hapticN('success');
+        const { clientX: x, clientY: y } = e;
+        const r = await flush({ golden: true });
+        if (r?.gold) { fx(x, y, `+${big(r.gold)}`, 'gold'); io.onGold?.(); }
+        planGold(r?.clicker.goldenIn ?? 60e3);
+      };
+      host.appendChild(el);
+    }, wait + 8e3 + Math.random() * 15e3);
+  }
+
+  function celebrate() {
+    const host = stage();
+    if (!host) return;
+    host.querySelector('.click-levelup')?.remove();
+    const el = document.createElement('div');
+    el.className = 'click-levelup';
+    el.setAttribute('role', 'status');
+    el.innerHTML = `<b>Уровень ${base.level}!</b><span>${esc(CLICK_LEVELS[base.level - 1].name)}</span><small>теперь +${big(base.power)} за тап</small>`;
+    host.appendChild(el);
+    io.hapticN('success');
+    setTimeout(() => el.remove(), 2600);
+  }
+
+  async function sheet() {
+    await flush();
+    if (!base) return;
+    const rows = Object.entries(CLICK_UPGRADES).map(([id, up]) => {
+      const { level: lv, cost } = base.upgrades[id];
+      return `<div class="food"><span class="em">${up.emoji}</span><div style="flex:1"><b>${up.name}</b> <span class="muted">ур. ${lv}</span><div class="muted">${up.desc}</div></div>
+        ${cost === null ? '<span class="muted">максимум</span>' : `<button class="btn small" data-up="${id}" ${cost > base.purrs ? 'disabled' : ''}>💗 ${big(cost)}</button>`}</div>`;
+    }).join('');
+    io.openSheet(`<h3>⬆️ Улучшения чата</h3><p class="muted" style="margin-top:-4px">Мурр общие: копите вместе, работает у всех. Сейчас 💗 ${big(base.purrs)}</p>${rows}
+      ${base.top.length ? `<h3 style="margin-top:14px">🐾 Кто больше натапал</h3><ul class="lb">${base.top.map((t, i) => `<li class="${t.me ? 'me' : ''}"><span class="pos">${i + 1}</span><span class="name">${esc(t.name)}</span><span class="sc">${big(t.taps)}</span></li>`).join('')}</ul>` : ''}`,
+    (el) => el.querySelectorAll('[data-up]').forEach((b) => { b.onclick = async () => {
+      b.disabled = true;
+      const id = b.dataset.up, to = chat;
+      try {
+        const r = await io.api('/api/tap/upgrade', { chat: to, id, level: base.upgrades[id].level });
+        if (to !== chat) return;
+        io.state().clicker = r.clicker;
+        adopt(r.clicker); io.hapticN('success');
+      } catch (e) { io.toast(e.message); await io.reload(); }
+      paint();
+      sheet();
+    }; }));
+  }
+
+  document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
+  window.addEventListener('pagehide', () => flush());
+  setInterval(() => { if (!document.hidden) paint(); }, 1000);
+  return { sync, tap, sheet, flush };
+}

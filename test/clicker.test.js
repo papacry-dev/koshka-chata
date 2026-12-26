@@ -1,0 +1,112 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { openDb } from '../src/db.js';
+import { Game } from '../src/game.js';
+import { ENERGY, ENERGY_REFILL, GOLDEN_PAUSE, GOLDEN_TAPS, MAX_BATCH, clickLevel, upgradeCost } from '../src/clicker.js';
+import { CLICK_LEVELS } from '../public/shared.js';
+
+const T = Date.now();
+const HOUR = 3600e3;
+function setup() {
+  const posts = [];
+  const game = new Game(openDb(':memory:'), { notify: (...a) => posts.push(a) });
+  game.upsertChat(-1, 'Чат');
+  for (const id of [1, 2]) game.touchMember(-1, { id, first_name: `U${id}` });
+  game.createPet(-1, 1, { name: 'Луна' });
+  game.warmEgg(-1, 1); game.warmEgg(-1, 2);
+  assert.equal(game.getPet(-1).status, 'alive');
+  posts.length = 0;
+  return { game, posts };
+}
+const rich = (game, purrs, total = purrs) => { game.saveClick({ ...game.clickRow(game.getPet(-1).id, T), purrs, total }); };
+const drain = (game, user, now) => { for (let i = 0; i < ENERGY / MAX_BATCH; i++) game.tap(-1, user, { n: MAX_BATCH }, now); };
+
+test('energy limits taps and refills in half an hour', () => {
+  const { game } = setup();
+  drain(game, 1, T);
+  assert.equal(game.tap(-1, 1, { n: 10 }, T).taps, 0);
+  assert.equal(game.tap(-1, 1, { n: MAX_BATCH }, T + ENERGY_REFILL / 10).taps, ENERGY / 10);
+  assert.equal(game.tap(-1, 1, {}, T + 9 * ENERGY_REFILL).clicker.energy, ENERGY);
+});
+
+test('made-up numbers are refused and change nothing', () => {
+  const { game } = setup();
+  for (const n of [-5, 1.5, 1e9, MAX_BATCH + 1, '7', NaN, Infinity, null, [3]]) assert.throws(() => game.tap(-1, 1, { n }, T), /не бывает/);
+  assert.throws(() => game.clickUpgrade(-1, 1, 'constructor', 0, T), /нет/);
+  assert.equal(game.state(-1, 1).clicker.purrs, 0);
+});
+
+test('levels follow earned purrs, add power and survive spending', () => {
+  const { game } = setup();
+  CLICK_LEVELS.forEach((l, i) => { assert.equal(clickLevel(l.from), i + 1); if (i) assert.equal(clickLevel(l.from - 1), i); });
+  const up = game.tap(-1, 1, { n: 100 }, T).clicker;
+  assert.deepEqual([up.level, up.power, up.next], [2, 2, 500]);
+  const after = game.clickUpgrade(-1, 1, 'paw', 0, T).clicker;
+  assert.deepEqual([after.level, after.power, after.purrs, after.total], [2, 3, 50, 100]);
+});
+
+test('an upgrade costs what the person saw, or is refused', () => {
+  const { game } = setup();
+  assert.throws(() => game.clickUpgrade(-1, 1, 'paw', 0, T), /Не хватает/);
+  rich(game, 1000);
+  game.clickUpgrade(-1, 1, 'paw', 0, T);
+  assert.throws(() => game.clickUpgrade(-1, 2, 'paw', 0, T), /уже улучшил/);
+  assert.equal(game.state(-1, 1).clicker.purrs, 1000 - upgradeCost('paw', 0));
+  assert.equal(game.clickUpgrade(-1, 2, 'stamina', 0, T).clicker.energyMax, ENERGY + 100);
+  rich(game, 1e12);
+  for (let i = 1; i < 30; i++) game.clickUpgrade(-1, 1, 'paw', i, T);
+  assert.throws(() => game.clickUpgrade(-1, 1, 'paw', 30, T), /некуда/);
+});
+
+test('the cat purrs on its own for three hours at most', () => {
+  const { game } = setup();
+  rich(game, 120);
+  game.clickUpgrade(-1, 1, 'motor', 0, T);
+  assert.equal(game.tap(-1, 1, {}, T + HOUR).idle, 60);
+  assert.equal(game.tap(-1, 1, {}, T + HOUR).idle, 0);
+  assert.equal(game.tap(-1, 1, {}, T + 50 * HOUR).idle, 180);
+  // polling every second must not lose fractions
+  let sum = 0;
+  for (let i = 1; i <= 3600; i++) sum += game.tap(-1, 1, {}, T + 50 * HOUR + i * 1000).idle;
+  assert.equal(sum, 60);
+});
+
+test('the golden paw has a pause on the server', () => {
+  const { game } = setup();
+  assert.equal(game.tap(-1, 1, { golden: true }, T).gold, GOLDEN_TAPS);
+  assert.equal(game.tap(-1, 1, { golden: true }, T + GOLDEN_PAUSE - 1).gold, 0);
+  assert.equal(game.tap(-1, 2, { golden: true }, T).gold, GOLDEN_TAPS);
+  assert.ok(game.tap(-1, 1, { golden: true }, T + GOLDEN_PAUSE).gold > 0);
+});
+
+test('two people share the counter, not the energy; care, coins and the chat are untouched', () => {
+  const { game, posts } = setup();
+  const before = game.getPet(-1);
+  const limits = game.limitsLeft(-1, 1);
+  drain(game, 1, T);
+  const v = game.tap(-1, 2, { n: 5 }, T);
+  assert.equal(v.taps, 5);
+  assert.equal(v.clicker.energy, ENERGY - 5);
+  assert.deepEqual(v.clicker.top.map((x) => [x.name, x.taps, x.me]), [['U1', 300, 0], ['U2', 5, 1]]);
+  const pet = game.getPet(-1);
+  for (const k of ['coins', 'mood', 'hunger', 'xp']) assert.equal(pet[k], before[k]);
+  assert.deepEqual(game.limitsLeft(-1, 1), limits);
+  assert.equal(posts.length, 0);
+});
+
+test('a moved cat keeps its level but not the names of its former chat', () => {
+  const { game } = setup();
+  game.tap(-1, 1, { n: 100 }, T);
+  game.upsertChat(-2, 'Другой');
+  game.touchMember(-2, { id: 1, first_name: 'U1' });
+  game.db.prepare('UPDATE pets SET chat_id = -2 WHERE chat_id = -1').run();
+  const v = game.state(-2, 1).clicker;
+  assert.equal(v.level, 2);
+  assert.deepEqual(v.top, []);
+});
+
+test('nobody can tap a kitten that is still in the box', () => {
+  const game = new Game(openDb(':memory:'));
+  game.upsertChat(-1, 'Чат');
+  assert.throws(() => game.tap(-1, 1, { n: 1 }), /не приютили/);
+});

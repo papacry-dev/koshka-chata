@@ -14,6 +14,7 @@ import * as voice from './voice.js';
 import { installTravel } from './travel.js';
 import { installAge } from './age.js';
 import { installPairs } from './pairs.js';
+import { installClicker } from './clicker.js';
 import { petView } from './scene.js';
 
 export { GameError };
@@ -92,7 +93,7 @@ export class Game {
   migrateChat(oldId, newId) {
     tx(this.db, () => {
       if (this.getChat(newId)) this.db.prepare('DELETE FROM chats WHERE chat_id = ?').run(newId);
-      for (const t of ['chats', 'members', 'pets', 'actions', 'game_sessions', 'game_scores', 'week_results', 'fair_entries', 'fair_results', 'wants', 'purchases']) {
+      for (const t of ['chats', 'members', 'pets', 'actions', 'game_sessions', 'game_scores', 'week_results', 'fair_entries', 'fair_results', 'wants', 'purchases', 'clicker_users']) {
         this.db.prepare(`UPDATE OR IGNORE ${t} SET chat_id = ? WHERE chat_id = ?`).run(newId, oldId);
       }
     });
@@ -894,6 +895,7 @@ export class Game {
       if (pet.status === 'alive') {
         out.history = this.petHistory(pet, userId);
         out.move = this.moveCheck(pet, userId, now);
+        out.clicker = this.clickerView(pet, chatId, userId, now);
       }
     }
     return out;
@@ -977,3 +979,4 @@ installLife(Game);
 installTravel(Game);
 installAge(Game);
 installPairs(Game);
+installClicker(Game);

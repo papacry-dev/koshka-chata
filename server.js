@@ -190,6 +190,8 @@ const routes = {
   'POST /api/restyle': async ({ user, body }) => { const c = await requireChat(body.chat, user); game.restyle(c, user.id, body); return game.state(c, user.id); },
   'POST /api/warm': async ({ user, body }) => { const c = await requireChat(body.chat, user); const r = game.warmEgg(c, user.id); return { ...r, state: game.state(c, user.id) }; },
   'POST /api/act': async ({ user, body }) => { const c = await requireChat(body.chat, user); const r = game.act(c, user.id, body.kind, body); return { ...r, state: game.state(c, user.id) }; },
+  'POST /api/tap': async ({ user, body }) => game.tap(await requireChat(body?.chat, user), user.id, { n: body.n, golden: body.golden }),
+  'POST /api/tap/upgrade': async ({ user, body }) => game.clickUpgrade(await requireChat(body?.chat, user), user.id, body.id, body.level),
   'POST /api/buy': async ({ user, body }) => { const c = await requireChat(body.chat, user); const r = game.buy(c, user.id, body.item); return { ...r, state: game.state(c, user.id) }; },
   'POST /api/want': async ({ user, body }) => { const c = await requireChat(body.chat, user); const r = game.respondWant(c, user.id, Number(body.id), { viaApp: true }); return { ...r, state: game.state(c, user.id) }; },
   'GET /api/move/targets': async ({ user, q }) => { const c = await requireChat(q.chat, user); return { targets: game.moveTargets(c, user.id) }; },
@@ -225,6 +227,7 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname.startsWith('/api/')) {
     // the path only: the query carries names in DEV mode, headers carry initData
     res.on('finish', () => {
+      if (url.pathname === '/api/tap' && res.statusCode === 200) return; // every second and a half from everyone
       const known = route || url.pathname === '/api/client-error';
       log.info('request', { route: known ? `${req.method} ${url.pathname}` : 'unknown', status: res.statusCode, ms: Date.now() - started });
     });
