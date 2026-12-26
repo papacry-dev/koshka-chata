@@ -7,6 +7,7 @@ import {
 const tg = window.Telegram?.WebApp;
 const qs = new URLSearchParams(location.search);
 const DEV = qs.has('dev');
+const PAIRS = false; // «котёнок на двоих» на паузе: бот не может жить в личке двух людей. Старые пары продолжают работать.
 const initData = tg?.initData || '';
 const $app = document.getElementById('app');
 
@@ -105,9 +106,9 @@ async function boot() {
   }
   try {
     S.me = await api(`/api/me${DEV && qs.get('invite') ? `?invite=${encodeURIComponent(qs.get('invite'))}` : ''}`);
-    if (S.me.invite && !S.me.invite.mine) { $app.innerHTML = inviteScreen(); bind(); return; }
+    if (PAIRS && S.me.invite && !S.me.invite.mine) { $app.innerHTML = inviteScreen(); bind(); return; }
     if (S.me.invite?.mine) { S.chat = S.me.invite.chat; await loadState(); return; }
-    if (S.me.goPair || (DEV && qs.get('go') === 'pair')) { history.replaceState(null, '', location.pathname); return handlers.createPair(); }
+    if (PAIRS && (S.me.goPair || (DEV && qs.get('go') === 'pair'))) { history.replaceState(null, '', location.pathname); return handlers.createPair(); }
     const fromUrl = Number(qs.get('chat')) || null;
     const last = Number(localStorage.getItem('chat')) || null;
     S.chat = fromUrl || S.me.startChat || (S.me.chats.find((c) => c.chat_id === last) ? last : null) || (S.me.chats.length === 1 ? S.me.chats[0].chat_id : null);
@@ -153,16 +154,25 @@ function bind() {
 // ------------------------------------------------------------------ screens
 function chatsScreen() {
   const chats = S.me.chats;
+  if (!chats.length) {
+    // first visit: the whole screen is one action — send the box with a kitten to a group
+    return `<div class="screen"><div class="card pet-stage box-stage" style="margin-top:20px">
+      <div class="pet-wrap rustle" data-a="addToGroup">${petSVG({ status: 'egg', look: randomLook() }, { size: 210, warmers: 0 })}</div>
+      <h2 class="pet-name">В коробке кто-то шуршит…</h2>
+      <p class="muted" style="margin:4px 0 16px">Это котёнок, и ему нужен дом. Отправь коробку в свою группу — там котёнка приютят всем чатом: будете кормить, играть и откликаться на его «мяу».</p>
+      <button class="btn block big-cta" data-a="addToGroup">📦 Отправить коробку в группу</button>
+      <p class="muted center" style="margin:10px 0 0;font-size:13px">Выбери группу — котёнок появится там сразу</p>
+      ${DEV ? `<button class="btn secondary block" style="margin-top:10px" data-a="pickChat" data-v="-100500">🧪 Тестовый чат</button>` : ''}
+    </div></div>`;
+  }
   return `<div class="screen">
     <div class="center" style="margin:20px 0 10px">${petSVG({ look: randomLook(), stage: 3, mood: 90 }, { size: 150 })}</div>
     <h2 class="center" style="margin:0 0 6px">Кошка чата</h2>
     <p class="center muted" style="margin:0 0 18px">Общая кошка для вашей группы. Она мяукает в чат, когда ей что-то нужно — выхаживайте её вместе и соревнуйтесь с другими чатами!</p>
-    ${chats.length ? `<div class="section-title">Твои котики</div>${chats.map((c) => `<button class="chat-item" data-a="pickChat" data-v="${c.chat_id}">
+    <div class="section-title">Твои котики</div>${chats.map((c) => `<button class="chat-item" data-a="pickChat" data-v="${c.chat_id}">
       ${c.look ? petSVG({ look: c.look, stage: c.stage, status: c.status, mood: 80 }, { size: 46, animate: false }) : '<span style="font-size:36px">🐾</span>'}
-      <div><b>${c.kind === 'pair' ? '💞 ' : ''}${esc(c.title)}</b><div class="muted">${c.pet_name ? esc(c.pet_name) : 'Пока без котика'}</div></div></button>`).join('')}` : ''}
-    <button class="btn block" style="margin-top:12px" data-a="addToGroup">➕ Котик для группы</button>
-    <button class="btn blue block" style="margin-top:10px" data-a="createPair">💞 Котёнок на двоих</button>
-    <p class="muted center" style="margin-top:6px">Растите котёнка вдвоём с кем-то особенным: он будет мяукать вам обоим в личку</p>
+      <div><b>${c.kind === 'pair' ? '💞 ' : ''}${esc(c.title)}</b><div class="muted">${c.pet_name ? esc(c.pet_name) : 'Пока без котика'}</div></div></button>`).join('')}
+    <button class="btn block" style="margin-top:12px" data-a="addToGroup">📦 Отправить коробку в другую группу</button>
     ${DEV ? `<button class="btn secondary block" style="margin-top:10px" data-a="pickChat" data-v="-100500">🧪 Тестовый чат</button>` : ''}
   </div>`;
 }
@@ -202,7 +212,7 @@ function inviteScreen() {
 
 function pairInviteCard() {
   const c = S.state.chat;
-  if (c?.kind !== 'pair' || (c.members || []).length >= 2) return '';
+  if (!PAIRS || c?.kind !== 'pair' || (c.members || []).length >= 2) return '';
   return `<div class="card invite-card"><h3>💌 Позови свою половинку</h3>
     <p class="muted" style="margin:-4px 0 10px">Котёнок на двоих — отправь ссылку тому, с кем будете его растить. Приласкать котёнка нужно вдвоём.</p>
     <div class="row"><button class="btn" style="flex:2" data-a="sharePair">💌 Отправить приглашение</button><button class="btn secondary" style="flex:1" data-a="copyPair">🔗 Ссылка</button></div></div>`;

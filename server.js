@@ -131,7 +131,8 @@ const routes = {
     chats: game.userChats(user.id),
     bot: getBotUsername(),
   }),
-  'POST /api/pair/create': async ({ user }) => game.createPair(user),
+  // «котёнок на двоих» на паузе: новые пары не создаются, к чужим не присоединиться (старые пары живут дальше)
+  'POST /api/pair/create': async () => fail('Котёнок на двоих пока на паузе — котики живут в группах'),
   // a nice card for the private chat: photo + «Открыть коробку» that opens the Mini App straight on the invite
   'POST /api/pair/share': async ({ user, body }) => {
     const c = await requireChat(body.chat, user);
@@ -152,7 +153,7 @@ const routes = {
     });
     return { id: r.id };
   },
-  'POST /api/pair/join': async ({ user, body }) => game.joinPair(String(body.code || ''), user),
+  'POST /api/pair/join': async () => fail('Котёнок на двоих пока на паузе — котики живут в группах'),
   'GET /api/state': async ({ user, q }) => { const c = await requireChat(q.chat, user); return { ...game.state(c, user.id), link: getBotUsername() ? appLink(c) : null, inviteLink: game.isPair(c) && getBotUsername() ? inviteLink(game.getChat(c).invite) : null }; },
   'POST /api/create': async ({ user, body }) => {
     const c = await requireChat(body.chat, user);
