@@ -219,7 +219,7 @@ export function installLife(Game) {
         // ≤ WANTS_PER_DAY a day, 4–5 h apart: breakfast, a game or cuddles, dinner
         const wantsToday = this.db.prepare('SELECT COUNT(*) n FROM wants WHERE chat_id = ? AND created_at > ?').get(chat.chat_id, now - 14 * HOUR).n;
         // the morning's first «мяу» comes at a random time, not at 9:00 sharp in every chat
-        if (!wantsToday && now - pet.next_want_at > HOUR) { pet.next_want_at = now + this.rnd() * 75 * MIN; this.savePet(pet); return; }
+        if (!wantsToday && hourLocal === 9 && now - pet.next_want_at > HOUR) { pet.next_want_at = now + this.rnd() * 75 * MIN; this.savePet(pet); return; }
         if (wantsToday < WANTS_PER_DAY) {
           let kind = this.chooseWant(pet);
           if (wantsToday !== 1) kind = 'food'; // feeding twice a day is the backbone

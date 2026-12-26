@@ -168,12 +168,11 @@ test('life tick: a daytime cat eventually meows', () => {
   game.rnd = () => 0.5;
   const pet = game.getPet(-1);
   pet.next_want_at = 1; game.savePet(pet);
-  game.lifeTick(game.getChat(-1), game.getPet(-1), Date.now(), 12);
-  assert.equal(game.openWant(-1), null, 'long overdue first «мяу» is put off a little, not posted at once');
-  const later = Date.now() + 2 * HOUR;
-  game.lifeTick(game.getChat(-1), game.getPet(-1, later), later, 12);
+  game.lifeTick(game.getChat(-1), game.getPet(-1), Date.now(), 9);
+  assert.equal(game.openWant(-1), null, 'at 9:00 the first «мяу» is put off a little, not posted in every chat at once');
+  game.lifeTick(game.getChat(-1), game.getPet(-1), Date.now() + 2 * HOUR, 12);
   assert.ok(game.openWant(-1));
-  assert.ok(game.loadPet(-1).next_want_at > later);
+  assert.ok(game.loadPet(-1).next_want_at > Date.now() + 2 * HOUR);
 });
 
 test('shop: free basics, coins for uncommon, stars for rare; toys wear out', () => {
