@@ -1,5 +1,5 @@
 import { config } from './config.js';
-import { tg, appLink, setBotUsername, getBotUsername } from './telegram.js';
+import { tg, appLink, newPairLink, setBotUsername, getBotUsername } from './telegram.js';
 import { STAGES, BRANCHES, TRAITS, breedInfo, g } from '../public/shared.js';
 import { GameError, isPairId } from './util.js';
 
@@ -193,8 +193,11 @@ async function handleUpdate(game, u) {
   if (msg.chat.type === 'private') {
     await tg('sendMessage', {
       chat_id: msg.chat.id,
-      text: '🐈 «Кошка чата» — общий тамагочи для вашей группы!\n\n1. Добавь меня в групповой чат\n2. Откройте коробку с котёнком и приютите его всем чатом\n3. Откликайтесь на «мяу», кормите, играйте и соревнуйтесь с другими чатами\n\nКнопка «Кошка» внизу покажет всех твоих кошек.',
-      reply_markup: { inline_keyboard: [[{ text: '➕ Добавить в группу', url: `https://t.me/${getBotUsername()}?startgroup=cat` }]] },
+      text: '🐈 «Кошка чата» — общий тамагочи для вашей группы!\n\n1. Добавь меня в групповой чат\n2. Откройте коробку с котёнком и приютите его всем чатом\n3. Откликайтесь на «мяу», кормите, играйте и соревнуйтесь с другими чатами\n\n💞 А можно без группы — котёнок на двоих: растите его вдвоём с кем-то особенным, он будет мяукать вам обоим в личку.\n\nКнопка «Кошка» внизу покажет всех твоих кошек.',
+      reply_markup: { inline_keyboard: [
+        [{ text: '➕ Добавить в группу', url: `https://t.me/${getBotUsername()}?startgroup=cat` }],
+        [{ text: '💞 Котёнок на двоих', url: newPairLink() }],
+      ] },
     });
     return;
   }

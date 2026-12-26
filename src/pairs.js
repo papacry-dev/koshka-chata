@@ -11,6 +11,11 @@ export function installPairs(Game) {
     },
 
     createPair(user) {
+      // a pair still waiting for the second person is reused — tapping the button twice must not make two homes
+      const waiting = this.db.prepare(`SELECT c.chat_id, c.invite FROM chats c JOIN members m ON m.chat_id = c.chat_id
+        WHERE c.kind = 'pair' AND m.user_id = ? AND (SELECT COUNT(*) FROM members x WHERE x.chat_id = c.chat_id) = 1
+        ORDER BY c.created_at DESC LIMIT 1`).get(user.id);
+      if (waiting) return { chat: waiting.chat_id, invite: waiting.invite, reused: true };
       return tx(this.db, () => {
         const n = Number(this.kvGet('pair_seq') || 0) + 1;
         this.kvSet('pair_seq', String(n));

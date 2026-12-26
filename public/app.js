@@ -107,6 +107,7 @@ async function boot() {
     S.me = await api(`/api/me${DEV && qs.get('invite') ? `?invite=${encodeURIComponent(qs.get('invite'))}` : ''}`);
     if (S.me.invite && !S.me.invite.mine) { $app.innerHTML = inviteScreen(); bind(); return; }
     if (S.me.invite?.mine) { S.chat = S.me.invite.chat; await loadState(); return; }
+    if (S.me.goPair || (DEV && qs.get('go') === 'pair')) { history.replaceState(null, '', location.pathname); return handlers.createPair(); }
     const fromUrl = Number(qs.get('chat')) || null;
     const last = Number(localStorage.getItem('chat')) || null;
     S.chat = fromUrl || S.me.startChat || (S.me.chats.find((c) => c.chat_id === last) ? last : null) || (S.me.chats.length === 1 ? S.me.chats[0].chat_id : null);

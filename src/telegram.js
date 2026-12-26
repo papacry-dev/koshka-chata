@@ -56,6 +56,11 @@ export function inviteLink(code) {
   return config.appShortName ? `https://t.me/${botUsername}/${config.appShortName}?startapp=p${code}` : `https://t.me/${botUsername}?startapp=p${code}`;
 }
 
+/** Opens the Mini App straight into «котёнок на двоих» (stable t.me link — survives tunnel URL changes). */
+export function newPairLink() {
+  return config.appShortName ? `https://t.me/${botUsername}/${config.appShortName}?startapp=newpair` : `https://t.me/${botUsername}?startapp=newpair`;
+}
+
 export function appLink(chatId) {
   const p = chatId ? `?startapp=${encodeChat(chatId)}` : '';
   return config.appShortName ? `https://t.me/${botUsername}/${config.appShortName}${p}` : `https://t.me/${botUsername}${p ? p : '?startapp'}`;
