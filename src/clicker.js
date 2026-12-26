@@ -1,8 +1,8 @@
 // Tapping: the chat's cat has one purr counter and level, each person has their own energy.
-// Purrs live apart from coins and needs: nothing here changes care, prices or chat messages.
+// Purrs live apart from coins and needs: tapping changes no needs, prices or chat messages.
 import { tx } from './db.js';
 import { fail, HOUR_MS } from './util.js';
-import { CLICK_LEVELS, CLICK_UPGRADES } from '../public/shared.js';
+import { CARE_PURRS, CLICK_LEVELS, CLICK_UPGRADES } from '../public/shared.js';
 
 export const ENERGY = 300;
 export const ENERGY_REFILL = 30 * 60e3; // empty → full
@@ -44,6 +44,15 @@ export function installClicker(Game) {
       if (got || !c.motor) c.idle_at = now;
       return got;
     },
+    /** Care and games feed the same counter as taps: one level for everything the chat does. */
+    creditCare(pet, userId, now = Date.now()) {
+      const c = this.clickRow(pet.id, now);
+      c.purrs += CARE_PURRS;
+      c.total += CARE_PURRS;
+      this.saveClick(c);
+      this.db.prepare(`INSERT INTO clicker_users (pet_id, chat_id, user_id, energy, energy_at, taps, golden_at, care) VALUES (?, ?, ?, 0, 0, 0, 0, ?)
+        ON CONFLICT(pet_id, chat_id, user_id) DO UPDATE SET care = care + excluded.care`).run(pet.id, pet.chat_id, userId, CARE_PURRS);
+    },
     clickPet(chatId) {
       const pet = this.getPet(chatId);
       if (pet?.status !== 'alive') fail('Котёнка ещё не приютили');
@@ -69,7 +78,8 @@ export function installClicker(Game) {
         c.purrs += taps * per + gold;
         c.total += taps * per + gold;
         this.saveClick(c);
-        this.db.prepare('INSERT OR REPLACE INTO clicker_users (pet_id, chat_id, user_id, energy, energy_at, taps, golden_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        this.db.prepare(`INSERT INTO clicker_users (pet_id, chat_id, user_id, energy, energy_at, taps, golden_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(pet_id, chat_id, user_id) DO UPDATE SET energy = excluded.energy, energy_at = excluded.energy_at, taps = excluded.taps, golden_at = excluded.golden_at`)
           .run(pet.id, chatId, userId, energy - taps, now, u.taps + taps, u.golden_at);
         return { taps, gold, idle: slept, clicker: this.clickerView(pet, chatId, userId, now) };
       });
@@ -103,8 +113,8 @@ export function installClicker(Game) {
         idle: idle(c, now), goldenIn: Math.max(0, u.golden_at - now),
         upgrades: Object.fromEntries(Object.entries(CLICK_UPGRADES).map(([id, up]) => [id, { level: c[id], cost: c[id] < up.max ? upgradeCost(id, c[id]) : null }])),
         // only this chat's taps: a moved cat must not show who knew it before
-        top: this.db.prepare(`SELECT m.name, t.taps, t.user_id = ? AS me FROM clicker_users t JOIN members m ON m.chat_id = t.chat_id AND m.user_id = t.user_id
-          WHERE t.pet_id = ? AND t.chat_id = ? AND t.taps > 0 ORDER BY t.taps DESC LIMIT 5`).all(userId, pet.id, chatId),
+        top: this.db.prepare(`SELECT m.name, t.taps + t.care AS taps, t.user_id = ? AS me FROM clicker_users t JOIN members m ON m.chat_id = t.chat_id AND m.user_id = t.user_id
+          WHERE t.pet_id = ? AND t.chat_id = ? AND t.taps + t.care > 0 ORDER BY t.taps + t.care DESC LIMIT 5`).all(userId, pet.id, chatId),
       };
     },
   });

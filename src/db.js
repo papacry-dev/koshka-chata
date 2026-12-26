@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { config } from './config.js';
+import { CARE_KINDS, CARE_PURRS, REWARDED_GAMES_PER_DAY } from '../public/shared.js';
 
 export function openDb(file = config.dbPath) {
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -276,7 +277,28 @@ export function openDb(file = config.dbPath) {
   addColumn('chats', 'egg_reminded', 'INTEGER NOT NULL DEFAULT 0');
   addColumn('subscribers', 'fb_asked_at', 'INTEGER NOT NULL DEFAULT 0');
   addColumn('subscribers', 'fb_never', 'INTEGER NOT NULL DEFAULT 0');
+  addColumn('clicker_users', 'care', 'INTEGER NOT NULL DEFAULT 0'); // purrs for the care given before tapping existed
+  creditOldCare(db);
   return db;
+}
+
+/** Everything people did for the cat before the clicker becomes purrs once, by the same rule as in creditCare. */
+function creditOldCare(db) {
+  tx(db, () => {
+    if (db.prepare(`SELECT 1 FROM kv WHERE k = 'clicker_old_care'`).get()) return;
+    const now = Date.now();
+    const rows = db.prepare(`SELECT pet_id, chat_id, user_id, SUM(n) * ${CARE_PURRS} AS care FROM (
+      SELECT a.pet_id, a.chat_id, a.user_id, CASE a.kind WHEN 'game' THEN MIN(COUNT(*), ${REWARDED_GAMES_PER_DAY}) ELSE COUNT(*) END AS n
+      FROM actions a JOIN pets p ON p.id = a.pet_id
+      WHERE p.status = 'alive' AND a.kind IN (${[...CARE_KINDS, 'game'].map((k) => `'${k}'`).join(', ')})
+      GROUP BY a.pet_id, a.chat_id, a.user_id, a.kind, a.day) GROUP BY pet_id, chat_id, user_id`).all();
+    const person = db.prepare(`INSERT INTO clicker_users (pet_id, chat_id, user_id, energy, energy_at, taps, golden_at, care) VALUES (?, ?, ?, 0, 0, 0, 0, ?)
+      ON CONFLICT(pet_id, chat_id, user_id) DO UPDATE SET care = excluded.care`);
+    const cat = db.prepare(`INSERT INTO clicker (pet_id, purrs, total, paw, stamina, motor, idle_at) VALUES (?, ?, ?, 0, 0, 0, ?)
+      ON CONFLICT(pet_id) DO UPDATE SET purrs = purrs + excluded.purrs, total = total + excluded.total`);
+    for (const r of rows) { person.run(r.pet_id, r.chat_id, r.user_id, r.care); cat.run(r.pet_id, r.care, r.care, now); }
+    db.prepare(`INSERT INTO kv (k, v) VALUES ('clicker_old_care', ?)`).run(String(now));
+  });
 }
 
 export function tx(db, fn) {

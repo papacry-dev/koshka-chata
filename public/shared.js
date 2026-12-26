@@ -265,6 +265,9 @@ export const FAIR_CATEGORIES = {
 export const FAIR_WEIGHTS = { beauty: 0.3, fitness: 0.25, joy: 0.3, friendship: 0.15 };
 
 // ---------- tapping: levels by purrs ever earned, upgrades bought by the whole chat (src/clicker.js) ----------
+/** Purrs for each act of care and each rewarded game; taps give their own. */
+export const CARE_PURRS = 10;
+export const CARE_KINDS = ['warm', 'feed', 'play', 'pet', 'litter', 'heal', 'want'];
 export const CLICK_LEVELS = [
   { from: 0, name: 'Присматривается' },
   { from: 100, name: 'Подставляет ушко' },

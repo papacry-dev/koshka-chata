@@ -4,7 +4,7 @@ import {
   config, HOUR, DAY, dayKey, localHour, POSTS_PER_DAY, WANTS_PER_DAY, EXTRA_PER_DAY, POTTY_DIRT, monthKey, weekKey, prevWeekKey, prevMonthKey, weekEndsAt, monthEndsAt,
 } from './config.js';
 import {
-  ITEMS, TRAITS, LIMITS, REWARDED_GAMES_PER_DAY, BRANCHES, GAMES, FAIR_WEIGHTS,
+  ITEMS, TRAITS, LIMITS, REWARDED_GAMES_PER_DAY, CARE_KINDS, BRANCHES, GAMES, FAIR_WEIGHTS,
   sanitizeLook, randomLook, randomName, randomGender, isStockName, rollBreed, breedInfo, g,
 } from '../public/shared.js';
 
@@ -340,6 +340,7 @@ export class Game {
     const now = Date.now();
     this.db.prepare(`INSERT INTO actions (pet_id, chat_id, user_id, kind, detail, day, month, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(pet.id, pet.chat_id, userId, kind, detail, dayKey(now), monthKey(now), now);
+    if (CARE_KINDS.includes(kind)) this.creditCare(pet, userId, now);
   }
 
   usedToday(chatId, userId, kind) {
@@ -634,6 +635,7 @@ export class Game {
         this.addAffinity(chatId, userId, 1);
         this.addXp(pet, xp);
         this.savePet(pet);
+        this.creditCare(pet, userId);
         rewards = { coins, xp, stat, gain, mood: 8 };
       }
       if (pet) this.logAction(pet, userId, 'game', `${s.game}:${score}`);
