@@ -4,6 +4,7 @@ import path from 'node:path';
 import { config } from './src/config.js';
 import { openDb } from './src/db.js';
 import { Game, GameError } from './src/game.js';
+import { fail } from './src/util.js';
 import { validateInitData, decodeChat, getBotUsername, appLink, inviteLink } from './src/telegram.js';
 import { createIO, startBot, verifyMembership } from './src/bot.js';
 import { tg } from './src/telegram.js';
@@ -22,7 +23,7 @@ if (config.dev && !config.botToken) {
 game = new Game(db, io);
 
 const PUBLIC = path.resolve('public');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.json': 'application/json' };
 
 function send(res, status, body) {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
@@ -131,6 +132,26 @@ const routes = {
     bot: getBotUsername(),
   }),
   'POST /api/pair/create': async ({ user }) => game.createPair(user),
+  // a nice card for the private chat: photo + «Открыть коробку» that opens the Mini App straight on the invite
+  'POST /api/pair/share': async ({ user, body }) => {
+    const c = await requireChat(body.chat, user);
+    const chat = game.getChat(c);
+    if (!game.isPair(c) || !chat?.invite) fail('Это не котёнок на двоих');
+    if (!config.publicUrl || !getBotUsername()) fail('Бот не запущен');
+    const pet = game.getPet(c);
+    const name = user.first_name || 'Кто-то';
+    const r = await tg('savePreparedInlineMessage', {
+      user_id: user.id,
+      result: {
+        type: 'photo', id: `pair${c}`.slice(0, 60).replace(/-/g, 'm'),
+        photo_url: `${config.publicUrl}/share.jpg`, thumbnail_url: `${config.publicUrl}/share.jpg`, photo_width: 640, photo_height: 360,
+        caption: `💞 ${name} зовёт тебя растить котёнка вместе!\n\n${pet && pet.status !== 'egg' ? `Котёнка зовут ${pet.name}.` : 'В коробке кто-то шуршит — загляни и погладь котёнка.'} Он будет мяукать вам обоим 🐾`,
+        reply_markup: { inline_keyboard: [[{ text: '📦 Открыть коробку', url: inviteLink(chat.invite) }]] },
+      },
+      allow_user_chats: true, allow_group_chats: false, allow_bot_chats: false, allow_channel_chats: false,
+    });
+    return { id: r.id };
+  },
   'POST /api/pair/join': async ({ user, body }) => game.joinPair(String(body.code || ''), user),
   'GET /api/state': async ({ user, q }) => { const c = await requireChat(q.chat, user); return { ...game.state(c, user.id), link: getBotUsername() ? appLink(c) : null, inviteLink: game.isPair(c) && getBotUsername() ? inviteLink(game.getChat(c).invite) : null }; },
   'POST /api/create': async ({ user, body }) => {

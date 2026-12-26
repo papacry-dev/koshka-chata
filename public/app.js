@@ -181,11 +181,22 @@ function optChips(key) {
 
 function inviteScreen() {
   const inv = S.me.invite;
+  if (inv.full) {
+    const pet = inv.pet;
+    const art = pet && pet.status !== 'egg' ? petSVG({ ...pet, mood: 90 }, { size: 190 }) : petSVG({ status: 'egg', look: randomLook() }, { size: 200, warmers: 2 });
+    return `<div class="screen"><div class="card pet-stage box-stage" style="margin-top:20px">
+      <div class="pet-wrap">${art}</div>
+      <h2 class="pet-name">💞 ${esc(inv.names.join(' и '))}</h2>
+      <p class="muted" style="margin:4px 0 14px">${pet ? `Это их общий котёнок${pet.status === 'egg' ? '' : ` — ${esc(pet.name)}`}.` : 'У них уже есть общий дом.'} Котёнок на двоих растёт только у двоих — но можно завести своего и позвать кого-то особенного.</p>
+      <button class="btn block big-cta" data-a="createPair">💞 Завести своего на двоих</button>
+      <button class="btn secondary block" style="margin-top:10px" data-a="switchChat">К моим котикам</button>
+    </div></div>`;
+  }
   return `<div class="screen"><div class="card pet-stage box-stage" style="margin-top:20px">
     <div class="pet-wrap rustle">${petSVG({ status: 'egg', look: randomLook() }, { size: 200, warmers: 1 })}</div>
     <h2 class="pet-name">💞 ${esc(inv.from)} зовёт тебя</h2>
-    <p class="muted" style="margin:4px 0 14px">${inv.full ? 'Но здесь уже двое — котёнок на двоих только для двоих 🙂' : 'Растить котёнка вместе: кормить, играть, откликаться на его «мяу». Он будет писать вам обоим в личку.'}</p>
-    ${inv.full ? '<button class="btn secondary block" data-a="switchChat">К моим котикам</button>' : '<button class="btn block big-cta" data-a="acceptInvite">💞 Принять приглашение</button>'}
+    <p class="muted" style="margin:4px 0 14px">Растить котёнка вместе: кормить, играть, откликаться на его «мяу». Он будет писать вам обоим в личку.</p>
+    <button class="btn block big-cta" data-a="acceptInvite">💞 Принять приглашение</button>
   </div></div>`;
 }
 
@@ -509,7 +520,14 @@ const handlers = {
     S.chat = r.chat; S.tab = 'pet';
     await loadState(); hapticN('success'); toast('💞 Теперь у вас общий котёнок!');
   }),
-  sharePair: () => {
+  sharePair: async () => {
+    // Telegram 8.0+: send a card with a button that opens the game right in the private chat
+    if (tg?.shareMessage && tg.isVersionAtLeast?.('8.0') && S.state.inviteLink) {
+      try {
+        const { id } = await api('/api/pair/share', { chat: S.chat });
+        return tg.shareMessage(id, (sent) => { if (sent) { hapticN('success'); toast('💌 Приглашение отправлено'); } });
+      } catch (e) { console.warn('shareMessage failed, falling back', e); }
+    }
     const url = `https://t.me/share/url?url=${encodeURIComponent(pairLink())}&text=${encodeURIComponent('💞 Давай вместе растить котёнка? Он будет мяукать нам обоим 🐾')}`;
     if (tg?.openTelegramLink && S.state.inviteLink) tg.openTelegramLink(url); else window.open(url, '_blank');
   },

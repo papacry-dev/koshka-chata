@@ -39,7 +39,13 @@ export function installPairs(Game) {
       const c = this.pairByInvite(code);
       if (!c) return null;
       const members = this.pairMembers(c.chat_id);
-      return { chat: c.chat_id, from: members[0]?.name || 'Кто-то', full: members.length >= 2, mine: members.some((m) => m.user_id === userId) };
+      const full = members.length >= 2;
+      const pet = full ? this.loadPet(c.chat_id) : null;
+      return {
+        chat: c.chat_id, from: members[0]?.name || 'Кто-то', full, mine: members.some((m) => m.user_id === userId),
+        // a full pair: show whose kitten it is, so a forwarded link reads as «у них уже есть», not as an error
+        ...(full ? { names: members.slice(0, 2).map((m) => m.name), pet: pet && { name: pet.name, look: pet.look, stage: pet.stage, status: pet.status, gender: pet.gender, breed: pet.breed } } : {}),
+      };
     },
 
     joinPair(code, user) {
