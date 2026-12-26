@@ -28,6 +28,9 @@ export const POSTS_PER_DAY = 4;
 export const WANTS_PER_DAY = 3; // «мяу»: breakfast, a game or cuddles, dinner
 export const EXTRA_PER_DAY = 1; // a prank, a gift, an «I'm hungry» alert, a new habit…
 
+/** The litter tray isn't dirtied by the hour: the cat visits it ~3 times a day, each visit takes this much. */
+export const POTTY_DIRT = 25;
+
 // ---- time helpers (game-local time = UTC + tzOffset) ----
 const H = 3600e3;
 export const HOUR = H;

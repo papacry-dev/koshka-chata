@@ -1,6 +1,6 @@
 // «Живая кошка»: желания с «мяу» в чате, сон, шалости, подарки, реакции на сообщения.
 import { tx } from './db.js';
-import { HOUR, dayKey, WANTS_PER_DAY } from './config.js';
+import { HOUR, dayKey, WANTS_PER_DAY, POTTY_DIRT } from './config.js';
 import { WANTS, ITEMS, g } from '../public/shared.js';
 import { fail, clamp, pick } from './util.js';
 
@@ -56,7 +56,7 @@ export function installLife(Game) {
       const tr = (t, k) => (this.trait(pet, t) ? k : 1);
       const weights = {
         food: pet.hunger < 55 ? 3 * tr('glutton', 1.8) : 0.25 * tr('glutton', 2),
-        litter: pet.clean < 45 ? 3 * tr('neat', 2) : 0,
+        litter: this.litterDue(pet) ? 3 * tr('neat', 2) : 0,
         sleep: pet.energy < 35 ? 3 * tr('sleepy', 1.5) : 0,
         play: (pet.mood < 60 ? 2 : 1.3) * tr('playful', 2) * (pet.energy < 20 ? 0.2 : 1),
         cuddle: 1.1 * tr('cuddly', 2.2),
@@ -70,8 +70,14 @@ export function installLife(Game) {
       return 'play';
     },
 
+    /** The tray asks for cleaning once it's been used ~3 times, and the cat reminds about it at most once a day. */
+    litterDue(pet, now = Date.now()) {
+      return pet.clean <= 100 - 3 * POTTY_DIRT * this.dirtMult(pet, now) + 1 && pet.counters.litterAskDay !== dayKey(now);
+    },
+
     spawnWant(pet, kind = this.chooseWant(pet), now = Date.now(), textOverride = null) {
       if (!this.canPost(pet.chat_id, 'want', now)) return null;
+      if (kind === 'litter') { pet.counters.litterAskDay = dayKey(now); this.savePet(pet); }
       const def = WANTS[kind];
       const text = g(pet.gender, textOverride || pick(def.texts, this.rnd));
       const info = this.db.prepare(`INSERT INTO wants (chat_id, pet_id, kind, text, need, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
@@ -223,7 +229,8 @@ export function installLife(Game) {
         if (wantsToday < WANTS_PER_DAY) {
           let kind = this.chooseWant(pet);
           if (wantsToday !== 1) kind = 'food'; // feeding twice a day is the backbone
-          else if (kind === 'food' && pet.hunger >= 40) kind = pet.clean < 45 ? 'litter' : 'play';
+          else if (this.litterDue(pet, now)) kind = 'litter'; // the midday «мяу» is the tray's, once it's been used 3 times
+          else if (kind === 'food' && pet.hunger >= 40) kind = 'play';
           this.spawnWant(pet, kind, now);
         }
         let gap = (240 + this.rnd() * 60) * MIN;

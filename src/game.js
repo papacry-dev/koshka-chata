@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { tx } from './db.js';
 import {
-  config, HOUR, DAY, dayKey, POSTS_PER_DAY, WANTS_PER_DAY, EXTRA_PER_DAY, monthKey, weekKey, prevWeekKey, prevMonthKey, weekEndsAt, monthEndsAt,
+  config, HOUR, DAY, dayKey, POSTS_PER_DAY, WANTS_PER_DAY, EXTRA_PER_DAY, POTTY_DIRT, monthKey, weekKey, prevWeekKey, prevMonthKey, weekEndsAt, monthEndsAt,
 } from './config.js';
 import {
   ITEMS, TRAITS, LIMITS, REWARDED_GAMES_PER_DAY, BRANCHES, GAMES, FAIR_WEIGHTS,
@@ -23,9 +23,10 @@ const MUTABLE = ['status', 'name', 'look', 'hatched_at', 'gone_at', 'updated_at'
 
 // Needs decay per hour (awake / asleep). clean = чистота лотка.
 const DECAY = {
-  awake: { hunger: 4, mood: 3, clean: 3, energy: 4 },
-  asleep: { hunger: 1.5, mood: 0, clean: 0.5, energy: -25 },
+  awake: { hunger: 4, mood: 1.8, energy: 4, potty: 1 / 5.5 }, // mood: 3 «мяу» a day + a little play in the app keep her happy
+  asleep: { hunger: 1.5, mood: 0, energy: -25, potty: 0.04 },
 };
+
 
 export class Game {
   /**
@@ -200,7 +201,12 @@ export class Game {
 
       pet.hunger = clamp(pet.hunger - hungerRate * h);
       pet.mood = clamp(pet.mood - moodRate * h);
-      pet.clean = clamp(pet.clean - r.clean * this.dirtMult(pet, t) * h);
+      // ~3 visits a day (100 → 75 → 50 → 25): cleaning once a day is enough
+      pet.counters.potty = (pet.counters.potty || 0) + r.potty * h;
+      while (pet.counters.potty >= 1) {
+        pet.counters.potty -= 1;
+        pet.clean = clamp(pet.clean - POTTY_DIRT * this.dirtMult(pet, t));
+      }
       pet.energy = clamp(pet.energy - energyRate * h);
 
       // exhausted cat falls asleep wherever she is
