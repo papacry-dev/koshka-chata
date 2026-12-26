@@ -83,7 +83,7 @@ export async function startBot(game) {
     { command: 'paysupport', description: 'Помощь с оплатой' },
   ] }).catch((e) => console.error(e.message));
   if (config.publicUrl) {
-    await tg('setChatMenuButton', { menu_button: { type: 'web_app', text: 'Кошка', web_app: { url: config.publicUrl } } })
+    await tg('setChatMenuButton', { menu_button: { type: 'web_app', text: 'Кошка', web_app: { url: config.stableUrl || config.publicUrl } } })
       .catch((e) => console.error(e.message));
   }
 
@@ -203,7 +203,7 @@ async function handleUpdate(game, u) {
       reply_markup: { inline_keyboard: [
         [{ text: '📦 Отправить коробку в группу', url: `https://t.me/${getBotUsername()}?startgroup=cat` }],
         [{ text: '💞 Котёнок на двоих', url: newPairLink() }],
-        ...(config.publicUrl ? [[{ text: '🐈 Открыть игру', web_app: { url: config.publicUrl } }]] : []),
+        ...(config.publicUrl ? [[{ text: '🐈 Открыть игру', web_app: { url: config.stableUrl || config.publicUrl } }]] : []),
         ...(config.devChannel ? [[{ text: '📣 Канал с новостями', url: config.devChannel.startsWith('http') ? config.devChannel : `https://t.me/${config.devChannel.replace(/^@/, '')}` }]] : []),
       ] },
     });

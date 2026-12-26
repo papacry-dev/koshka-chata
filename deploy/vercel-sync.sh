@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Передеплоивает страницу-переадресацию на Vercel (постоянный адрес для @BotFather),
+# когда у туннеля новый адрес. Нужен VERCEL_TOKEN в .env; без него молча выходит.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+get() { grep -E "^$1=" .env | tail -1 | cut -d= -f2- || true; }
+token=$(get VERCEL_TOKEN); url=$(get PUBLIC_URL); project=$(get VERCEL_PROJECT); project=${project:-koshka-chata}
+[ -n "$token" ] && [ -n "$url" ] || exit 0
+[ "$(cat data/vercel-url 2>/dev/null || true)" = "$url" ] && [ "${1:-}" != "--force" ] && exit 0
+site="data/vercel/$project"   # папка с именем проекта: там же Vercel хранит .vercel/project.json
+mkdir -p "$site"
+cp deploy/vercel/vercel.json "$site/"
+sed "s|__URL__|$url|" deploy/vercel/index.html > "$site/index.html"
+VERCEL=$(command -v vercel || echo /home/charness/.nvm/versions/node/v22.24.0/bin/vercel)
+for i in 1 2 3; do
+  if out=$(cd "$site" && timeout 120 "$VERCEL" deploy --prod --yes --token "$token" 2>&1); then
+    echo "$url" > data/vercel-url
+    echo "Vercel → $url"
+    exit 0
+  fi
+  echo "vercel deploy failed (try $i): $(echo "$out" | tail -2)" >&2
+  sleep 10
+done
+exit 1

@@ -13,6 +13,8 @@ if (fs.existsSync(envFile)) {
 export const config = {
   botToken: process.env.BOT_TOKEN || '',
   publicUrl: (process.env.PUBLIC_URL || '').replace(/\/$/, ''),
+  // постоянный адрес (страница-переадресация на Vercel) — для кнопок, которые живут дольше туннеля
+  stableUrl: (process.env.STABLE_URL || '').replace(/\/$/, ''),
   appShortName: process.env.APP_SHORT_NAME || '',
   port: Number(process.env.PORT || 8080),
   tzOffset: Number(process.env.TZ_OFFSET || 5),

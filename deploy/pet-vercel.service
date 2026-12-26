@@ -1,0 +1,9 @@
+[Unit]
+Description=Кошка чата: постоянный адрес на Vercel → текущий туннель
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/charness/projects/Game 1
+Environment=PATH=/home/charness/.nvm/versions/node/v22.24.0/bin:/usr/bin:/bin
+ExecStart="/home/charness/projects/Game 1/deploy/vercel-sync.sh"
+TimeoutStartSec=600
