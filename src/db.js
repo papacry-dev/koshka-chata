@@ -19,7 +19,10 @@ export function openDb(file = config.dbPath) {
       last_report_day TEXT NOT NULL DEFAULT '',
       last_overtake_alert INTEGER NOT NULL DEFAULT 0,
       chatter_hour INTEGER NOT NULL DEFAULT 0,
-      chatter_bonus REAL NOT NULL DEFAULT 0
+      chatter_bonus REAL NOT NULL DEFAULT 0,
+      last_kis INTEGER NOT NULL DEFAULT 0,
+      last_meow INTEGER NOT NULL DEFAULT 0,
+      last_react INTEGER NOT NULL DEFAULT 0
     );
 
     CREATE TABLE IF NOT EXISTS members (
@@ -28,13 +31,14 @@ export function openDb(file = config.dbPath) {
       name TEXT NOT NULL,
       username TEXT,
       last_seen INTEGER NOT NULL,
+      affinity REAL NOT NULL DEFAULT 0,       -- как сильно кошка любит этого человека
       PRIMARY KEY (chat_id, user_id)
     );
 
     CREATE TABLE IF NOT EXISTS pets (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       chat_id INTEGER NOT NULL,
-      status TEXT NOT NULL DEFAULT 'egg',      -- egg | alive | gone
+      status TEXT NOT NULL DEFAULT 'egg',      -- egg (котёнок в коробке) | alive | gone
       name TEXT NOT NULL,
       look TEXT NOT NULL,                       -- JSON appearance
       created_by INTEGER,
@@ -44,7 +48,7 @@ export function openDb(file = config.dbPath) {
       updated_at INTEGER NOT NULL,              -- last time decay was applied
       hunger REAL NOT NULL DEFAULT 80,
       mood REAL NOT NULL DEFAULT 80,
-      clean REAL NOT NULL DEFAULT 80,
+      clean REAL NOT NULL DEFAULT 80,           -- чистота лотка
       energy REAL NOT NULL DEFAULT 80,
       health REAL NOT NULL DEFAULT 100,
       sleep_until INTEGER NOT NULL DEFAULT 0,
@@ -55,7 +59,16 @@ export function openDb(file = config.dbPath) {
       agility REAL NOT NULL DEFAULT 5,
       coins INTEGER NOT NULL DEFAULT 50,
       counters TEXT NOT NULL DEFAULT '{}',      -- JSON: sweet, sport, wash, neglect
-      items TEXT NOT NULL DEFAULT '[]',         -- owned shop items
+      items TEXT NOT NULL DEFAULT '[]',         -- owned permanent items (wear, home, tray)
+      inv TEXT NOT NULL DEFAULT '{}',           -- food id -> count
+      toys TEXT NOT NULL DEFAULT '{}',          -- toy id -> uses left (-1 = forever)
+      boosts TEXT NOT NULL DEFAULT '{}',        -- boost id -> expires at (feast, silica)
+      traits TEXT NOT NULL DEFAULT '[]',        -- character traits
+      offended_until INTEGER NOT NULL DEFAULT 0,
+      next_want_at INTEGER NOT NULL DEFAULT 0,
+      last_mischief INTEGER NOT NULL DEFAULT 0,
+      last_gift INTEGER NOT NULL DEFAULT 0,
+      last_nap_post INTEGER NOT NULL DEFAULT 0,
       equipped TEXT NOT NULL DEFAULT '{}',      -- slot -> item id
       medals TEXT NOT NULL DEFAULT '[]',        -- [{type, label, period}]
       stat_month TEXT NOT NULL DEFAULT '',
@@ -139,6 +152,37 @@ export function openDb(file = config.dbPath) {
       rank INTEGER NOT NULL,
       awards TEXT NOT NULL DEFAULT '[]',
       PRIMARY KEY (month, chat_id)
+    );
+
+    -- «Мяу!» в чате: желание кошки, на которое кто-то должен откликнуться
+    CREATE TABLE IF NOT EXISTS wants (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      chat_id INTEGER NOT NULL,
+      pet_id INTEGER NOT NULL,
+      kind TEXT NOT NULL,
+      text TEXT NOT NULL,
+      need INTEGER NOT NULL DEFAULT 1,
+      responders TEXT NOT NULL DEFAULT '[]',  -- [{id, name}]
+      status TEXT NOT NULL DEFAULT 'open',    -- open | done | failed
+      message_id INTEGER,
+      created_at INTEGER NOT NULL,
+      expires_at INTEGER NOT NULL,
+      closed_at INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS wants_open ON wants(status, expires_at);
+    CREATE INDEX IF NOT EXISTS wants_chat ON wants(chat_id, status);
+
+    -- Покупки за Telegram Stars
+    CREATE TABLE IF NOT EXISTS purchases (
+      id TEXT PRIMARY KEY,                    -- invoice payload
+      chat_id INTEGER NOT NULL,
+      user_id INTEGER NOT NULL,
+      item TEXT NOT NULL,
+      stars INTEGER NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending', -- pending | paid
+      charge_id TEXT,
+      created_at INTEGER NOT NULL,
+      paid_at INTEGER
     );
 
     CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);

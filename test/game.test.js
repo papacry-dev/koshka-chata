@@ -3,20 +3,26 @@ import assert from 'node:assert/strict';
 import { openDb } from '../src/db.js';
 import { Game, GameError } from '../src/game.js';
 import { config, HOUR, DAY, prevWeekKey, prevMonthKey, weekKey } from '../src/config.js';
-import { LIMITS } from '../public/shared.js';
+import { LIMITS, ITEMS } from '../public/shared.js';
 
 function setup() {
   const sent = [];
-  const game = new Game(openDb(':memory:'), { notify: (chat, text) => sent.push({ chat, text }) });
+  const edits = [];
+  let mid = 100;
+  const game = new Game(openDb(':memory:'), {
+    notify: (chat, text, opts = {}) => { sent.push({ chat, text, opts }); opts.onSent?.(++mid); },
+    edit: (chat, messageId, text) => edits.push({ chat, messageId, text }),
+    react: () => {},
+  });
   const mk = (chatId, title = `Чат ${chatId}`) => {
     game.upsertChat(chatId, title);
     game.touchMember(chatId, { id: 1, first_name: 'Маша' });
     game.touchMember(chatId, { id: 2, first_name: 'Дима' });
-    game.createPet(chatId, 1, { name: 'Пельмень', look: { shape: 'round' } });
+    game.createPet(chatId, 1, { name: 'Пельмень', look: { fur: '#f39a4c' } });
     for (let i = 1; i <= config.hatchWarmers; i++) game.warmEgg(chatId, i);
     return game.getPet(chatId);
   };
-  return { game, sent, mk };
+  return { game, sent, edits, mk };
 }
 
 test('egg hatches only after enough distinct warmers', () => {
@@ -44,10 +50,10 @@ test('neglected pet gets sick, then leaves; chat can start over', () => {
   const t0 = Date.now();
   game.getPet(-1, t0 + 30 * HOUR);
   assert.ok(game.loadPet(-1).health < 100);
-  assert.ok(sent.some((m) => m.text.includes('заболел')));
+  assert.ok(sent.some((m) => m.text.includes('заболела')));
   game.getPet(-1, t0 + 6 * DAY);
   assert.equal(game.loadPet(-1), null);
-  assert.ok(sent.some((m) => m.text.includes('ушёл')));
+  assert.ok(sent.some((m) => m.text.includes('ушла')));
   game.createPet(-1, 1, { random: true });
   assert.notEqual(game.loadPet(-1).id, pet.id);
 });
@@ -99,4 +105,108 @@ test('fair: votes move elo, month results give medals', () => {
   const res = game.db.prepare('SELECT * FROM fair_results ORDER BY rank').all();
   assert.equal(res.length, 3);
   assert.ok(game.getPet(res[0].chat_id).medals.some((m) => m.type === 'gold'));
+});
+
+test('«мяу»: cat asks in chat, one person answers via button', () => {
+  const { game, sent, edits, mk } = setup();
+  const pet = mk(-1);
+  pet.hunger = 30; game.savePet(pet);
+  const w = game.spawnWant(game.getPet(-1), 'food');
+  const msg = sent.at(-1);
+  assert.match(msg.text, /Мурка|Пельмень/);
+  assert.equal(msg.opts.buttons[0].data, `w:${w.id}`);
+  assert.equal(game.state(-1, 1).pet.want.kind, 'food');
+  const r = game.respondWant(-1, 2, w.id);
+  assert.equal(r.done, true);
+  assert.ok(game.getPet(-1).hunger > 50);
+  assert.equal(game.openWant(-1), null);
+  assert.match(edits.at(-1).text, /Дима/);
+  assert.throws(() => game.respondWant(-1, 1, w.id), /не актуально/);
+  assert.ok(game.favorites(-1)[0].name === 'Дима');
+});
+
+test('cuddle needs three different people', () => {
+  const { game, mk } = setup();
+  mk(-1);
+  game.touchMember(-1, { id: 3, first_name: 'Оля' });
+  const w = game.spawnWant(game.getPet(-1), 'cuddle');
+  assert.equal(game.respondWant(-1, 1, w.id).done, false);
+  assert.throws(() => game.respondWant(-1, 1, w.id), /уже откликнул/);
+  assert.equal(game.respondWant(-1, 2, w.id).left, 1);
+  assert.equal(game.respondWant(-1, 3, w.id).done, true);
+});
+
+test('ignored «мяу» expires: mood drops, cat is offended', () => {
+  const { game, edits, mk } = setup();
+  mk(-1);
+  const before = game.getPet(-1).mood;
+  const w = game.spawnWant(game.getPet(-1), 'play');
+  game.expireWants(Date.now() + 2 * HOUR);
+  const pet = game.loadPet(-1);
+  assert.ok(pet.mood < before);
+  assert.ok(pet.offended_until > Date.now());
+  assert.match(edits.at(-1).text, /Никто не откликнулся/);
+  assert.equal(game.db.prepare('SELECT status FROM wants WHERE id = ?').get(w.id).status, 'failed');
+});
+
+test('doing the wanted thing in the app answers the «мяу»', () => {
+  const { game, mk } = setup();
+  const pet = mk(-1);
+  pet.clean = 20; game.savePet(pet);
+  game.spawnWant(game.getPet(-1), 'litter');
+  const r = game.act(-1, 1, 'litter');
+  assert.equal(r.want.done, true);
+  assert.equal(game.openWant(-1), null);
+});
+
+test('life tick: a daytime cat eventually meows', () => {
+  const { game, mk } = setup();
+  mk(-1);
+  game.rnd = () => 0.5;
+  const pet = game.getPet(-1);
+  pet.next_want_at = 1; game.savePet(pet);
+  game.lifeTick(game.getChat(-1), game.getPet(-1), Date.now(), 12);
+  assert.ok(game.openWant(-1));
+  assert.ok(game.loadPet(-1).next_want_at > Date.now());
+});
+
+test('shop: free basics, coins for uncommon, stars for rare; toys wear out', () => {
+  const { game, mk } = setup();
+  const pet = mk(-1);
+  pet.hunger = 20; pet.coins = 100; game.savePet(pet);
+  game.act(-1, 1, 'feed', { food: 'kibble' });
+  assert.throws(() => game.act(-1, 1, 'feed', { food: 'salmon' }), /нет в запасах/);
+  game.buy(-1, 1, 'pouch');
+  assert.equal(game.getPet(-1).inv.pouch, ITEMS.pouch.pack);
+  game.act(-1, 1, 'feed', { food: 'pouch' });
+  assert.equal(game.getPet(-1).inv.pouch, ITEMS.pouch.pack - 1);
+  assert.throws(() => game.buy(-1, 1, 'salmon'), /звёзды/);
+  game.buy(-1, 1, 'scratcher');
+  assert.throws(() => game.buy(-1, 1, 'scratcher'), /Уже есть/);
+
+  const p = game.createPurchase(-1, 2, 'tray_smart');
+  assert.equal(p.amount, ITEMS.tray_smart.price.stars);
+  assert.equal(game.checkPurchase(p.id, 2, p.amount), null);
+  assert.ok(game.checkPurchase(p.id, 3, p.amount));
+  game.completePurchase(p.id, 'ch1', 2, p.amount);
+  game.completePurchase(p.id, 'ch1', 2, p.amount); // idempotent
+  assert.equal(game.getPet(-1).items.filter((i) => i === 'tray_smart').length, 1);
+  assert.equal(game.dirtMult(game.getPet(-1)), 0.5);
+  assert.ok(game.checkPurchase(p.id, 2, p.amount), 'paid invoice cannot be paid again');
+
+  const t = game.loadPet(-1); t.toys.mouse = 1; t.energy = 100; game.savePet(t);
+  const r = game.act(-1, 2, 'play', { toy: 'mouse' });
+  assert.match(r.msg, /клочья/);
+  assert.equal(game.getPet(-1).toys.mouse, undefined);
+});
+
+test('chat reactions: «кис-кис» calls the cat, rate-limited', () => {
+  const { game, sent, mk } = setup();
+  mk(-1);
+  const n = sent.length;
+  game.onChatMessage(-1, { text: 'Кис-кис!', from: { id: 1 }, message_id: 5 });
+  assert.equal(sent.length, n + 1);
+  assert.equal(sent.at(-1).opts.replyTo, 5);
+  game.onChatMessage(-1, { text: 'кис кис', from: { id: 2 }, message_id: 6 });
+  assert.equal(sent.length, n + 1);
 });

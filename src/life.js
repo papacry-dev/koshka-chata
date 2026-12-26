@@ -1,0 +1,302 @@
+// «Живая кошка»: желания с «мяу» в чате, сон, шалости, подарки, реакции на сообщения.
+import { tx } from './db.js';
+import { HOUR } from './config.js';
+import { WANTS, ITEMS } from '../public/shared.js';
+import { fail, clamp, pick } from './util.js';
+
+const MIN = 60e3;
+
+const FAIL_TEXT = {
+  food: ['Не дождалась и съела цветок с подоконника 🌱', 'Ушла голодная. Смотрит с укором.', 'Сама открыла шкаф с кормом. Теперь корм везде.'],
+  play: ['Поиграла сама с собой. С вашими наушниками 🎧', 'Никто не поиграл… Легла грустить.', 'Устроила тыгыдык в одиночку. Минус ваза.'],
+  cuddle: ['Не набралось любви. Ушла обижаться под диван.', 'Никто не погладил. Запомнила всех.'],
+  litter: ['Сходила в тапки. Сами виноваты 😾', 'Нашла новое место для туалета. Вам не понравится.'],
+  sleep: ['Уснула на клавиатуре: ыыыыыыыыыыыыыы', 'Задремала прямо посреди коридора. Осторожно, не наступите!'],
+  door: ['Так и не пустили. Будет орать ночью.', 'Отвернулась от двери. Ей уже и не надо было 🙄'],
+  stuck: ['Спустилась сама. С шторой вместе.', 'Сидит на шкафу и презирает вас сверху.'],
+  praise: ['Никто не оценил. Носок спрятан под диван навсегда.', 'Обиделась: шедевр остался без аплодисментов.'],
+};
+const DONE_TEXT = {
+  food: ['Ням-ням! Мрр 😻', 'Съела всё и вылизала миску до блеска ✨'],
+  play: ['Тыгыдык! Счастлива 😸', 'Поймала! Гордая собой 🐾'],
+  cuddle: ['Мурчит как трактор 😻', 'Растеклась лужицей от счастья 💞'],
+  litter: ['Чисто! Сразу же сходила туда снова 🙃', 'Лоток сияет, кошка довольна ✨'],
+  sleep: ['Свернулась клубочком и сопит 💤', 'Спит, накрывшись хвостиком 💤'],
+  door: ['Вышла, посмотрела по сторонам… и вернулась 🙄', 'Сидит на балконе и считает голубей 🐦'],
+  stuck: ['Спасена! Через 5 минут залезла обратно 🙃', 'Слезла и делает вид, что так и задумано 😼'],
+  praise: ['Сияет от гордости 🌟', 'Принимает овации с достоинством королевы 👑'],
+};
+const NAP_PLACES = ['на клавиатуре', 'в коробке из-под пиццы', 'на чьей-то куртке', 'в раковине', 'кверху пузом посреди коридора', 'на свежевыстиранном белье', 'в цветочном горшке', 'на ноутбуке, пока там созвон'];
+const GIFTS = ['🐭 мышку (игрушечную, к счастью)', '🧦 носок, пропавший неделю назад', '🦎 живую ящерицу', '🍬 фантик от конфеты', '🪶 голубиное пёрышко', '🐞 божью коровку (живую, отпустите её)', '🔑 чьи-то ключи', '🌿 листик с прогулки'];
+
+function wantMessage(pet, w, status) {
+  const def = WANTS[w.kind];
+  const names = w.responders.map((r) => r.name);
+  let t = `🐈 ${pet.name}: ${w.text}`;
+  if (status === 'open') {
+    if (w.need > 1) t += `\n\nОткликнулись ${names.length}/${w.need}${names.length ? `: ${names.join(', ')}` : ''}`;
+    return t;
+  }
+  if (status === 'done') return `${t}\n\n✅ Откликнулись: ${names.join(', ')}\n${def.emoji} ${pick(DONE_TEXT[w.kind])}`;
+  return `${t}\n\n😿 Никто не откликнулся. ${pick(FAIL_TEXT[w.kind])}`;
+}
+
+export function installLife(Game) {
+  Object.assign(Game.prototype, {
+    openWant(chatId) {
+      const w = this.db.prepare(`SELECT * FROM wants WHERE chat_id = ? AND status = 'open' ORDER BY id DESC LIMIT 1`).get(chatId);
+      if (!w) return null;
+      return { ...w, responders: JSON.parse(w.responders) };
+    },
+
+    /** Pick what the cat wants right now (weights depend on needs and character). */
+    chooseWant(pet) {
+      const tr = (t, k) => (this.trait(pet, t) ? k : 1);
+      const weights = {
+        food: pet.hunger < 55 ? 3 * tr('glutton', 1.8) : 0.25 * tr('glutton', 2),
+        litter: pet.clean < 45 ? 3 * tr('neat', 2) : 0,
+        sleep: pet.energy < 35 ? 3 * tr('sleepy', 1.5) : 0,
+        play: (pet.mood < 60 ? 2 : 1.3) * tr('playful', 2) * (pet.energy < 20 ? 0.2 : 1),
+        cuddle: 1.1 * tr('cuddly', 2.2),
+        door: 0.6,
+        stuck: 0.3,
+        praise: 0.45,
+      };
+      let total = Object.values(weights).reduce((a, b) => a + b, 0);
+      let r = this.rnd() * total;
+      for (const [k, v] of Object.entries(weights)) { r -= v; if (r <= 0) return k; }
+      return 'play';
+    },
+
+    spawnWant(pet, kind = this.chooseWant(pet), now = Date.now()) {
+      const def = WANTS[kind];
+      const text = pick(def.texts, this.rnd);
+      const info = this.db.prepare(`INSERT INTO wants (chat_id, pet_id, kind, text, need, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+        .run(pet.chat_id, pet.id, kind, text, def.need, now, now + def.ttl * MIN);
+      const id = Number(info.lastInsertRowid);
+      const w = { id, kind, text, need: def.need, responders: [] };
+      this.notify(pet.chat_id, wantMessage(pet, w, 'open'), {
+        buttons: [{ text: def.button, data: `w:${id}` }],
+        button: 'Открыть игру',
+        onSent: (messageId) => this.db.prepare('UPDATE wants SET message_id = ? WHERE id = ?').run(messageId, id),
+      });
+      return w;
+    },
+
+    /** Someone answered the «мяу» (button in the chat, or the same action in the app). */
+    respondWant(chatId, userId, wantId, { viaApp = false } = {}) {
+      return tx(this.db, () => {
+        const w = this.openWant(chatId);
+        if (!w || (wantId && w.id !== Number(wantId))) fail('Уже не актуально — кошка передумала 🐈');
+        if (Date.now() > w.expires_at) fail('Опоздали… она уже обиделась');
+        if (w.responders.some((r) => r.id === userId)) fail('Ты уже откликнулся(ась) — нужен кто-то ещё из чата!');
+        const pet = this.getPet(chatId);
+        if (!pet || pet.status !== 'alive') fail('Кошки нет');
+        const name = this.memberName(chatId, userId);
+        w.responders.push({ id: userId, name });
+        const first = w.responders.length === 1;
+        const aloof = this.trait(pet, 'aloof') ? 2 : 1;
+        // every responder gets a share of love
+        this.addAffinity(chatId, userId, first ? 8 : 5);
+        pet.coins += 5;
+        this.addXp(pet, 5);
+        if (w.kind === 'cuddle' || w.kind === 'praise') pet.mood = clamp(pet.mood + 5 * aloof);
+        this.logAction(pet, userId, `want`, w.kind);
+        const done = w.responders.length >= w.need;
+        if (done) {
+          const now = Date.now();
+          if (!viaApp) {
+            switch (w.kind) {
+              case 'food': this.applyFood(pet, ITEMS.kibble); pet.mood = clamp(pet.mood + 5); break;
+              case 'play': pet.mood = clamp(pet.mood + 15 * aloof); pet.energy = clamp(pet.energy - 8); pet.agility = clamp(pet.agility + 0.2); break;
+              case 'litter': pet.clean = 100; pet.counters.wash = (pet.counters.wash || 0) + 1; break;
+              default: break;
+            }
+          }
+          switch (w.kind) {
+            case 'cuddle': case 'praise': pet.mood = clamp(pet.mood + 10 * aloof); break;
+            case 'sleep': pet.sleep_until = now + 2 * HOUR; pet.energy = clamp(pet.energy + 10); pet.mood = clamp(pet.mood + 5 * aloof); break;
+            case 'door': pet.mood = clamp(pet.mood + 10 * aloof); break;
+            case 'stuck': pet.mood = clamp(pet.mood + 12 * aloof); this.addXp(pet, 10); break;
+            default: if (viaApp) pet.mood = clamp(pet.mood + 5 * aloof); break;
+          }
+          pet.offended_until = 0;
+          this.db.prepare(`UPDATE wants SET responders = ?, status = 'done', closed_at = ? WHERE id = ?`).run(JSON.stringify(w.responders), now, w.id);
+        } else {
+          this.db.prepare('UPDATE wants SET responders = ? WHERE id = ?').run(JSON.stringify(w.responders), w.id);
+        }
+        this.savePet(pet);
+        const status = done ? 'done' : 'open';
+        if (w.message_id) {
+          this.edit(chatId, w.message_id, wantMessage(pet, w, status), done ? { button: 'Открыть игру' } : { buttons: [{ text: WANTS[w.kind].button, data: `w:${w.id}` }], button: 'Открыть игру' });
+        } else if (done) {
+          this.notify(chatId, wantMessage(pet, w, 'done'));
+        }
+        const left = w.need - w.responders.length;
+        return { done, left, toast: done ? `${WANTS[w.kind].emoji} Спасибо! +5 🪙 в копилку` : `Записала! Нужно ещё ${left}` };
+      });
+    },
+
+    expireWants(now = Date.now()) {
+      const rows = this.db.prepare(`SELECT * FROM wants WHERE status = 'open' AND expires_at < ?`).all(now);
+      for (const row of rows) {
+        const w = { ...row, responders: JSON.parse(row.responders) };
+        tx(this.db, () => {
+          this.db.prepare(`UPDATE wants SET status = 'failed', closed_at = ? WHERE id = ?`).run(now, w.id);
+          const pet = this.getPet(w.chat_id, now);
+          if (!pet || pet.status !== 'alive' || pet.id !== w.pet_id) return;
+          pet.mood = clamp(pet.mood - (this.trait(pet, 'aloof') ? 5 : 10));
+          pet.offended_until = now + 2 * HOUR;
+          if (w.kind === 'sleep') pet.sleep_until = now + 90 * MIN;
+          if (w.kind === 'litter') pet.mood = clamp(pet.mood - 5);
+          this.savePet(pet);
+          if (w.message_id) this.edit(w.chat_id, w.message_id, wantMessage(pet, w, 'failed'), { button: 'Помириться' });
+        });
+      }
+    },
+
+    /** Called every minute for each live cat: sleep, wants, mischief, gifts. */
+    lifeTick(chat, pet, now, hourLocal) {
+      const daytime = hourLocal >= 9 && hourLocal < 23;
+      const asleep = now < pet.sleep_until;
+      const open = this.openWant(chat.chat_id);
+
+      // --- sleep: cats nap a lot, mostly at night
+      if (!asleep && !open && now - pet.sleep_until > 45 * MIN) {
+        const night = hourLocal >= 1 && hourLocal < 8;
+        let p = night ? 0.03 : 0.0025;
+        if (pet.energy < 40) p *= 3;
+        if (this.trait(pet, 'sleepy')) p *= 1.6;
+        if (this.rnd() < p) {
+          let dur;
+          if (night) {
+            const hoursTo8 = (8 - hourLocal + 24) % 24;
+            dur = hoursTo8 * HOUR - (now % HOUR) + this.rnd() * HOUR;
+          } else dur = (40 + this.rnd() * 110) * MIN * (this.trait(pet, 'sleepy') ? 1.3 : 1);
+          pet.sleep_until = now + dur;
+          this.savePet(pet);
+          if (daytime && now - pet.last_nap_post > 8 * HOUR && this.rnd() < 0.35) {
+            pet.last_nap_post = now;
+            this.savePet(pet);
+            const place = this.has(pet, 'bed') && this.rnd() < 0.4 ? 'на своей лежанке' : pick(NAP_PLACES, this.rnd);
+            this.notify(chat.chat_id, `😴 ${pet.name} уснула ${place}. Тсс!`);
+          }
+          return;
+        }
+      }
+      if (asleep || !daytime) return;
+
+      // --- «мяу»: the cat asks for something
+      if (!open && now >= pet.next_want_at) {
+        // first want after a quiet night/creation shouldn't fire the very same minute for every chat
+        if (pet.next_want_at === 0) { pet.next_want_at = now + this.rnd() * 30 * MIN; this.savePet(pet); return; }
+        const wantsToday = this.db.prepare('SELECT COUNT(*) n FROM wants WHERE chat_id = ? AND created_at > ?').get(chat.chat_id, now - 14 * HOUR).n;
+        if (wantsToday < 9) this.spawnWant(pet);
+        let gap = (70 + this.rnd() * 100) * MIN;
+        if (this.trait(pet, 'aloof')) gap *= 1.6;
+        if (this.trait(pet, 'chatty')) gap *= 0.8;
+        pet.next_want_at = now + gap;
+        this.savePet(pet);
+        return;
+      }
+
+      // --- mischief when bored or offended
+      if (!open && (pet.mood < 40 || now < pet.offended_until) && now - pet.last_mischief > 5 * HOUR) {
+        let p = 1 / 45;
+        if (this.trait(pet, 'naughty')) p *= 2;
+        if (this.has(pet, 'tree')) p *= 0.3;
+        if (this.rnd() < p) { this.mischief(chat, pet, now); return; }
+      }
+
+      // --- gifts when happy
+      if (pet.mood > 80 && now - pet.last_gift > 8 * HOUR && this.rnd() < 1 / 120) this.gift(chat, pet, now);
+    },
+
+    mischief(chat, pet, now) {
+      const members = this.activeMembers(chat.chat_id);
+      const who = members.length ? pick(members, this.rnd).name : 'кого-то';
+      const options = [
+        { t: `☕ ${pet.name} медленно, глядя в глаза, столкнула со стола кружку. ${who}, это была твоя.`, coins: 10 },
+        { t: `🔌 ${pet.name} перегрызла провод от зарядки. ${who}, сочувствуем.`, coins: 10 },
+        { t: `🥣 ${pet.name} опрокинула миску и разнесла корм по всей кухне.`, coins: 5 },
+        { t: `🪴 ${pet.name} выкопала цветок из горшка. Земля везде.`, coins: 5 },
+        { t: `🧻 ${pet.name} размотала весь рулон туалетной бумаги. Гордится.`, coins: 5 },
+      ];
+      if (!this.has(pet, 'scratcher') && !this.has(pet, 'tree')) options.push({ t: `🛋 ${pet.name} подрала диван. Когтеточки-то нет!`, coins: 15 });
+      if (pet.clean < 40) options.push({ t: `🩴 ${pet.name} сходила в тапки. ${who}, в твои. Надо было убирать лоток 😾`, coins: 0 });
+      const m = pick(options, this.rnd);
+      const loss = Math.min(pet.coins, m.coins);
+      pet.coins -= loss;
+      pet.last_mischief = now;
+      this.savePet(pet);
+      this.notify(chat.chat_id, `😼 Шалость!\n${m.t}${loss ? `\nРемонт: −${loss} 🪙 из копилки` : ''}\n\nЕй скучно или обидно — поиграйте и погладьте её.`, { button: 'Помириться' });
+    },
+
+    gift(chat, pet, now) {
+      const members = this.activeMembers(chat.chat_id);
+      if (!members.length) return;
+      // weighted by how much the cat loves each person
+      const total = members.reduce((a, m) => a + Math.max(1, m.affinity), 0);
+      let r = this.rnd() * total;
+      let to = members[0];
+      for (const m of members) { r -= Math.max(1, m.affinity); if (r <= 0) { to = m; break; } }
+      let extra = '';
+      if (this.rnd() < 0.1) { this.grant(pet, 'mouse'); extra = '\nА ещё нашлась новая 🐭 мышка-погремушка!'; }
+      pet.coins += 10;
+      pet.last_gift = now;
+      this.savePet(pet);
+      this.addAffinity(chat.chat_id, to.user_id, 3);
+      this.notify(chat.chat_id, `🎁 ${pet.name} принесла подарок! ${to.name}, это тебе: ${pick(GIFTS, this.rnd)}.\nЭто знак большой любви 💞 (+10 🪙)${extra}`);
+    },
+
+    /** Group messages: «кис-кис», «мяу», the cat's name; chatter lifts her mood a little. */
+    onChatMessage(chatId, msg = {}) {
+      const chat = this.getChat(chatId);
+      if (!chat) return;
+      const now = Date.now();
+      const hour = Math.floor(now / HOUR);
+      let bonus = chat.chatter_hour === hour ? chat.chatter_bonus : 0;
+      const pet = this.getPet(chatId);
+      if (bonus < 10) {
+        bonus += 0.5;
+        this.db.prepare('UPDATE chats SET chatter_hour = ?, chatter_bonus = ? WHERE chat_id = ?').run(hour, bonus, chatId);
+        if (pet?.status === 'alive') { pet.mood = clamp(pet.mood + 0.5); this.savePet(pet); }
+      }
+      if (pet?.status !== 'alive' || !msg.text) return;
+      const text = msg.text.toLowerCase();
+      const user = msg.from;
+      const uname = user ? this.memberName(chatId, user.id) : 'кто-то';
+      const asleep = now < pet.sleep_until;
+
+      if (/(^|[^а-яё])(к[иы]с[ь]?[\s,-]*к[иы]с|кс[\s-]*кс)/.test(text)) {
+        if (now - chat.last_kis < 10 * MIN) return;
+        this.db.prepare('UPDATE chats SET last_kis = ? WHERE chat_id = ?').run(now, chatId);
+        let t;
+        if (asleep) t = `💤 ${pet.name} спит и только повела ухом`;
+        else if (now < pet.offended_until) t = `😾 ${pet.name} услышала, но демонстративно отвернулась. Обижается.`;
+        else {
+          t = pick([`😺 ${uname} позвал(а) — ${pet.name} прибежала и трётся об ноги`, `🐈 ${uname} позвал(а) — ${pet.name} пришла и легла рядом. Мрр`,
+            `🐾 ${pet.name} примчалась на зов с топотом слона`, `😼 ${pet.name} пришла. Но только потому, что сама хотела.`], this.rnd);
+          pet.mood = clamp(pet.mood + 3);
+          this.savePet(pet);
+          if (user) this.addAffinity(chatId, user.id, 2);
+        }
+        this.notify(chatId, t, { replyTo: msg.message_id });
+        return;
+      }
+      if (/^\s*м+я+у+/.test(text)) {
+        const chance = this.trait(pet, 'chatty') ? 0.8 : 0.35;
+        if (now - chat.last_meow < 10 * MIN || asleep || this.rnd() > chance) return;
+        this.db.prepare('UPDATE chats SET last_meow = ? WHERE chat_id = ?').run(now, chatId);
+        this.notify(chatId, pick(['Мяу? 🐈', 'Мяяяу! 😺', 'Мрр-мяу 😽', 'МЯУ. (это значит «корми»)', 'Мяу-мяу! Ты тоже кошка? 🐱'], this.rnd), { replyTo: msg.message_id });
+        return;
+      }
+      const name = pet.name.toLowerCase();
+      if (name.length >= 3 && text.includes(name.slice(0, Math.max(3, name.length - 1))) && now - chat.last_react > 3 * MIN) {
+        this.db.prepare('UPDATE chats SET last_react = ? WHERE chat_id = ?').run(now, chatId);
+        this.react(chatId, msg.message_id, asleep ? '😴' : pick(['❤', '😍', '👀', '🥰'], this.rnd));
+      }
+    },
+  });
+}
+

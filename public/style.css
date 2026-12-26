@@ -213,3 +213,27 @@ input { font: inherit; }
 .section-title { font-size: 13px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; margin: 18px 4px 8px; }
 .memorial { display: flex; gap: 8px; overflow-x: auto; }
 .memorial .m { flex-shrink: 0; text-align: center; font-size: 12px; filter: grayscale(1); opacity: .7; }
+
+/* cat */
+.pet-anim .cat-tail { animation: tailswish 3.2s infinite ease-in-out; transform-box: view-box; transform-origin: 140px 194px; }
+.pet-anim.happy .cat-tail { animation-duration: 1.4s; }
+.pet-anim.sleeping .cat-tail { animation: none; }
+@keyframes tailswish { 0%,100% { transform: rotate(0deg); } 50% { transform: rotate(-7deg); } }
+
+/* cat UI: «мяу» banner, shop with rarity */
+.want-banner { background: linear-gradient(135deg, #fff3c4, #ffe0ec); border: 2px solid #ffc6d9; border-radius: 20px; padding: 12px; margin-bottom: 12px; animation: wantPulse 1.6s ease-in-out infinite; }
+.want-banner .wb-head { display: flex; gap: 10px; align-items: flex-start; font-size: 15px; }
+.want-banner .wb-em { font-size: 34px; line-height: 1; }
+@keyframes wantPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 77, 141, .0); } 50% { box-shadow: 0 0 0 6px rgba(255, 77, 141, .15); } }
+.shop-tabs { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 10px; scrollbar-width: none; }
+.shop-tabs::-webkit-scrollbar { display: none; }
+.shop-tabs .chip { flex-direction: row; padding: 8px 12px; font-size: 13px; min-width: 0; }
+.shop2 { display: flex; flex-direction: column; gap: 8px; }
+.item2 { display: flex; align-items: center; gap: 10px; background: #fff; border: 2px solid var(--line); border-left: 6px solid var(--rc); border-radius: 16px; padding: 10px; }
+.item2 .em { font-size: 34px; width: 42px; text-align: center; flex-shrink: 0; }
+.item2 .nfo { flex: 1; min-width: 0; font-size: 14px; }
+.item2 .nfo .muted { font-size: 12px; }
+.item2 .rar { color: var(--rc); font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .03em; }
+.item2 .own { color: var(--green); font-size: 12px; font-weight: 700; }
+.item2 .free { font-size: 12px; font-weight: 800; color: var(--muted); white-space: nowrap; }
+.btn.star { background: linear-gradient(135deg, #ffc83d, #ff9f1c); box-shadow: 0 4px 0 #d17a00; white-space: nowrap; }

@@ -1,25 +1,24 @@
 // Shared game definitions — imported by both the server and the Mini App.
 
+// ---------- Внешность кошки ----------
 export const LOOK = {
-  shape: ['blob', 'round', 'tall', 'bean', 'pear'],
-  color: ['#ff8fab', '#ffb703', '#8ecae6', '#90be6d', '#b8a1ff', '#f28482', '#ffd6a5', '#64dfdf', '#c9ada7', '#f4a261', '#9d4edd', '#e9ecef'],
-  accent: ['#ffffff', '#3d405b', '#ffd166', '#ef476f', '#06d6a0', '#118ab2', '#f78c6b', '#2b2d42'],
-  pattern: ['none', 'spots', 'stripes', 'belly', 'patch'],
-  eyes: ['round', 'big', 'sleepy', 'cyclops', 'dots', 'angry'],
-  mouth: ['smile', 'open', 'fang', 'tongue', 'cat'],
-  top: ['none', 'cat', 'bunny', 'horns', 'antenna', 'sprout', 'bear'],
-  cheeks: [true, false],
+  fur: ['#f39a4c', '#9a9a9a', '#2e2a2b', '#f7f3ee', '#e8c9a0', '#7a4a2e', '#8c9db0', '#c9b3a3'],
+  pattern: ['solid', 'tabby', 'tuxedo', 'calico', 'pointed', 'spots', 'tortie'],
+  eyes: ['#7cc45a', '#f2c230', '#5aa9e6', '#d98a2b', 'odd'],
+  ears: ['normal', 'fold', 'lynx', 'big'],
+  coat: ['short', 'fluffy'],
+  tail: ['normal', 'fluffy', 'short'],
+  nose: ['#f59aab', '#3b2b2b'],
 };
 
 export const LOOK_LABELS = {
-  shape: { title: 'Форма', blob: 'Капля', round: 'Шарик', tall: 'Столбик', bean: 'Боб', pear: 'Груша' },
-  color: { title: 'Цвет' },
-  accent: { title: 'Узор-цвет' },
-  pattern: { title: 'Узор', none: 'Нет', spots: 'Пятна', stripes: 'Полоски', belly: 'Пузико', patch: 'Пятно на глазу' },
-  eyes: { title: 'Глаза', round: 'Круглые', big: 'Огромные', sleepy: 'Сонные', cyclops: 'Циклоп', dots: 'Точки', angry: 'Хмурые' },
-  mouth: { title: 'Рот', smile: 'Улыбка', open: 'Ротик', fang: 'Клык', tongue: 'Язык', cat: 'Котик' },
-  top: { title: 'Макушка', none: 'Ничего', cat: 'Кошачьи ушки', bunny: 'Заячьи уши', horns: 'Рожки', antenna: 'Антенна', sprout: 'Росток', bear: 'Мишкины ушки' },
-  cheeks: { title: 'Румянец' },
+  fur: { title: 'Окрас', '#f39a4c': 'Рыжий', '#9a9a9a': 'Серый', '#2e2a2b': 'Чёрный', '#f7f3ee': 'Белый', '#e8c9a0': 'Кремовый', '#7a4a2e': 'Шоколадный', '#8c9db0': 'Голубой', '#c9b3a3': 'Лиловый' },
+  pattern: { title: 'Рисунок', solid: 'Однотонная', tabby: 'Полосатая', tuxedo: 'Во фраке', calico: 'Трёхцветная', pointed: 'Сиамская', spots: 'Пятнистая', tortie: 'Черепаховая' },
+  eyes: { title: 'Глаза', '#7cc45a': 'Зелёные', '#f2c230': 'Янтарные', '#5aa9e6': 'Голубые', '#d98a2b': 'Медные', odd: 'Разные' },
+  ears: { title: 'Ушки', normal: 'Обычные', fold: 'Вислоухая', lynx: 'С кисточками', big: 'Большие' },
+  coat: { title: 'Шерсть', short: 'Гладкая', fluffy: 'Пушистая' },
+  tail: { title: 'Хвост', normal: 'Обычный', fluffy: 'Пушистый', short: 'Куцый' },
+  nose: { title: 'Носик', '#f59aab': 'Розовый', '#3b2b2b': 'Тёмный' },
 };
 
 export function randomLook(rnd = Math.random) {
@@ -37,60 +36,133 @@ export function sanitizeLook(input) {
   return look;
 }
 
-const NAMES_A = ['Пель', 'Бу', 'Кекс', 'Пух', 'Зефир', 'Буб', 'Мур', 'Хрум', 'Тыкв', 'Плюш', 'Нюх', 'Шмяк'];
-const NAMES_B = ['мень', 'ля', 'ик', 'астик', 'ка', 'ри', 'чик', 'оня', 'ус', 'зик'];
+const NAMES = ['Мурка', 'Пушинка', 'Багира', 'Луна', 'Симба', 'Персик', 'Зефирка', 'Ириска', 'Маркиза', 'Дуся', 'Фиса', 'Плюшка',
+  'Тыковка', 'Сёмга', 'Кнопка', 'Булочка', 'Мася', 'Нюша', 'Котлета', 'Пельмешка', 'Сосиска', 'Шпрота', 'Клёпа', 'Варежка'];
 export function randomName(rnd = Math.random) {
-  return NAMES_A[Math.floor(rnd() * NAMES_A.length)] + NAMES_B[Math.floor(rnd() * NAMES_B.length)];
+  return NAMES[Math.floor(rnd() * NAMES.length)];
 }
 
-export const FOODS = {
-  apple: { name: 'Яблоко', emoji: '🍎', hunger: 22, health: 4, desc: 'Полезно: +здоровье' },
-  cake:  { name: 'Пирожное', emoji: '🍰', hunger: 18, mood: 12, desc: 'Вкусно: +настроение' },
-  meat:  { name: 'Котлета', emoji: '🍖', hunger: 32, strength: 0.6, desc: 'Сытно: +сила' },
+// ---------- Характер ----------
+export const TRAITS = {
+  cuddly:  { name: 'Ласковая', emoji: '🥰', desc: 'Часто просится на ручки' },
+  playful: { name: 'Игривая', emoji: '🧶', desc: 'Вечно зовёт играть, быстро устаёт' },
+  sleepy:  { name: 'Соня', emoji: '😴', desc: 'Спит больше обычного' },
+  glutton: { name: 'Обжора', emoji: '🍗', desc: 'Быстро голодает и громко об этом сообщает' },
+  aloof:   { name: 'Независимая', emoji: '😼', desc: 'Просит редко, но за отклик благодарна вдвойне' },
+  chatty:  { name: 'Болтушка', emoji: '💬', desc: 'Отвечает на «мяу» и «кис-кис»' },
+  naughty: { name: 'Хулиганка', emoji: '😈', desc: 'Шалит, если скучно' },
+  neat:    { name: 'Чистюля', emoji: '🧼', desc: 'Не терпит грязный лоток' },
 };
 
+// ---------- Редкость и магазин ----------
+// Обычное — бесплатно, необычное — за монетки 🪙, редкое и выше — за Telegram Stars ⭐. Чем реже, тем дороже.
+export const RARITY = {
+  common:    { name: 'Обычное', color: '#8d99ae' },
+  uncommon:  { name: 'Необычное', color: '#2a9d8f' },
+  rare:      { name: 'Редкое', color: '#3a86ff' },
+  epic:      { name: 'Эпическое', color: '#9d4edd' },
+  legendary: { name: 'Легендарное', color: '#f4a100' },
+};
+
+// kind: food (расходуется, pack штук за покупку), toy (uses — сколько игр выдержит; 0 = вечная),
+// tray (лоток: множитель скорости загрязнения), boost (временный, days), home (мебель навсегда), wear (одежда).
+// price: { coins } или { stars }; без price — бесплатно и есть всегда.
+export const ITEMS = {
+  // Еда
+  kibble:   { kind: 'food', rarity: 'common', name: 'Сухой корм', emoji: '🥣', hunger: 25, desc: 'Бесплатно, всегда есть' },
+  pouch:    { kind: 'food', rarity: 'uncommon', name: 'Пауч с соусом', emoji: '🥫', hunger: 30, mood: 6, pack: 3, price: { coins: 20 }, desc: '+настроение' },
+  chicken:  { kind: 'food', rarity: 'uncommon', name: 'Куриная грудка', emoji: '🍗', hunger: 35, mood: 8, health: 3, pack: 3, price: { coins: 35 }, desc: '+здоровье' },
+  pate:     { kind: 'food', rarity: 'rare', name: 'Паштет из кролика', emoji: '🐇', hunger: 35, mood: 15, health: 6, pack: 5, price: { stars: 5 }, desc: 'Деликатес: +настроение, +здоровье' },
+  shrimp:   { kind: 'food', rarity: 'rare', name: 'Королевские креветки', emoji: '🍤', hunger: 25, mood: 22, pack: 5, price: { stars: 10 }, desc: 'Мурчит от восторга' },
+  salmon:   { kind: 'food', rarity: 'epic', name: 'Стейк лосося', emoji: '🐟', hunger: 45, mood: 28, health: 12, xp: 20, pack: 5, price: { stars: 25 }, desc: 'Здоровье, настроение и опыт' },
+  catnip:   { kind: 'food', rarity: 'epic', name: 'Кошачья мята', emoji: '🌿', hunger: 0, mood: 40, energy: 20, pack: 3, price: { stars: 15 }, desc: 'Кайф и тыгыдык на весь день' },
+  tuna:     { kind: 'food', rarity: 'legendary', name: 'Тунец блюфин', emoji: '🍣', hunger: 50, mood: 45, health: 20, xp: 50, feast: true, pack: 3, price: { stars: 75 }, desc: 'Праздник: сутки кошка почти не грустит и не голодает' },
+  // Игрушки
+  paper:    { kind: 'toy', rarity: 'common', name: 'Бумажный шарик', emoji: '📄', mood: 10, desc: 'Бесплатно, всегда есть' },
+  mouse:    { kind: 'toy', rarity: 'uncommon', name: 'Мышка-погремушка', emoji: '🐭', mood: 15, agility: 0.2, uses: 20, price: { coins: 40 }, desc: '20 игр' },
+  feather:  { kind: 'toy', rarity: 'uncommon', name: 'Пёрышко', emoji: '🪶', mood: 16, agility: 0.25, uses: 25, price: { coins: 60 }, desc: '25 игр' },
+  wand:     { kind: 'toy', rarity: 'rare', name: 'Удочка-дразнилка', emoji: '🎣', mood: 22, agility: 0.4, uses: 40, price: { stars: 10 }, desc: '40 игр, +ловкость' },
+  laser:    { kind: 'toy', rarity: 'rare', name: 'Лазерная указка', emoji: '🔴', mood: 25, agility: 0.5, uses: 50, price: { stars: 20 }, desc: '50 игр, сводит с ума' },
+  tunnel:   { kind: 'toy', rarity: 'epic', name: 'Шуршащий тоннель', emoji: '🌀', mood: 28, agility: 0.5, uses: 0, price: { stars: 40 }, desc: 'Навсегда' },
+  robofish: { kind: 'toy', rarity: 'legendary', name: 'Рыбка-робот', emoji: '🐠', mood: 35, agility: 0.8, strength: 0.4, uses: 0, price: { stars: 120 }, desc: 'Навсегда, лучшая игрушка' },
+  // Лотки
+  tray:       { kind: 'tray', rarity: 'common', name: 'Пластиковый лоток', emoji: '🟫', dirt: 1, desc: 'Бесплатно, стоит у вас' },
+  tray_house: { kind: 'tray', rarity: 'uncommon', name: 'Лоток-домик', emoji: '🏠', dirt: 0.8, price: { coins: 150 }, desc: 'Пачкается на 20% медленнее' },
+  silica:     { kind: 'boost', rarity: 'rare', name: 'Силикагель на месяц', emoji: '💎', dirt: 0.6, days: 30, price: { stars: 15 }, desc: '30 дней: лоток пачкается на 40% медленнее' },
+  tray_smart: { kind: 'tray', rarity: 'epic', name: 'Умный лоток', emoji: '🤖', dirt: 0.5, price: { stars: 60 }, desc: 'Навсегда: вдвое медленнее' },
+  tray_gold:  { kind: 'tray', rarity: 'legendary', name: 'Золотой самоочищающийся трон', emoji: '👑', dirt: 0.25, price: { stars: 200 }, desc: 'Навсегда: почти не пачкается' },
+  // Дом
+  scratcher: { kind: 'home', rarity: 'uncommon', name: 'Когтеточка', emoji: '🪵', price: { coins: 80 }, desc: 'Больше не дерёт диван' },
+  bed:       { kind: 'home', rarity: 'uncommon', name: 'Лежанка', emoji: '🛏️', price: { coins: 120 }, desc: 'Высыпается быстрее' },
+  window:    { kind: 'home', rarity: 'rare', name: 'Гамак на окне', emoji: '🪟', price: { stars: 25 }, desc: 'Смотрит на птичек: грустит медленнее' },
+  tree:      { kind: 'home', rarity: 'epic', name: 'Кошачье дерево', emoji: '🌳', price: { stars: 50 }, desc: 'Не скучает и почти не шалит' },
+  fountain:  { kind: 'home', rarity: 'epic', name: 'Фонтанчик для воды', emoji: '⛲', price: { stars: 35 }, desc: 'Здоровье восстанавливается вдвое быстрее' },
+  // Одежда
+  bow:     { kind: 'wear', slot: 'head', rarity: 'uncommon', name: 'Бантик', emoji: '🎀', price: { coins: 40 } },
+  flower:  { kind: 'wear', slot: 'head', rarity: 'uncommon', name: 'Цветочек', emoji: '🌼', price: { coins: 50 } },
+  bell:    { kind: 'wear', slot: 'neck', rarity: 'uncommon', name: 'Ошейник с бубенчиком', emoji: '🔔', price: { coins: 60 } },
+  scarf:   { kind: 'wear', slot: 'neck', rarity: 'uncommon', name: 'Шарфик', emoji: '🧣', price: { coins: 70 } },
+  glasses: { kind: 'wear', slot: 'face', rarity: 'uncommon', name: 'Очки', emoji: '🕶️', price: { coins: 90 } },
+  bowtie:  { kind: 'wear', slot: 'neck', rarity: 'rare', name: 'Бабочка', emoji: '🎗️', price: { stars: 10 } },
+  tophat:  { kind: 'wear', slot: 'head', rarity: 'rare', name: 'Цилиндр', emoji: '🎩', price: { stars: 15 } },
+  monocle: { kind: 'wear', slot: 'face', rarity: 'epic', name: 'Монокль', emoji: '🧐', price: { stars: 30 } },
+  crown:   { kind: 'wear', slot: 'head', rarity: 'legendary', name: 'Корона', emoji: '👑', price: { stars: 100 } },
+};
+export const SHOP_TABS = [
+  { kind: 'food', name: '🍗 Еда' }, { kind: 'toy', name: '🧶 Игрушки' }, { kind: 'tray', name: '🚽 Лоток' },
+  { kind: 'home', name: '🏠 Дом' }, { kind: 'wear', name: '🎀 Наряды' },
+];
+
 // Per-user daily limits (the whole chat must take care together)
-export const LIMITS = { feed: 4, wash: 2, play: 3, heal: 1 };
+export const LIMITS = { feed: 5, play: 4, pet: 8, litter: 3, heal: 1 };
 export const REWARDED_GAMES_PER_DAY = 6;
 
 export const STAGES = [
-  { name: 'Яйцо', xp: 0 },
-  { name: 'Малыш', xp: 0 },
-  { name: 'Подросток', xp: 120 },
-  { name: 'Взрослый', xp: 400 },
-  { name: 'Легенда', xp: 1200 },
+  { name: 'В коробке', xp: 0 },
+  { name: 'Котёнок', xp: 0 },
+  { name: 'Подросток', xp: 150 },
+  { name: 'Взрослая', xp: 500 },
+  { name: 'Мудрая кошка', xp: 1500 },
 ];
 
 export const BRANCHES = {
-  '': { name: 'Обычный', emoji: '🙂' },
-  sweet: { name: 'Пухляш', emoji: '🍰', desc: 'Вырос на сладком' },
-  sport: { name: 'Атлет', emoji: '💪', desc: 'Вырос на мини-играх' },
-  dandy: { name: 'Франт', emoji: '🎩', desc: 'Вырос в чистоте' },
-  punk:  { name: 'Панк', emoji: '🤘', desc: 'Вырос без внимания' },
+  '': { name: 'Обычная', emoji: '🐈' },
+  sweet: { name: 'Пухляш', emoji: '🍰', desc: 'Выросла на деликатесах' },
+  sport: { name: 'Спортсменка', emoji: '💪', desc: 'Выросла на мини-играх' },
+  dandy: { name: 'Аристократка', emoji: '🎩', desc: 'Выросла в чистоте и ласке' },
+  punk:  { name: 'Дворовая', emoji: '🤘', desc: 'Выросла без внимания' },
 };
 
-export const SHOP = [
-  { id: 'bow',     slot: 'head', name: 'Бантик',       emoji: '🎀', price: 40 },
-  { id: 'flower',  slot: 'head', name: 'Цветочек',     emoji: '🌼', price: 50 },
-  { id: 'cap',     slot: 'head', name: 'Кепка',        emoji: '🧢', price: 70 },
-  { id: 'tophat',  slot: 'head', name: 'Цилиндр',      emoji: '🎩', price: 180 },
-  { id: 'crown',   slot: 'head', name: 'Корона',       emoji: '👑', price: 400 },
-  { id: 'glasses', slot: 'face', name: 'Очки',         emoji: '🕶️', price: 80 },
-  { id: 'monocle', slot: 'face', name: 'Монокль',      emoji: '🧐', price: 150 },
-  { id: 'scarf',   slot: 'neck', name: 'Шарфик',       emoji: '🧣', price: 60 },
-  { id: 'bowtie',  slot: 'neck', name: 'Бабочка',      emoji: '🎗️', price: 90 },
-  { id: 'medal',   slot: 'neck', name: 'Кулон-сердце', emoji: '💖', price: 120 },
-];
+// ---------- Желания: кошка пишет в чат «мяу», кто-то должен откликнуться ----------
+// need — сколько разных людей должны откликнуться; ttl — минут на отклик.
+export const WANTS = {
+  food:   { emoji: '🍽', button: '🥣 Покормить', need: 1, ttl: 40, done: 'покормил(а)',
+    texts: ['Мяу! Миска пустая 😾', 'Мяяяу… Кто-нибудь покормит бедную кошечку?', 'МЯУ. Я умираю с голоду (поела час назад)', 'Сижу у миски и гипнотизирую её. Не помогает. Мяу!'] },
+  play:   { emoji: '🧶', button: '🧶 Поиграть', need: 1, ttl: 40, done: 'поиграл(а) с',
+    texts: ['Мяу! Хочу играть!', 'Тыгыдык-тыгыдык! Кто со мной?', 'Принесла вам мышку. Кидайте! Мяу!', 'Смотрю на вас огромными зрачками. Это значит ИГРАТЬ.'] },
+  cuddle: { emoji: '🤲', button: '🤲 Погладить', need: 3, ttl: 50, done: 'погладил(а)',
+    texts: ['Мрр… Хочу на ручки. Нужно трое желающих 🥺', 'Легла пузом кверху. Это ловушка? Проверьте втроём', 'Мяу! Сегодня мне нужно много любви. Хотя бы от троих'] },
+  litter: { emoji: '🚽', button: '🧹 Убрать лоток', need: 1, ttl: 40, done: 'убрал(а) лоток за',
+    texts: ['Мяу! В лотке катастрофа 🙀', 'Я туда не пойду. Уберите. Иначе тапки в опасности', 'Мяу… Лоток. Срочно. Не спрашивайте.'] },
+  sleep:  { emoji: '😴', button: '🛏 Уложить спать', need: 1, ttl: 30, done: 'уложил(а) спать',
+    texts: ['Мяу… Хочу спать, но холодно. Кто пустит под одеяло?', 'Глазки слипаются… Мур… Где моя лежанка?', 'Зеваю так, что видно все зубы. Уложите меня'] },
+  door:   { emoji: '🚪', button: '🚪 Открыть дверь', need: 1, ttl: 30, done: 'открыл(а) дверь для',
+    texts: ['Мяу! Откройте дверь! Очень надо!', '(сидит у закрытой двери) …мяу', 'Хочу на балкон смотреть на птичек! Мяу!'] },
+  stuck:  { emoji: '🙀', button: '🪜 Спасти', need: 1, ttl: 30, done: 'спас(ла)',
+    texts: ['МЯУ!! Залезла на шкаф и не могу слезть!', 'Застряла в коробке. Помогите (не помогайте, мне тут нравится)', 'Забралась на ёлку… то есть на штору. Спасите!'] },
+  praise: { emoji: '🐭', button: '👏 Похвалить', need: 3, ttl: 45, done: 'похвалил(а)',
+    texts: ['Мяу! Я поймала муху! Где аплодисменты? (нужно трое)', 'Принесла вам носок. Это подарок. Хвалите!', 'Я сегодня сходила в лоток с первого раза. Жду оваций 👏'] },
+};
 
 export const GAMES = {
-  catch: { name: 'Вкусный дождь', emoji: '🍩', stat: 'agility', desc: 'Лови вкусняшки, уворачивайся от бомб. 30 секунд.' },
-  power: { name: 'Силомер', emoji: '💪', stat: 'strength', desc: 'Жми, когда стрелка в зелёной зоне. 3 жизни.' },
+  catch: { name: 'Рыбный дождь', emoji: '🐟', stat: 'agility', desc: 'Лови рыбок, уворачивайся от огурцов. 30 секунд.' },
+  power: { name: 'Прыжок на шкаф', emoji: '🐈', stat: 'strength', desc: 'Жми, когда стрелка в зелёной зоне. 3 жизни.' },
 };
 
 export const FAIR_CATEGORIES = {
-  beauty: { name: 'Внешний вид', emoji: '✨', desc: 'Народное голосование «Кто милее?», ухоженность и наряд' },
-  fitness: { name: 'Физическая форма', emoji: '💪', desc: 'Сила и ловкость из мини-игр, здоровье' },
-  joy: { name: 'Радость жизни', emoji: '😊', desc: 'Среднее настроение за весь месяц' },
-  friendship: { name: 'Дружба чата', emoji: '🤝', desc: 'Сколько разных людей заботились в этом месяце' },
+  beauty: { name: 'Красота', emoji: '✨', desc: 'Народное голосование «Кто милее?», ухоженность и наряд' },
+  fitness: { name: 'Грация', emoji: '🐾', desc: 'Сила и ловкость из мини-игр, здоровье' },
+  joy: { name: 'Радость жизни', emoji: '😸', desc: 'Среднее настроение за весь месяц' },
+  friendship: { name: 'Любовь чата', emoji: '💞', desc: 'Сколько разных людей заботились в этом месяце' },
 };
 export const FAIR_WEIGHTS = { beauty: 0.3, fitness: 0.25, joy: 0.3, friendship: 0.15 };

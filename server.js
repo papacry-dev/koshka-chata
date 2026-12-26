@@ -5,11 +5,12 @@ import { config } from './src/config.js';
 import { openDb } from './src/db.js';
 import { Game, GameError } from './src/game.js';
 import { validateInitData, decodeChat, getBotUsername, appLink } from './src/telegram.js';
-import { createNotifier, startBot, verifyMembership } from './src/bot.js';
+import { createIO, startBot, verifyMembership } from './src/bot.js';
+import { tg } from './src/telegram.js';
 
 const db = openDb();
 let game;
-game = new Game(db, { notify: createNotifier(() => game) });
+game = new Game(db, createIO(() => game));
 
 const PUBLIC = path.resolve('public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json' };
@@ -82,7 +83,18 @@ const routes = {
   'POST /api/create': async ({ user, body }) => { const c = await requireChat(body.chat, user); game.createPet(c, user.id, body); return game.state(c, user.id); },
   'POST /api/warm': async ({ user, body }) => { const c = await requireChat(body.chat, user); const r = game.warmEgg(c, user.id); return { ...r, state: game.state(c, user.id) }; },
   'POST /api/act': async ({ user, body }) => { const c = await requireChat(body.chat, user); const r = game.act(c, user.id, body.kind, body); return { ...r, state: game.state(c, user.id) }; },
-  'POST /api/buy': async ({ user, body }) => { const c = await requireChat(body.chat, user); game.buy(c, user.id, body.item); return game.state(c, user.id); },
+  'POST /api/buy': async ({ user, body }) => { const c = await requireChat(body.chat, user); const r = game.buy(c, user.id, body.item); return { ...r, state: game.state(c, user.id) }; },
+  'POST /api/want': async ({ user, body }) => { const c = await requireChat(body.chat, user); const r = game.respondWant(c, user.id, Number(body.id), { viaApp: true }); return { ...r, state: game.state(c, user.id) }; },
+  'POST /api/stars/invoice': async ({ user, body }) => {
+    const c = await requireChat(body.chat, user);
+    const p = game.createPurchase(c, user.id, String(body.item || ''));
+    if (!config.botToken) { // DEV: no real payments — grant immediately
+      game.completePurchase(p.id, 'dev', user.id, p.amount);
+      return { devPaid: true, state: game.state(c, user.id) };
+    }
+    const link = await tg('createInvoiceLink', { title: p.title, description: p.description, payload: p.id, currency: 'XTR', prices: [{ label: p.title, amount: p.amount }] });
+    return { link };
+  },
   'POST /api/equip': async ({ user, body }) => { const c = await requireChat(body.chat, user); game.equip(c, user.id, body.item, !!body.on); return game.state(c, user.id); },
   'POST /api/game/start': async ({ user, body }) => game.startGame(await requireChat(body.chat, user), user.id, body.game),
   'POST /api/game/finish': async ({ user, body }) => game.finishGame(user.id, String(body.sid || ''), body.score),
@@ -126,7 +138,7 @@ server.listen(config.port, () => {
   console.log(`Сервер: http://localhost:${config.port}${config.dev ? '  (DEV: открой в браузере с ?dev=1)' : ''}`);
   if (!config.botToken) {
     // without a bot, still run periodic jobs (results, reminders → console)
-    setInterval(() => { try { game.tick(); } catch (e) { console.error('tick', e); } }, 5 * 60e3);
+    setInterval(() => { try { game.tick(); } catch (e) { console.error('tick', e); } }, 60e3);
   }
 });
 startBot(game).catch((e) => { console.error('Бот не запустился:', e.message); });

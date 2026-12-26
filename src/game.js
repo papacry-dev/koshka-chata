@@ -4,28 +4,36 @@ import {
   config, HOUR, DAY, dayKey, monthKey, weekKey, prevWeekKey, prevMonthKey, weekEndsAt, monthEndsAt,
 } from './config.js';
 import {
-  FOODS, LIMITS, REWARDED_GAMES_PER_DAY, STAGES, BRANCHES, SHOP, GAMES, FAIR_WEIGHTS,
+  ITEMS, TRAITS, LIMITS, REWARDED_GAMES_PER_DAY, STAGES, BRANCHES, GAMES, FAIR_WEIGHTS,
   sanitizeLook, randomLook, randomName,
 } from '../public/shared.js';
 
-export class GameError extends Error {}
-const fail = (msg) => { throw new GameError(msg); };
-const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
-const JSON_FIELDS = ['look', 'counters', 'items', 'equipped', 'medals', 'prev_stats'];
+import { GameError, fail, clamp, pick } from './util.js';
+import { installLife } from './life.js';
+
+export { GameError };
+const JSON_FIELDS = ['look', 'counters', 'items', 'equipped', 'medals', 'prev_stats', 'inv', 'toys', 'boosts', 'traits'];
 const MUTABLE = ['status', 'name', 'look', 'hatched_at', 'gone_at', 'updated_at', 'hunger', 'mood', 'clean', 'energy',
   'health', 'sleep_until', 'xp', 'stage', 'branch', 'strength', 'agility', 'coins', 'counters', 'items', 'equipped',
-  'medals', 'stat_month', 'mood_sum', 'clean_sum', 'stat_hours', 'prev_stats', 'alerted_sick'];
+  'medals', 'stat_month', 'mood_sum', 'clean_sum', 'stat_hours', 'prev_stats', 'alerted_sick',
+  'inv', 'toys', 'boosts', 'traits', 'offended_until', 'next_want_at', 'last_mischief', 'last_gift', 'last_nap_post'];
 
-// Needs decay per hour (awake / asleep)
+// Needs decay per hour (awake / asleep). clean = чистота лотка.
 const DECAY = {
-  awake: { hunger: 4, mood: 3, clean: 2.5, energy: 2.5 },
-  asleep: { hunger: 2, mood: 0, clean: 1, energy: -30 },
+  awake: { hunger: 4, mood: 3, clean: 3, energy: 4 },
+  asleep: { hunger: 1.5, mood: 0, clean: 0.5, energy: -25 },
 };
 
 export class Game {
-  constructor(db, { notify = () => {} } = {}) {
+  /**
+   * @param {object} io notify(chatId, text, {button, buttons, replyTo, onSent}) · edit(chatId, messageId, text, {buttons, button}) · react(chatId, messageId, emoji)
+   */
+  constructor(db, { notify = () => {}, edit = () => {}, react = () => {}, rnd = Math.random } = {}) {
     this.db = db;
-    this.notify = notify; // (chatId, text, {button?}) => void
+    this.notify = notify;
+    this.edit = edit;
+    this.react = react;
+    this.rnd = rnd;
     this.pendingPairs = new Map(); // userId -> {month, a, b, exp}
   }
 
@@ -39,7 +47,7 @@ export class Game {
   migrateChat(oldId, newId) {
     tx(this.db, () => {
       if (this.getChat(newId)) this.db.prepare('DELETE FROM chats WHERE chat_id = ?').run(newId);
-      for (const t of ['chats', 'members', 'pets', 'actions', 'game_sessions', 'game_scores', 'week_results', 'fair_entries', 'fair_results']) {
+      for (const t of ['chats', 'members', 'pets', 'actions', 'game_sessions', 'game_scores', 'week_results', 'fair_entries', 'fair_results', 'wants', 'purchases']) {
         this.db.prepare(`UPDATE OR IGNORE ${t} SET chat_id = ? WHERE chat_id = ?`).run(newId, oldId);
       }
     });
@@ -66,18 +74,16 @@ export class Game {
   memberName(chatId, userId) {
     return this.db.prepare('SELECT name FROM members WHERE chat_id = ? AND user_id = ?').get(chatId, userId)?.name || 'Кто-то';
   }
-
-  /** Group messages "feed" the pet's mood a little (if bot privacy mode is off). */
-  onChatMessage(chatId) {
-    const chat = this.getChat(chatId);
-    if (!chat) return;
-    const hour = Math.floor(Date.now() / HOUR);
-    let bonus = chat.chatter_hour === hour ? chat.chatter_bonus : 0;
-    if (bonus >= 10) return;
-    bonus += 0.5;
-    this.db.prepare('UPDATE chats SET chatter_hour = ?, chatter_bonus = ? WHERE chat_id = ?').run(hour, bonus, chatId);
-    const pet = this.getPet(chatId);
-    if (pet?.status === 'alive') { pet.mood = clamp(pet.mood + 0.5); this.savePet(pet); }
+  addAffinity(chatId, userId, amount) {
+    this.db.prepare('UPDATE members SET affinity = affinity + ? WHERE chat_id = ? AND user_id = ?').run(amount, chatId, userId);
+  }
+  favorites(chatId, limit = 3) {
+    return this.db.prepare('SELECT user_id, name, affinity FROM members WHERE chat_id = ? AND affinity >= 1 ORDER BY affinity DESC LIMIT ?').all(chatId, limit)
+      .map((r) => ({ ...r, affinity: Math.round(r.affinity) }));
+  }
+  /** Members seen recently — candidates for gifts / mischief stories. */
+  activeMembers(chatId, days = 7) {
+    return this.db.prepare('SELECT user_id, name, affinity FROM members WHERE chat_id = ? AND last_seen > ?').all(chatId, Date.now() - days * DAY);
   }
 
   // ------------------------------------------------------------------ pets: load/save/decay
@@ -105,25 +111,51 @@ export class Game {
     this.db.prepare(`UPDATE pets SET ${MUTABLE.map((f) => `${f} = ?`).join(', ')} WHERE id = ?`).run(...vals, pet.id);
   }
 
+  has(pet, itemId) { return pet.items.includes(itemId); }
+  trait(pet, t) { return pet.traits.includes(t); }
+  boostActive(pet, id, t = Date.now()) { return (pet.boosts[id] || 0) > t; }
+
+  /** How fast the litter box gets dirty (best tray × active filler). */
+  dirtMult(pet, t = Date.now()) {
+    let m = 1;
+    for (const id of pet.items) if (ITEMS[id]?.kind === 'tray') m = Math.min(m, ITEMS[id].dirt);
+    if (this.boostActive(pet, 'silica', t)) m *= ITEMS.silica.dirt;
+    return m;
+  }
+
   applyDecay(pet, now) {
     let t = Math.max(pet.updated_at, now - 30 * DAY);
     while (t < now && pet.status === 'alive') {
       const step = Math.min(HOUR, now - t);
       const h = step / HOUR;
-      const asleep = t < pet.sleep_until;
+      let asleep = t < pet.sleep_until;
       const r = asleep ? DECAY.asleep : DECAY.awake;
+      const feast = this.boostActive(pet, 'feast', t) ? 0.25 : 1;
       const tired = pet.energy < 15 ? 1.5 : 1;
-      pet.hunger = clamp(pet.hunger - r.hunger * h);
-      pet.mood = clamp(pet.mood - r.mood * h * tired);
-      pet.clean = clamp(pet.clean - r.clean * h);
-      pet.energy = clamp(pet.energy - r.energy * h);
+      let moodRate = r.mood * tired * feast;
+      if (this.has(pet, 'window')) moodRate *= 0.8;
+      if (this.has(pet, 'tree')) moodRate *= 0.85;
+      if (this.trait(pet, 'neat') && pet.clean < 40 && !asleep) moodRate += 1.5;
+      if (t < pet.offended_until) moodRate += 1;
+      const hungerRate = r.hunger * feast * (this.trait(pet, 'glutton') ? 1.3 : 1);
+      let energyRate = r.energy;
+      if (!asleep && this.trait(pet, 'playful')) energyRate *= 1.25;
+      if (asleep && this.has(pet, 'bed')) energyRate *= 1.3;
+
+      pet.hunger = clamp(pet.hunger - hungerRate * h);
+      pet.mood = clamp(pet.mood - moodRate * h);
+      pet.clean = clamp(pet.clean - r.clean * this.dirtMult(pet, t) * h);
+      pet.energy = clamp(pet.energy - energyRate * h);
+
+      // exhausted cat falls asleep wherever she is
+      if (!asleep && pet.energy < 8) { pet.sleep_until = t + step + 2 * HOUR; asleep = true; }
 
       const low = [pet.hunger, pet.mood, pet.clean].filter((v) => v < 15).length;
       if (low) pet.health = clamp(pet.health - 3 * low * h);
-      else if (Math.min(pet.hunger, pet.mood, pet.clean) > 40) pet.health = clamp(pet.health + 2 * h);
+      else if (Math.min(pet.hunger, pet.mood, pet.clean) > 40) pet.health = clamp(pet.health + (this.has(pet, 'fountain') ? 4 : 2) * h);
       if (pet.mood < 25) pet.counters.neglect = (pet.counters.neglect || 0) + h;
 
-      // monthly averages for the fair
+      // monthly averages for the show
       const m = monthKey(t);
       if (pet.stat_month !== m) {
         if (pet.stat_month && pet.stat_hours > 0) {
@@ -138,7 +170,8 @@ export class Game {
       if (pet.health <= 0) {
         pet.status = 'gone';
         pet.gone_at = t + step;
-        this.notify(pet.chat_id, `💔 ${pet.name} слишком долго был без заботы и ушёл искать новый дом...\n\nОн останется в мемориале чата. Заведите нового питомца — и в этот раз заботьтесь вместе!`, { button: 'Завести нового' });
+        this.db.prepare(`UPDATE wants SET status = 'failed', closed_at = ? WHERE pet_id = ? AND status = 'open'`).run(now, pet.id);
+        this.notify(pet.chat_id, `💔 ${pet.name} слишком долго жила без заботы и ушла к соседке, которая её кормит...\n\nОна останется в памяти чата. Возьмите нового котёнка — и в этот раз заботьтесь вместе!`, { button: 'Взять котёнка' });
       }
       t += step;
     }
@@ -146,39 +179,46 @@ export class Game {
     if (pet.status === 'alive') {
       if (pet.health < 35 && !pet.alerted_sick) {
         pet.alerted_sick = 1;
-        this.notify(pet.chat_id, `🤒 ${pet.name} заболел!\n\nКаждый может дать лекарство один раз в день — нужно несколько разных людей, чтобы вылечить.`, { button: 'Вылечить' });
+        this.notify(pet.chat_id, `🤒 ${pet.name} заболела!\n\nКаждый может раз в день дать лекарство — нужно несколько разных людей, чтобы вылечить.`, { button: 'Вылечить' });
       } else if (pet.health > 60) pet.alerted_sick = 0;
     }
   }
 
-  // ------------------------------------------------------------------ creation & egg
+  // ------------------------------------------------------------------ creation & the box
   createPet(chatId, userId, { name, look, random } = {}) {
     return tx(this.db, () => {
-      if (this.loadPet(chatId)) fail('У этого чата уже есть питомец');
-      const finalLook = random ? randomLook() : sanitizeLook(look);
+      if (this.loadPet(chatId)) fail('У этого чата уже есть кошка');
+      const finalLook = random ? randomLook(this.rnd) : sanitizeLook(look);
       let finalName = String(name || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 20);
-      if (!finalName) finalName = randomName();
+      if (!finalName) finalName = randomName(this.rnd);
+      const keys = Object.keys(TRAITS);
+      const t1 = pick(keys, this.rnd);
+      let t2 = pick(keys, this.rnd);
+      while (t2 === t1) t2 = pick(keys, this.rnd);
       const now = Date.now();
-      this.db.prepare(`INSERT INTO pets (chat_id, name, look, created_by, created_at, updated_at, stat_month)
-        VALUES (?, ?, ?, ?, ?, ?, ?)`).run(chatId, finalName, JSON.stringify(finalLook), userId, now, now, monthKey(now));
+      this.db.prepare(`INSERT INTO pets (chat_id, name, look, created_by, created_at, updated_at, stat_month, traits)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(chatId, finalName, JSON.stringify(finalLook), userId, now, now, monthKey(now), JSON.stringify([t1, t2]));
       this.logAction(this.loadPet(chatId), userId, 'create');
       return this.loadPet(chatId);
     });
   }
 
+  /** «Забрать домой»: нужно несколько разных людей, чтобы котёнок из коробки поселился в чате. */
   warmEgg(chatId, userId) {
     return tx(this.db, () => {
       const pet = this.loadPet(chatId);
-      if (!pet || pet.status !== 'egg') fail('Яйца нет');
+      if (!pet || pet.status !== 'egg') fail('Коробки нет');
       const already = this.db.prepare(`SELECT 1 FROM actions WHERE pet_id = ? AND user_id = ? AND kind = 'warm'`).get(pet.id, userId);
-      if (already) fail('Ты уже согрел яйцо — позови друзей из чата!');
+      if (already) fail('Ты уже погладил(а) котёнка — позови друзей из чата!');
       this.logAction(pet, userId, 'warm');
+      this.addAffinity(chatId, userId, 5);
       const warmers = this.eggWarmers(pet);
       if (warmers.length >= config.hatchWarmers) {
         const now = Date.now();
-        Object.assign(pet, { status: 'alive', stage: 1, hatched_at: now, updated_at: now });
+        Object.assign(pet, { status: 'alive', stage: 1, hatched_at: now, updated_at: now, next_want_at: now + 40 * 60e3 });
         this.savePet(pet);
-        this.notify(chatId, `🐣 Ура! Из яйца вылупился ${pet.name}!\n\nТеперь это питомец всего чата. Кормите, играйте, растите вместе — у каждого свой лимит заботы в день.`, { button: 'Познакомиться' });
+        const tr = pet.traits.map((k) => `${TRAITS[k].emoji} ${TRAITS[k].name}`).join(', ');
+        this.notify(chatId, `🐈 ${pet.name} вылезла из коробки и теперь живёт у вас!\n\nХарактер: ${tr}\n\nОна будет писать сюда «мяу», когда ей что-то нужно — откликайтесь кнопкой! Кормите, играйте, убирайте лоток — у каждого свой лимит заботы в день.`, { button: 'Познакомиться' });
         return { hatched: true };
       }
       return { hatched: false, warmers: warmers.length, need: config.hatchWarmers };
@@ -209,52 +249,90 @@ export class Game {
     return left;
   }
 
+  /** Effects of a food item on the pet (shared by app feeding and want responses). */
+  applyFood(pet, food) {
+    pet.hunger = clamp(pet.hunger + food.hunger);
+    if (food.mood) pet.mood = clamp(pet.mood + food.mood);
+    if (food.health) pet.health = clamp(pet.health + food.health);
+    if (food.energy) pet.energy = clamp(pet.energy + food.energy);
+    if (food.xp) this.addXp(pet, food.xp);
+    if (food.feast) pet.boosts.feast = Date.now() + DAY;
+  }
+
   act(chatId, userId, kind, opts = {}) {
-    return tx(this.db, () => {
+    const res = tx(this.db, () => {
       const pet = this.getPet(chatId);
-      if (!pet) fail('Питомца нет');
-      if (pet.status !== 'alive') fail('Питомец ещё в яйце');
+      if (!pet) fail('Кошки нет');
+      if (pet.status !== 'alive') fail('Котёнок ещё в коробке');
       const now = Date.now();
       const asleep = now < pet.sleep_until;
-      if (asleep && kind !== 'wake') fail(`${pet.name} спит 😴 Не буди!`);
+      if (asleep && (kind === 'feed' || kind === 'play')) fail(`${pet.name} спит 😴 Тсс!`);
       if (LIMITS[kind] !== undefined && this.usedToday(chatId, userId, kind) >= LIMITS[kind]) {
         fail('Твой лимит на сегодня исчерпан — дай позаботиться другим из чата 😉');
       }
       let detail = null;
       let msg = '';
+      let affinity = 2;
+      let announce = null;
       switch (kind) {
         case 'feed': {
-          const food = FOODS[opts.food];
-          if (!food) fail('Неизвестная еда');
-          if (pet.hunger > 92) fail(`${pet.name} уже сыт и отворачивается 🙅`);
-          pet.hunger = clamp(pet.hunger + food.hunger);
-          if (food.mood) pet.mood = clamp(pet.mood + food.mood);
-          if (food.health) pet.health = clamp(pet.health + food.health);
-          if (food.strength) pet.strength = clamp(pet.strength + food.strength * (1 - pet.strength / 110));
-          if (opts.food === 'cake') pet.counters.sweet = (pet.counters.sweet || 0) + 1;
-          detail = opts.food;
-          msg = `${food.emoji} Ням!`;
+          const id = opts.food || 'kibble';
+          const food = ITEMS[id];
+          if (!food || food.kind !== 'food') fail('Неизвестная еда');
+          if (id !== 'kibble' && !(pet.inv[id] > 0)) fail('Этого нет в запасах — загляните в магазин');
+          const delicacy = !['common', 'uncommon'].includes(food.rarity);
+          if (pet.hunger > 92 && !delicacy) fail(`${pet.name} сыта и отворачивается 🙅 (а вот от деликатеса не откажется)`);
+          if (id !== 'kibble') { pet.inv[id] -= 1; if (!pet.inv[id]) delete pet.inv[id]; }
+          this.applyFood(pet, food);
+          if (delicacy) {
+            pet.counters.sweet = (pet.counters.sweet || 0) + 1;
+            affinity = 4;
+            announce = `${food.emoji} ${this.memberName(chatId, userId)} → ${pet.name}: ${food.name}! ${food.feast ? 'Сегодня у кошки праздник 🎉' : 'Мурчит на весь чат 😻'}`;
+          }
+          detail = id;
+          msg = `${food.emoji} Ням! Мрр`;
           break;
         }
-        case 'wash':
-          if (pet.clean > 90) fail(`${pet.name} и так блестит ✨`);
-          pet.clean = clamp(pet.clean + 40);
+        case 'play': {
+          const id = opts.toy || 'paper';
+          const toy = ITEMS[id];
+          if (!toy || toy.kind !== 'toy') fail('Неизвестная игрушка');
+          if (id !== 'paper' && !pet.toys[id]) fail('Этой игрушки нет — загляните в магазин');
+          if (pet.energy < 12) fail(`${pet.name} устала и хочет спать`);
+          pet.mood = clamp(pet.mood + toy.mood);
+          pet.energy = clamp(pet.energy - 8);
+          if (toy.agility) pet.agility = clamp(pet.agility + toy.agility * (1 - pet.agility / 110));
+          if (toy.strength) pet.strength = clamp(pet.strength + toy.strength * (1 - pet.strength / 110));
+          msg = `${toy.emoji} Тыгыдык!`;
+          if (pet.toys[id] > 0) {
+            pet.toys[id] -= 1;
+            if (pet.toys[id] === 0) { delete pet.toys[id]; msg = `${toy.emoji} ${toy.name}: разодрана в клочья 🙀 Нужна новая!`; }
+          }
+          detail = id;
+          break;
+        }
+        case 'pet': {
+          if (asleep) {
+            if (this.rnd() < 0.25) { pet.sleep_until = now; pet.mood = clamp(pet.mood - 5); msg = '😾 Разбудили! Ну и зачем?'; affinity = -1; }
+            else { pet.mood = clamp(pet.mood + 3); msg = '💤 Мурчит во сне'; }
+          } else if (now < pet.offended_until && this.rnd() < 0.5) {
+            msg = '😼 Отвернулась. Ещё обижается — попробуй ещё раз';
+            affinity = 1;
+          } else {
+            pet.mood = clamp(pet.mood + (this.trait(pet, 'cuddly') ? 8 : 5));
+            pet.offended_until = 0;
+            msg = pick(['😻 Мурррр', '🐾 Трётся о руку', '😽 Подставила пузико… это ловушка!', '💞 Замурчала как трактор'], this.rnd);
+          }
+          break;
+        }
+        case 'litter':
+          if (pet.clean > 85) fail('Лоток и так чистый ✨');
+          pet.clean = 100;
           pet.counters.wash = (pet.counters.wash || 0) + 1;
-          msg = '🛁 Чистота!';
-          break;
-        case 'play':
-          if (pet.energy < 10) fail(`${pet.name} слишком устал — уложите спать`);
-          pet.mood = clamp(pet.mood + 15);
-          pet.energy = clamp(pet.energy - 5);
-          msg = '💞 Мурчит от счастья';
-          break;
-        case 'sleep':
-          if (pet.energy > 70) fail(`${pet.name} бодр и не хочет спать`);
-          pet.sleep_until = now + 90 * 60e3;
-          msg = '😴 Спокойной ночи...';
+          msg = '🧹 Лоток сияет!';
           break;
         case 'heal':
-          if (pet.health >= 70) fail(`${pet.name} здоров!`);
+          if (pet.health >= 70) fail(`${pet.name} здорова!`);
           pet.health = clamp(pet.health + 20);
           msg = '💊 Стало лучше';
           break;
@@ -264,8 +342,19 @@ export class Game {
       this.addXp(pet, 5);
       this.savePet(pet);
       this.logAction(pet, userId, kind, detail);
+      this.addAffinity(chatId, userId, affinity);
+      if (announce) this.notify(chatId, announce);
       return { msg };
     });
+    // Doing the thing the cat is meowing about answers her «мяу».
+    const wantFor = { feed: 'food', play: 'play', pet: 'cuddle', litter: 'litter' }[kind];
+    if (wantFor) {
+      const w = this.openWant(chatId);
+      if (w && w.kind === wantFor) {
+        try { const r = this.respondWant(chatId, userId, w.id, { viaApp: true }); res.want = r; } catch { /* already responded etc. */ }
+      }
+    }
+    return res;
   }
 
   addXp(pet, amount) {
@@ -276,40 +365,67 @@ export class Game {
       if (pet.stage === 2 && !pet.branch) {
         pet.branch = this.pickBranch(pet);
         const b = BRANCHES[pet.branch];
-        if (pet.branch) extra = `\nОн вырос и стал: ${b.emoji} ${b.name}! (${b.desc.toLowerCase()})`;
+        if (pet.branch) extra = `\nОна выросла и стала: ${b.emoji} ${b.name}! (${b.desc.toLowerCase()})`;
       }
-      this.notify(pet.chat_id, `🎉 ${pet.name} подрос: теперь он ${STAGES[pet.stage].name}!${extra}`, { button: 'Посмотреть' });
+      this.notify(pet.chat_id, `🎉 ${pet.name} подросла: теперь она ${STAGES[pet.stage].name.toLowerCase()}!${extra}`, { button: 'Посмотреть' });
     }
   }
 
   pickBranch(pet) {
     const c = pet.counters;
-    const scores = { sweet: (c.sweet || 0) * 1, sport: (c.sport || 0) * 0.8, dandy: (c.wash || 0) * 1.3, punk: (c.neglect || 0) / 5 };
+    const scores = { sweet: (c.sweet || 0) * 1.2, sport: (c.sport || 0) * 0.8, dandy: (c.wash || 0) * 0.8, punk: (c.neglect || 0) / 5 };
     const [best, val] = Object.entries(scores).sort((a, b) => b[1] - a[1])[0];
     return val >= 4 ? best : '';
   }
 
   // ------------------------------------------------------------------ shop
+  /** Put a bought item into the cat's stuff. Returns a short description. */
+  grant(pet, itemId) {
+    const item = ITEMS[itemId];
+    switch (item.kind) {
+      case 'food': pet.inv[itemId] = (pet.inv[itemId] || 0) + (item.pack || 1); return `${item.emoji} ${item.name} ×${item.pack || 1}`;
+      case 'toy':
+        if (item.uses === 0) pet.toys[itemId] = -1;
+        else if (pet.toys[itemId] !== -1) pet.toys[itemId] = (pet.toys[itemId] || 0) + item.uses;
+        return `${item.emoji} ${item.name}`;
+      case 'boost': pet.boosts[itemId] = Math.max(Date.now(), pet.boosts[itemId] || 0) + item.days * DAY; return `${item.emoji} ${item.name}`;
+      default:
+        if (!pet.items.includes(itemId)) pet.items.push(itemId);
+        if (item.kind === 'wear') pet.equipped[item.slot] = itemId;
+        return `${item.emoji} ${item.name}`;
+    }
+  }
+
+  /** Can this item be bought right now (permanent things only once)? */
+  checkBuyable(pet, itemId, currency) {
+    const item = ITEMS[itemId];
+    if (!item || !item.price) fail('Это не продаётся');
+    if (currency === 'coins' && !item.price.coins) fail('Это покупается за звёзды ⭐');
+    if (currency === 'stars' && !item.price.stars) fail('Это покупается за монетки');
+    if (['wear', 'home', 'tray'].includes(item.kind) && pet.items.includes(itemId)) fail('Уже есть');
+    if (item.kind === 'toy' && item.uses === 0 && pet.toys[itemId] === -1) fail('Уже есть');
+    return item;
+  }
+
   buy(chatId, userId, itemId) {
     return tx(this.db, () => {
       const pet = this.getPet(chatId);
-      if (!pet || pet.status !== 'alive') fail('Нет питомца');
-      const item = SHOP.find((i) => i.id === itemId) || fail('Нет такого предмета');
-      if (pet.items.includes(itemId)) fail('Уже куплено');
-      if (pet.coins < item.price) fail('Не хватает монет — играйте в мини-игры!');
-      pet.coins -= item.price;
-      pet.items.push(itemId);
-      pet.equipped[item.slot] = itemId;
+      if (!pet || pet.status !== 'alive') fail('Нет кошки');
+      const item = this.checkBuyable(pet, itemId, 'coins');
+      if (pet.coins < item.price.coins) fail('Не хватает монет — играйте в мини-игры и откликайтесь на «мяу»!');
+      pet.coins -= item.price.coins;
+      const got = this.grant(pet, itemId);
       this.savePet(pet);
       this.logAction(pet, userId, 'buy', itemId);
-      return { ok: true };
+      return { ok: true, got };
     });
   }
 
   equip(chatId, userId, itemId, on) {
     const pet = this.getPet(chatId);
-    if (!pet || pet.status !== 'alive') fail('Нет питомца');
-    const item = SHOP.find((i) => i.id === itemId) || fail('Нет такого предмета');
+    if (!pet || pet.status !== 'alive') fail('Нет кошки');
+    const item = ITEMS[itemId];
+    if (!item || item.kind !== 'wear') fail('Нет такого наряда');
     if (!pet.items.includes(itemId)) fail('Сначала купите');
     if (on) pet.equipped[item.slot] = itemId;
     else if (pet.equipped[item.slot] === itemId) delete pet.equipped[item.slot];
@@ -317,11 +433,56 @@ export class Game {
     return { ok: true };
   }
 
+  // ------------------------------------------------------------------ Telegram Stars
+  createPurchase(chatId, userId, itemId) {
+    const pet = this.loadPet(chatId);
+    if (!pet || pet.status === 'gone') fail('Нет кошки');
+    const item = this.checkBuyable(pet, itemId, 'stars');
+    const id = `p${crypto.randomBytes(9).toString('hex')}`;
+    this.db.prepare('INSERT INTO purchases (id, chat_id, user_id, item, stars, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(id, chatId, userId, itemId, item.price.stars, Date.now());
+    return {
+      id, amount: item.price.stars,
+      title: `${item.name}`.slice(0, 32),
+      description: `${item.emoji} ${item.name} для ${pet.name} (${this.getChat(chatId)?.title || 'чат'}). ${item.desc || ''}`.slice(0, 255),
+    };
+  }
+
+  /** pre_checkout_query: is this invoice still valid? Returns error text or null. */
+  checkPurchase(payload, userId, amount) {
+    const p = this.db.prepare('SELECT * FROM purchases WHERE id = ?').get(payload);
+    if (!p || p.status !== 'pending' || p.user_id !== userId || p.stars !== amount) return 'Покупка устарела, попробуйте ещё раз';
+    const pet = this.loadPet(p.chat_id);
+    if (!pet) return 'У чата сейчас нет кошки';
+    try { this.checkBuyable(pet, p.item, 'stars'); } catch (e) { return e.message; }
+    return null;
+  }
+
+  /** successful_payment: grant the item (idempotent). */
+  completePurchase(payload, chargeId, userId, amount) {
+    return tx(this.db, () => {
+      const p = this.db.prepare('SELECT * FROM purchases WHERE id = ?').get(payload);
+      if (!p) { console.error('payment for unknown purchase', payload, chargeId); return null; }
+      if (p.status === 'paid') return { already: true };
+      if (p.user_id !== userId || p.stars !== amount) console.error('payment mismatch', payload, userId, amount);
+      this.db.prepare(`UPDATE purchases SET status = 'paid', charge_id = ?, paid_at = ? WHERE id = ?`).run(chargeId, Date.now(), payload);
+      const pet = this.loadPet(p.chat_id);
+      if (!pet) { console.error('paid but no pet', payload); return { noPet: true }; }
+      if (pet.status === 'alive') this.applyDecay(pet, Date.now());
+      const got = this.grant(pet, p.item);
+      this.savePet(pet);
+      this.logAction(pet, p.user_id, 'stars', p.item);
+      this.addAffinity(p.chat_id, p.user_id, 10);
+      this.notify(p.chat_id, `⭐ Подарок от щедрого человека!\n${this.memberName(p.chat_id, p.user_id)} → ${pet.name}: ${got} 💛`, { button: 'Посмотреть' });
+      return { got };
+    });
+  }
+
   // ------------------------------------------------------------------ mini-games & tournament
   startGame(chatId, userId, game) {
     if (!GAMES[game]) fail('Нет такой игры');
     const pet = this.getPet(chatId);
-    if (!pet || pet.status !== 'alive') fail('Сначала вырастите питомца');
+    if (!pet || pet.status !== 'alive') fail('Сначала заберите котёнка домой');
     const sid = crypto.randomBytes(12).toString('hex');
     this.db.prepare('INSERT INTO game_sessions (sid, chat_id, user_id, game, started_at) VALUES (?, ?, ?, ?, ?)')
       .run(sid, chatId, userId, game, Date.now());
@@ -363,6 +524,7 @@ export class Game {
         pet.energy = clamp(pet.energy - 6);
         pet.coins += coins;
         pet.counters.sport = (pet.counters.sport || 0) + 1;
+        this.addAffinity(chatId, userId, 1);
         this.addXp(pet, xp);
         this.savePet(pet);
         rewards = { coins, xp, stat, gain, mood: 8 };
@@ -453,7 +615,7 @@ export class Game {
   // ------------------------------------------------------------------ monthly fair
   fairRegister(chatId) {
     const pet = this.getPet(chatId);
-    if (!pet || pet.status !== 'alive') fail('Сначала вырастите питомца');
+    if (!pet || pet.status !== 'alive') fail('Сначала заберите котёнка домой');
     const month = monthKey();
     const exists = this.db.prepare('SELECT 1 FROM fair_entries WHERE month = ? AND chat_id = ?').get(month, chatId);
     if (exists) fail('Уже записаны!');
@@ -577,10 +739,10 @@ export class Game {
       rows.sort((a, b) => b.s.total - a.s.total);
       const awards = new Map(rows.map((r) => [r.e.chat_id, []]));
       const give = (chat, type, label, coins) => awards.get(chat).push({ type, label, coins });
-      ['🥇 Чемпион ярмарки', '🥈 Серебро ярмарки', '🥉 Бронза ярмарки'].forEach((label, i) => {
+      ['🥇 Лучшая кошка выставки', '🥈 Серебро выставки', '🥉 Бронза выставки'].forEach((label, i) => {
         if (rows[i]) give(rows[i].e.chat_id, ['gold', 'silver', 'bronze'][i], label, [1000, 600, 400][i]);
       });
-      const catLabels = { beauty: '✨ Красавчик месяца', fitness: '💪 Атлет месяца', joy: '😊 Душа компании', friendship: '🤝 Самый дружный чат' };
+      const catLabels = { beauty: '✨ Красотка месяца', fitness: '🐾 Самая грациозная', joy: '😸 Душа компании', friendship: '💞 Самый любящий чат' };
       for (const [cat, label] of Object.entries(catLabels)) {
         const best = [...rows].sort((a, b) => b.s[cat] - a.s[cat])[0];
         give(best.e.chat_id, cat, label, 250);
@@ -598,10 +760,11 @@ export class Game {
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(month, r.e.chat_id, r.pet.id, r.pet.name, JSON.stringify(r.pet.look),
           r.s.beauty, r.s.fitness, r.s.joy, r.s.friendship, r.s.total, i + 1, JSON.stringify(list));
         const aw = list.length ? `\n\nНаграды:\n${list.map((a) => a.label).join('\n')}` : '';
-        this.notify(r.e.chat_id, `🎪 Итоги ярмарки питомцев!\n\n${r.pet.name} занял ${i + 1} место из ${rows.length}\n✨ Внешний вид: ${r.s.beauty}\n💪 Физическая форма: ${r.s.fitness}\n😊 Радость жизни: ${r.s.joy}\n🤝 Дружба чата: ${r.s.friendship}\n⭐ Итог: ${r.s.total}${aw}\n\n+${coins} 🪙 в копилку. Новая ярмарка уже открыта — записывайтесь!`, { button: 'На ярмарку' });
+        this.notify(r.e.chat_id, `🏆 Итоги кошачьей выставки!\n\n${r.pet.name} заняла ${i + 1} место из ${rows.length}\n✨ Красота: ${r.s.beauty}\n🐾 Грация: ${r.s.fitness}\n😸 Радость жизни: ${r.s.joy}\n💞 Любовь чата: ${r.s.friendship}\n⭐ Итог: ${r.s.total}${aw}\n\n+${coins} 🪙 в копилку. Новая выставка уже открыта — записывайтесь!`, { button: 'На выставку' });
       });
     });
   }
+
 
   // ------------------------------------------------------------------ state for the Mini App
   state(chatId, userId) {
@@ -612,52 +775,64 @@ export class Game {
       WHERE a.chat_id = ? ORDER BY a.id DESC LIMIT 15`).all(chatId);
     const memorial = this.db.prepare(`SELECT name, look, created_at, gone_at, stage FROM pets WHERE chat_id = ? AND status = 'gone' ORDER BY id DESC LIMIT 5`)
       .all(chatId).map((p) => ({ ...p, look: JSON.parse(p.look) }));
+    const now = Date.now();
     const out = {
       chat: chat && { id: chat.chat_id, title: chat.title },
       me: { id: userId, limits: this.limitsLeft(chatId, userId) },
-      pet: null, feed, memorial, now: Date.now(),
+      pet: null, feed, memorial, now, stars: !!config.botToken || config.dev,
     };
     if (pet) {
+      const w = this.openWant(chatId);
       out.pet = {
         id: pet.id, name: pet.name, status: pet.status, look: pet.look, stage: pet.stage, branch: pet.branch,
         hunger: pet.hunger, mood: pet.mood, clean: pet.clean, energy: pet.energy, health: pet.health,
-        sleeping: Date.now() < pet.sleep_until, sleep_until: pet.sleep_until,
+        sleeping: now < pet.sleep_until, sleep_until: pet.sleep_until,
+        offended: now < pet.offended_until,
         xp: pet.xp, nextXp: STAGES[pet.stage + 1]?.xp ?? null, stageXp: STAGES[pet.stage]?.xp ?? 0,
         strength: pet.strength, agility: pet.agility, coins: pet.coins,
         items: pet.items, equipped: pet.equipped, medals: pet.medals,
+        inv: pet.inv, toys: pet.toys, traits: pet.traits,
+        boosts: Object.fromEntries(Object.entries(pet.boosts).filter(([, v]) => v > now)),
+        dirt: this.dirtMult(pet, now),
         created_at: pet.created_at, hatched_at: pet.hatched_at,
+        want: w && { id: w.id, kind: w.kind, text: w.text, need: w.need, responders: w.responders.map((r) => r.name), expires_at: w.expires_at, mine: w.responders.some((r) => r.id === userId) },
       };
       if (pet.status === 'egg') {
-        const w = this.eggWarmers(pet);
-        out.egg = { warmers: w.map((x) => x.name || 'Кто-то'), need: config.hatchWarmers, iWarmed: w.some((x) => x.user_id === userId) };
+        const ws = this.eggWarmers(pet);
+        out.egg = { warmers: ws.map((x) => x.name || 'Кто-то'), need: config.hatchWarmers, iWarmed: ws.some((x) => x.user_id === userId) };
       }
+      out.favorites = this.favorites(chatId);
     }
     return out;
   }
 
-  // ------------------------------------------------------------------ periodic jobs (bot reminders)
+  // ------------------------------------------------------------------ periodic jobs (run every minute)
   tick(now = Date.now()) {
     this.finalizeWeekIfNeeded();
     this.finalizeMonthIfNeeded();
+    this.expireWants(now);
     const chats = this.db.prepare('SELECT * FROM chats WHERE bot_active = 1').all();
     const hourLocal = new Date(now + config.tzOffset * HOUR).getUTCHours();
+    const daytime = hourLocal >= 9 && hourLocal < 23;
     for (const chat of chats) {
       const pet = this.getPet(chat.chat_id, now);
       if (!pet) continue;
-      const awake = hourLocal >= 9 && hourLocal < 23;
-      if (pet.status === 'alive' && awake && now >= pet.sleep_until && now - chat.last_hungry_alert > 4 * HOUR) {
-        let text = null;
-        if (pet.hunger < 20) text = `🥺 ${pet.name} очень голодный... Кто покормит?`;
-        else if (pet.mood < 20) text = `😢 ${pet.name} грустит. Поиграйте с ним!`;
-        else if (pet.clean < 15) text = `🦨 ${pet.name} весь в грязи. Пора в ванну!`;
-        if (text) {
-          this.db.prepare('UPDATE chats SET last_hungry_alert = ? WHERE chat_id = ?').run(now, chat.chat_id);
-          this.notify(chat.chat_id, text, { button: 'Помочь' });
+      if (pet.status === 'alive') {
+        this.lifeTick(chat, pet, now, hourLocal);
+        if (daytime && now >= pet.sleep_until && now - chat.last_hungry_alert > 6 * HOUR && !this.openWant(chat.chat_id)) {
+          let text = null;
+          if (pet.health < 25) text = `🤒 ${pet.name} совсем плоха... Срочно нужен ветеринар — откройте игру и дайте лекарство!`;
+          else if (pet.hunger < 15) text = `🥺 ${pet.name} очень голодная и уже не мяукает, а просто лежит у миски...`;
+          if (text) {
+            this.db.prepare('UPDATE chats SET last_hungry_alert = ? WHERE chat_id = ?').run(now, chat.chat_id);
+            this.notify(chat.chat_id, text, { button: 'Помочь' });
+          }
         }
       }
       const today = dayKey(now);
       if (hourLocal >= 10 && chat.last_report_day !== today) {
         this.db.prepare('UPDATE chats SET last_report_day = ? WHERE chat_id = ?').run(today, chat.chat_id);
+        this.db.prepare('UPDATE members SET affinity = affinity * 0.97 WHERE chat_id = ?').run(chat.chat_id);
         const report = this.dailyReport(chat, pet, now);
         if (report) this.notify(chat.chat_id, report, { button: 'Открыть' });
       }
@@ -667,17 +842,25 @@ export class Game {
   dailyReport(chat, pet, now) {
     const yesterday = dayKey(now - DAY);
     if (pet.status === 'egg') {
-      return `🥚 Яйцо всё ещё ждёт тепла! Нужно ${config.hatchWarmers} разных человека, чтобы ${pet.name} вылупился.`;
+      return `📦 Котёнок всё ещё сидит в коробке у двери! Нужно ${config.hatchWarmers} разных человека, чтобы забрать ${pet.name} домой.`;
     }
     const rows = this.db.prepare(`SELECT a.user_id, m.name, COUNT(*) n FROM actions a
       LEFT JOIN members m ON m.chat_id = a.chat_id AND m.user_id = a.user_id
       WHERE a.chat_id = ? AND a.day = ? GROUP BY a.user_id ORDER BY n DESC`).all(chat.chat_id, yesterday);
-    const missed = this.db.prepare(`SELECT name FROM members WHERE chat_id = ? AND last_seen < ? AND last_seen > ? ORDER BY last_seen DESC LIMIT 3`)
+    const missed = this.db.prepare(`SELECT name FROM members WHERE chat_id = ? AND last_seen < ? AND last_seen > ? ORDER BY affinity DESC LIMIT 3`)
       .all(chat.chat_id, now - 3 * DAY, now - 30 * DAY).map((r) => r.name);
+    const wants = this.db.prepare(`SELECT status, COUNT(*) n FROM wants WHERE chat_id = ? AND created_at >= ? AND created_at < ? GROUP BY status`)
+      .all(chat.chat_id, now - DAY, now);
+    const wDone = wants.find((w) => w.status === 'done')?.n || 0;
+    const wFail = wants.find((w) => w.status === 'failed')?.n || 0;
     const bar = (v) => (v > 70 ? '🟢' : v > 35 ? '🟡' : '🔴');
-    let t = `☀️ Доброе утро от ${pet.name}!\n\n${bar(pet.hunger)} Сытость ${Math.round(pet.hunger)}  ${bar(pet.mood)} Настроение ${Math.round(pet.mood)}\n${bar(pet.clean)} Чистота ${Math.round(pet.clean)}  ${bar(pet.health)} Здоровье ${Math.round(pet.health)}`;
-    if (rows.length) t += `\n\n👑 Кормилец дня: ${rows[0].name || 'Кто-то'} (${rows[0].n} действий)\nВчера заботились: ${rows.length} чел.`;
+    let t = `☀️ Доброе утро от ${pet.name}!\n\n${bar(pet.hunger)} Сытость ${Math.round(pet.hunger)}  ${bar(pet.mood)} Настроение ${Math.round(pet.mood)}\n${bar(pet.clean)} Лоток ${Math.round(pet.clean)}  ${bar(pet.health)} Здоровье ${Math.round(pet.health)}`;
+    if (wDone + wFail) t += `\n\n🐾 Вчера мяукала ${wDone + wFail} раз: откликнулись ${wDone}${wFail ? `, проигнорировали ${wFail} 😿` : ' — все! 😻'}`;
+    if (rows.length) t += `\n👑 Главный заботник дня: ${rows[0].name || 'Кто-то'} (${rows[0].n} дел)\nВчера заботились: ${rows.length} чел.`;
     else t += `\n\nВчера никто не заходил... 😔`;
+    const fav = this.favorites(chat.chat_id, 1)[0];
+    if (fav) t += `\n\n💞 Любимый человек: ${fav.name} 😻`;
+    if (this.rnd() < 0.3 && pet.mood > 50) t += `\n🌪 Ночью был тыгыдык. Пострадала ваза.`;
     if (missed.length) t += `\n\n🥲 Скучаю по: ${missed.join(', ')}`;
     const rank = this.weekRanking().findIndex((r) => r.chat_id === chat.chat_id);
     if (rank >= 0) t += `\n\n🏆 Ваш чат на ${rank + 1} месте в турнире недели`;
@@ -687,3 +870,5 @@ export class Game {
   kvGet(k) { return this.db.prepare('SELECT v FROM kv WHERE k = ?').get(k)?.v ?? null; }
   kvSet(k, v) { this.db.prepare('INSERT OR REPLACE INTO kv (k, v) VALUES (?, ?)').run(k, v); }
 }
+
+installLife(Game);

@@ -50,9 +50,20 @@ export function runGame(name, opts) {
   }, 700);
 }
 
-// ---------------------------------------------------------------- «Вкусный дождь»
+function catEars(ctx, x, y, r, color) {
+  ctx.save();
+  ctx.fillStyle = color; ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.lineWidth = 4; ctx.lineJoin = 'round';
+  for (const s of [-1, 1]) {
+    ctx.beginPath(); ctx.moveTo(x + s * r * 0.95, y - r * 0.15); ctx.lineTo(x + s * r * 0.8, y - r * 1.35); ctx.lineTo(x + s * r * 0.15, y - r * 0.85); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ffb3c6'; ctx.beginPath(); ctx.moveTo(x + s * r * 0.75, y - r * 0.4); ctx.lineTo(x + s * r * 0.72, y - r * 1.05); ctx.lineTo(x + s * r * 0.35, y - r * 0.75); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = color;
+  }
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------- «Рыбный дождь»
 function catchGame(g) {
-  const FOODS = ['🍎', '🍩', '🍓', '🍪', '🧁', '🍌', '🍇'];
+  const FOODS = ['🐟', '🐠', '🦐', '🍗', '🧀', '🥛', '🐡'];
   const DURATION = 30;
   let items = [], score = 0, combo = 0, px = g.W / 2, targetX = px, t0 = 0, last = 0, spawnAcc = 0, shake = 0, floaters = [];
   const R = 30;
@@ -66,6 +77,7 @@ function catchGame(g) {
     const { ctx, H } = g;
     const y = H - 90;
     ctx.save();
+    catEars(ctx, px, y, R, g.color);
     ctx.fillStyle = g.color; ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.lineWidth = 4;
     ctx.beginPath(); ctx.arc(px, y, R, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#fff';
@@ -92,7 +104,7 @@ function catchGame(g) {
       spawnAcc--;
       const r = Math.random();
       const type = r < 0.07 ? 'star' : r < 0.07 + Math.min(0.3, 0.12 + el * 0.006) ? 'bomb' : 'food';
-      items.push({ x: 24 + Math.random() * (W - 48), y: -30, v: 170 + el * 9 + Math.random() * 80, type, e: type === 'star' ? '⭐' : type === 'bomb' ? '💣' : FOODS[Math.floor(Math.random() * FOODS.length)], rot: Math.random() * 6 });
+      items.push({ x: 24 + Math.random() * (W - 48), y: -30, v: 170 + el * 9 + Math.random() * 80, type, e: type === 'star' ? '⭐' : type === 'bomb' ? '🥒' : FOODS[Math.floor(Math.random() * FOODS.length)], rot: Math.random() * 6 });
     }
 
     const py = H - 90;
@@ -136,7 +148,7 @@ function catchGame(g) {
   };
 }
 
-// ---------------------------------------------------------------- «Силомер»
+// ---------------------------------------------------------------- «Прыжок на шкаф»
 function powerGame(g) {
   let score = 0, lives = 3, combo = 0, pos = 0, dir = 1, speed = 0.55, zoneW = 0.26, zoneX = 0.5, last = 0, running = false, flash = 0, flashC = '', bounce = 0, floaters = [];
 
@@ -173,16 +185,14 @@ function powerGame(g) {
     const { ctx, W, H } = g;
     ctx.clearRect(0, 0, W, H);
     if (flash > 0) { flash -= dt; ctx.fillStyle = flashC; ctx.fillRect(0, 0, W, H); }
-    // pet lifting a dumbbell
-    const cx = W / 2, cy = H * 0.38 - Math.sin(Math.min(1, bounce) * Math.PI) * 30;
+    // the cat jumps onto the wardrobe
+    const cx = W / 2, cy = H * 0.42 - Math.sin(Math.min(1, bounce) * Math.PI) * 70;
     bounce = Math.max(0, bounce - dt * 3);
-    ctx.fillStyle = '#495057';
-    ctx.fillRect(cx - 80, cy - 70, 160, 10);
-    ctx.fillRect(cx - 92, cy - 88, 20, 46); ctx.fillRect(cx + 72, cy - 88, 20, 46);
+    ctx.fillStyle = '#b07d4f'; ctx.fillRect(W / 2 - 110, H * 0.12, 220, 26);
+    ctx.fillStyle = '#8a5a33'; ctx.fillRect(W / 2 - 100, H * 0.12 + 26, 200, 12);
+    catEars(ctx, cx, cy, 52, g.color);
     ctx.fillStyle = g.color; ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.lineWidth = 4;
     ctx.beginPath(); ctx.arc(cx, cy, 52, 0, 7); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(cx - 44, cy - 20); ctx.lineTo(cx - 60, cy - 64); ctx.moveTo(cx + 44, cy - 20); ctx.lineTo(cx + 60, cy - 64);
-    ctx.strokeStyle = g.color; ctx.lineWidth = 12; ctx.lineCap = 'round'; ctx.stroke();
     ctx.fillStyle = '#2b2d42';
     for (const dx of [-16, 16]) { ctx.beginPath(); ctx.arc(cx + dx, cy - 8, 6, 0, 7); ctx.fill(); }
     ctx.beginPath(); ctx.arc(cx, cy + 16, 10, 0, Math.PI, combo === 0); ctx.strokeStyle = '#2b2d42'; ctx.lineWidth = 4; ctx.stroke();

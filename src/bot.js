@@ -1,43 +1,74 @@
 import { config } from './config.js';
 import { tg, appLink, setBotUsername, getBotUsername } from './telegram.js';
-import { STAGES, BRANCHES } from '../public/shared.js';
+import { STAGES, BRANCHES, TRAITS } from '../public/shared.js';
+import { GameError } from './util.js';
 
 const isGroup = (chat) => chat.type === 'group' || chat.type === 'supergroup';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export function createNotifier(getGame) {
-  // Queue messages so a burst (e.g. weekly results for many chats) respects Telegram rate limits.
+function markup(chatId, { button, buttons } = {}) {
+  const rows = [];
+  if (buttons?.length) rows.push(buttons.map((b) => ({ text: b.text, callback_data: b.data })));
+  if (button) rows.push([{ text: `🐾 ${button}`, url: appLink(chatId) }]);
+  return rows.length ? { inline_keyboard: rows } : undefined;
+}
+
+/**
+ * Outgoing Telegram traffic for the game: one rate-limited queue for sends, edits and reactions.
+ * Returns { notify, edit, react } for the Game.
+ */
+export function createIO(getGame) {
   const queue = [];
   let running = false;
+  async function run(job) {
+    const { kind, chatId } = job;
+    if (kind === 'send') {
+      const m = await tg('sendMessage', {
+        chat_id: chatId, text: job.text, reply_markup: markup(chatId, job.opts),
+        reply_parameters: job.opts.replyTo ? { message_id: job.opts.replyTo, allow_sending_without_reply: true } : undefined,
+      });
+      job.opts.onSent?.(m.message_id);
+    } else if (kind === 'edit') {
+      await tg('editMessageText', { chat_id: chatId, message_id: job.messageId, text: job.text, reply_markup: markup(chatId, job.opts) })
+        .catch((e) => { if (!/not modified/.test(e.message)) throw e; });
+    } else if (kind === 'react') {
+      await tg('setMessageReaction', { chat_id: chatId, message_id: job.messageId, reaction: [{ type: 'emoji', emoji: job.emoji }] }).catch(() => {});
+    }
+  }
   async function pump() {
     if (running) return;
     running = true;
     while (queue.length) {
-      const { chatId, text, button } = queue.shift();
+      const job = queue.shift();
       try {
-        await tg('sendMessage', {
-          chat_id: chatId, text,
-          reply_markup: button ? { inline_keyboard: [[{ text: `🐾 ${button}`, url: appLink(chatId) }]] } : undefined,
-        });
+        await run(job);
       } catch (e) {
-        if (e.code === 403 || /chat not found|kicked|not a member/i.test(e.message)) getGame().setBotActive(chatId, false);
-        else if (e.code === 429) { queue.unshift({ chatId, text, button }); await sleep((e.parameters?.retry_after || 3) * 1000); }
+        if (e.code === 403 || /chat not found|kicked|not a member/i.test(e.message)) getGame().setBotActive(job.chatId, false);
+        else if (e.code === 429) { queue.unshift(job); await sleep((e.parameters?.retry_after || 3) * 1000); }
         else if (e.parameters?.migrate_to_chat_id) {
-          getGame().migrateChat(chatId, e.parameters.migrate_to_chat_id);
-          queue.unshift({ chatId: e.parameters.migrate_to_chat_id, text, button });
-        } else console.error('notify failed', chatId, e.message);
+          getGame().migrateChat(job.chatId, e.parameters.migrate_to_chat_id);
+          queue.unshift({ ...job, chatId: e.parameters.migrate_to_chat_id });
+        } else console.error(`tg ${job.kind} failed`, job.chatId, e.message);
       }
       await sleep(60);
     }
     running = false;
   }
-  return (chatId, text, opts = {}) => {
-    if (!config.botToken) { console.log(`[notify ${chatId}] ${text.replace(/\n/g, ' | ')}`); return; }
-    queue.push({ chatId, text, button: opts.button });
+  const push = (job) => {
+    if (!config.botToken) {
+      if (job.kind !== 'react') console.log(`[${job.kind} ${job.chatId}] ${(job.text || '').replace(/\n/g, ' | ')}${job.opts?.buttons ? ` [${job.opts.buttons.map((b) => b.text).join(', ')}]` : ''}`);
+      if (job.kind === 'send') job.opts.onSent?.(Math.floor(Math.random() * 1e6));
+      return;
+    }
+    queue.push(job);
     pump();
   };
+  return {
+    notify: (chatId, text, opts = {}) => push({ kind: 'send', chatId, text, opts }),
+    edit: (chatId, messageId, text, opts = {}) => push({ kind: 'edit', chatId, messageId, text, opts }),
+    react: (chatId, messageId, emoji) => push({ kind: 'react', chatId, messageId, emoji }),
+  };
 }
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export async function startBot(game) {
   if (!config.botToken) { console.log('BOT_TOKEN не задан — бот выключен (режим разработки)'); return; }
@@ -46,22 +77,24 @@ export async function startBot(game) {
   console.log(`Бот @${me.username} запущен`);
 
   await tg('setMyCommands', { commands: [
-    { command: 'pet', description: 'Питомец чата' },
+    { command: 'cat', description: 'Кошка чата' },
     { command: 'top', description: 'Турнир чатов недели' },
     { command: 'help', description: 'Как играть' },
+    { command: 'paysupport', description: 'Помощь с оплатой' },
   ] }).catch((e) => console.error(e.message));
   if (config.publicUrl) {
-    await tg('setChatMenuButton', { menu_button: { type: 'web_app', text: 'Питомец', web_app: { url: config.publicUrl } } })
+    await tg('setChatMenuButton', { menu_button: { type: 'web_app', text: 'Кошка', web_app: { url: config.publicUrl } } })
       .catch((e) => console.error(e.message));
   }
 
-  setInterval(() => { try { game.tick(); } catch (e) { console.error('tick', e); } }, 5 * 60e3);
-  setTimeout(() => { try { game.tick(); } catch (e) { console.error('tick', e); } }, 5e3);
+  const tick = () => { try { game.tick(); } catch (e) { console.error('tick', e); } };
+  setInterval(tick, 60e3);
+  setTimeout(tick, 5e3);
 
   let offset = 0;
   for (;;) {
     try {
-      const updates = await tg('getUpdates', { offset, timeout: 30, allowed_updates: ['message', 'my_chat_member'] });
+      const updates = await tg('getUpdates', { offset, timeout: 30, allowed_updates: ['message', 'my_chat_member', 'callback_query', 'pre_checkout_query'] });
       for (const u of updates) {
         offset = u.update_id + 1;
         try { await handleUpdate(game, u); } catch (e) { console.error('update', e); }
@@ -73,9 +106,42 @@ export async function startBot(game) {
   }
 }
 
-const openButton = (chatId, text = '🐾 Открыть питомца') => ({ inline_keyboard: [[{ text, url: appLink(chatId) }]] });
+const openButton = (chatId, text = '🐾 Открыть кошку') => ({ inline_keyboard: [[{ text, url: appLink(chatId) }]] });
+
+const HELP = `📖 Как играть
+
+🐈 У вашего чата общая кошка. Когда ей что-то нужно, она пишет сюда «мяу» — жмите кнопку и откликайтесь! Иногда нужно трое желающих. Если никто не придёт — обидится и может нашкодить.
+🍗 Обычный корм, бумажный шарик и простой лоток — бесплатно. Деликатесы, игрушки и лотки получше — за монетки 🪙 или звёзды ⭐: чем реже вещь, тем дороже.
+😴 Кошка сама решает, когда спать. Спящую не кормят и не тискают.
+💬 Напишите в чат «кис-кис» — прибежит. «Мяу» — может ответить.
+🎮 Мини-игры дают монеты и очки чату в недельном турнире (считаются 5 лучших игроков чата).
+🏆 Раз в месяц — кошачья выставка: красота, грация, радость жизни и любовь чата.
+💔 Забытая кошка болеет, а потом уходит к соседке.
+
+Чтобы кошка слышала «кис-кис», боту нужен доступ к сообщениям (privacy mode off в @BotFather).`;
 
 async function handleUpdate(game, u) {
+  if (u.pre_checkout_query) {
+    const q = u.pre_checkout_query;
+    const err = game.checkPurchase(q.invoice_payload, q.from.id, q.total_amount);
+    await tg('answerPreCheckoutQuery', err ? { pre_checkout_query_id: q.id, ok: false, error_message: err } : { pre_checkout_query_id: q.id, ok: true });
+    return;
+  }
+
+  if (u.callback_query) {
+    const q = u.callback_query;
+    const chat = q.message?.chat;
+    const m = /^w:(\d+)$/.exec(q.data || '');
+    let text = '';
+    if (m && chat && isGroup(chat)) {
+      game.upsertChat(chat.id, chat.title);
+      game.touchMember(chat.id, q.from);
+      try { text = game.respondWant(chat.id, q.from.id, Number(m[1])).toast; } catch (e) { text = e instanceof GameError ? e.message : 'Ошибка'; if (!(e instanceof GameError)) console.error(e); }
+    }
+    await tg('answerCallbackQuery', { callback_query_id: q.id, text }).catch(() => {});
+    return;
+  }
+
   if (u.my_chat_member) {
     const { chat, new_chat_member: m } = u.my_chat_member;
     if (!isGroup(chat)) return;
@@ -85,8 +151,8 @@ async function handleUpdate(game, u) {
       if (!existed) {
         await tg('sendMessage', {
           chat_id: chat.id,
-          text: '🥚 Привет! Я принёс вашему чату загадочное яйцо...\n\nСоздайте своего питомца (или доверьтесь случаю), согрейте яйцо вместе — и растите его всем чатом:\n🍖 кормите и играйте — у каждого свой лимит в день\n🏆 соревнуйтесь с другими чатами в мини-играх\n🎪 побеждайте на ежемесячной ярмарке питомцев\n\nЕсли питомца забросить — он уйдёт. Заботьтесь вместе!',
-          reply_markup: openButton(chat.id, '🥚 Создать питомца'),
+          text: '📦 Кто-то оставил у двери вашего чата коробку… Внутри котёнок! 🐈\n\nСоберите его внешность (или доверьтесь случаю) и заберите домой вместе — и растите кошку всем чатом:\n🐾 она будет писать сюда «мяу», когда ей что-то нужно — откликайтесь\n🍗 кормите, играйте, убирайте лоток — у каждого свой лимит в день\n🏆 соревнуйтесь с другими чатами и побеждайте на кошачьей выставке\n\nЕсли кошку забросить — она уйдёт. Заботьтесь вместе!',
+          reply_markup: openButton(chat.id, '📦 Открыть коробку'),
         });
       }
     } else if (['left', 'kicked'].includes(m.status)) {
@@ -97,17 +163,31 @@ async function handleUpdate(game, u) {
 
   const msg = u.message;
   if (!msg) return;
+  if (msg.successful_payment) {
+    const sp = msg.successful_payment;
+    game.completePurchase(sp.invoice_payload, sp.telegram_payment_charge_id, msg.from.id, sp.total_amount);
+    if (msg.chat.type === 'private') await tg('sendMessage', { chat_id: msg.chat.id, text: '⭐ Спасибо! Подарок уже у кошки 😻' }).catch(() => {});
+    return;
+  }
   if (msg.migrate_to_chat_id) { game.migrateChat(msg.chat.id, msg.migrate_to_chat_id); return; }
   const text = msg.text || '';
   const cmd = /^\/(\w+)(@\w+)?/.exec(text);
   if (cmd && cmd[2] && cmd[2].slice(1).toLowerCase() !== getBotUsername().toLowerCase()) return;
   const command = cmd?.[1];
 
+  if (command === 'paysupport' || command === 'terms') {
+    await tg('sendMessage', {
+      chat_id: msg.chat.id,
+      text: `⭐ Покупки за Telegram Stars\n\nЗвёзды тратятся на внутриигровые предметы для кошки чата (еда, игрушки, лотки, мебель, наряды). Предмет попадает к кошке сразу после оплаты.\n\nЕсли предмет не пришёл или нужен возврат — ${config.supportContact ? `напишите ${config.supportContact}` : 'напишите разработчику игры'} и приложите дату покупки. Мы разберёмся и вернём звёзды, если что-то пошло не так.`,
+    });
+    return;
+  }
+
   if (msg.chat.type === 'private') {
     await tg('sendMessage', {
       chat_id: msg.chat.id,
-      text: '🐾 «Питомец чата» — общий тамагочи для вашей группы!\n\n1. Добавь меня в групповой чат\n2. Создайте питомца и согрейте яйцо вместе\n3. Кормите, играйте, растите его всем чатом и соревнуйтесь с другими чатами\n\nКнопка «Питомец» внизу покажет всех твоих питомцев.',
-      reply_markup: { inline_keyboard: [[{ text: '➕ Добавить в группу', url: `https://t.me/${getBotUsername()}?startgroup=pet` }]] },
+      text: '🐈 «Кошка чата» — общий тамагочи для вашей группы!\n\n1. Добавь меня в групповой чат\n2. Соберите котёнка и заберите его из коробки вместе\n3. Откликайтесь на «мяу», кормите, играйте и соревнуйтесь с другими чатами\n\nКнопка «Кошка» внизу покажет всех твоих кошек.',
+      reply_markup: { inline_keyboard: [[{ text: '➕ Добавить в группу', url: `https://t.me/${getBotUsername()}?startgroup=cat` }]] },
     });
     return;
   }
@@ -115,30 +195,29 @@ async function handleUpdate(game, u) {
 
   game.upsertChat(msg.chat.id, msg.chat.title);
   if (msg.from && !msg.from.is_bot) game.touchMember(msg.chat.id, msg.from);
-  if (!command) { game.onChatMessage(msg.chat.id); return; }
+  if (!command) { if (msg.from && !msg.from.is_bot) game.onChatMessage(msg.chat.id, msg); return; }
 
-  if (command === 'pet' || command === 'start') {
+  if (command === 'cat' || command === 'pet' || command === 'start') {
     const pet = game.getPet(msg.chat.id);
     let t;
-    if (!pet) t = '🥚 У чата пока нет питомца. Создайте его!';
-    else if (pet.status === 'egg') t = `🥚 Яйцо «${pet.name}» ждёт, когда его согреют!`;
+    if (!pet) t = '📦 У чата пока нет кошки. Откройте игру и заберите котёнка!';
+    else if (pet.status === 'egg') t = `📦 Котёнок «${pet.name}» сидит в коробке и ждёт, когда его заберут домой!`;
     else {
       const b = BRANCHES[pet.branch];
-      t = `${Date.now() < pet.sleep_until ? '😴' : '🐾'} ${pet.name} · ${STAGES[pet.stage].name}${pet.branch ? ` · ${b.emoji} ${b.name}` : ''}\n🍖 ${Math.round(pet.hunger)}  😊 ${Math.round(pet.mood)}  🛁 ${Math.round(pet.clean)}  ⚡ ${Math.round(pet.energy)}  ❤️ ${Math.round(pet.health)}\n🪙 ${pet.coins} в копилке`;
+      const tr = pet.traits.map((k) => TRAITS[k]?.emoji).join('');
+      t = `${Date.now() < pet.sleep_until ? '😴' : '🐈'} ${pet.name} ${tr} · ${STAGES[pet.stage].name}${pet.branch ? ` · ${b.emoji} ${b.name}` : ''}\n🍗 ${Math.round(pet.hunger)}  😸 ${Math.round(pet.mood)}  🚽 ${Math.round(pet.clean)}  ⚡ ${Math.round(pet.energy)}  ❤️ ${Math.round(pet.health)}\n🪙 ${pet.coins} в копилке`;
+      const fav = game.favorites(msg.chat.id, 1)[0];
+      if (fav) t += `\n💞 Любимый человек: ${fav.name}`;
     }
     await tg('sendMessage', { chat_id: msg.chat.id, text: t, reply_markup: openButton(msg.chat.id) });
   } else if (command === 'top') {
     const t = game.tournament(msg.chat.id, msg.from?.id);
     const lines = t.top.map((r) => `${['🥇', '🥈', '🥉'][r.rank - 1] || `${r.rank}.`} ${r.title} — ${r.score}`);
-    let text = `🏆 Турнир чатов этой недели\n\n${lines.join('\n') || 'Пока никто не играл — станьте первыми!'}`;
-    if (t.mine && t.mine.rank > 10) text += `\n…\n${t.mine.rank}. Вы — ${t.mine.score}`;
-    await tg('sendMessage', { chat_id: msg.chat.id, text, reply_markup: openButton(msg.chat.id, '🎮 Играть за свой чат') });
+    let out = `🏆 Турнир чатов этой недели\n\n${lines.join('\n') || 'Пока никто не играл — станьте первыми!'}`;
+    if (t.mine && t.mine.rank > 10) out += `\n…\n${t.mine.rank}. Вы — ${t.mine.score}`;
+    await tg('sendMessage', { chat_id: msg.chat.id, text: out, reply_markup: openButton(msg.chat.id, '🎮 Играть за свой чат') });
   } else if (command === 'help') {
-    await tg('sendMessage', {
-      chat_id: msg.chat.id,
-      text: '📖 Как играть\n\n• У каждого участника в день: 4 кормления, 2 купания, 3 игры с питомцем, 1 лекарство — заботьтесь вместе\n• Мини-игры дают питомцу силу/ловкость, монеты в копилку и очки чату в недельном турнире (считаются 5 лучших игроков чата)\n• Монеты тратятся на наряды в магазине\n• Раз в месяц — ярмарка: внешний вид, физическая форма, радость жизни и дружба чата. Голосуйте за чужих питомцев в «Кто милее?»\n• Забытый питомец болеет, а потом уходит навсегда 💔',
-      reply_markup: openButton(msg.chat.id),
-    });
+    await tg('sendMessage', { chat_id: msg.chat.id, text: HELP, reply_markup: openButton(msg.chat.id) });
   }
 }
 
