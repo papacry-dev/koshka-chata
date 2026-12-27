@@ -49,7 +49,7 @@ function clock(hours) {
 }
 
 const when = (at) => { const d = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 864e5); return d < 1 ? 'сегодня' : d === 1 ? 'вчера' : new Date(at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }); };
-const FOLDERS = [['', 'Новые', 'Новых пожеланий нет. Игроки пишут их в игре, кнопка 💡'], ['do', 'Делаем', 'Отметь пожелания кнопкой «Делаем», и здесь соберётся задание агенту'], ['sent', 'У агента', 'Сюда попадает то, что ты скопировал агенту'], ['later', 'Не сейчас', 'Пусто'], ['hide', 'Скрытые', 'Пусто']];
+const FOLDERS = [['', 'Новые', 'Новых пожеланий нет. Игроки пишут их в игре, кнопка «💡 Идея»'], ['do', 'Делаем', 'Отметь пожелания кнопкой «Делаем», и здесь соберётся задание агенту'], ['sent', 'У агента', 'Сюда попадает то, что ты скопировал агенту'], ['later', 'Не сейчас', 'Пусто'], ['hide', 'Скрытые', 'Пусто']];
 const DECISIONS = [['do', 'Делаем'], ['later', 'Не сейчас'], ['hide', 'Скрыть']];
 const FIRST = 5; // the rest is behind a button, the numbers below must stay near
 let folder = '';
