@@ -33,9 +33,9 @@ const DECAY = {
 
 export class Game {
   /**
-   * @param {object} io notify(chatId, text, {button, buttons, replyTo, onSent}) · edit(chatId, messageId, text, {buttons, button}) · react(chatId, messageId, emoji)
+   * @param {object} io notify(chatId, text, {button, buttons, replyTo, onSent}) · edit(chatId, messageId, text, {buttons, button}) · react(chatId, messageId, emoji) · remove(chatId, messageId)
    */
-  constructor(db, { notify = () => {}, edit = () => {}, react = () => {}, rnd = Math.random } = {}) {
+  constructor(db, { notify = () => {}, edit = () => {}, react = () => {}, remove = () => {}, rnd = Math.random } = {}) {
     this.db = db;
     // texts may contain gender forms «поел{|а}» — resolve them for the chat's cat
     const genderOf = (chatId) => this.db.prepare(`SELECT gender FROM pets WHERE chat_id = ? ORDER BY (status != 'gone') DESC, id DESC LIMIT 1`).get(chatId)?.gender;
@@ -72,6 +72,7 @@ export class Game {
       }
     };
     this.react = react;
+    this.remove = remove;
     this.rnd = rnd;
     this.pendingPairs = new Map(); // userId -> {month, a, b, exp}
   }
@@ -911,6 +912,7 @@ export class Game {
     this.finalizeWeekIfNeeded();
     this.finalizeMonthIfNeeded();
     this.expireWants(now);
+    this.clearAnsweredWants(now);
     const chats = this.db.prepare('SELECT * FROM chats WHERE bot_active = 1').all();
     const hourLocal = new Date(now + config.tzOffset * HOUR).getUTCHours();
     const daytime = hourLocal >= 9 && hourLocal < 23;

@@ -6,6 +6,7 @@ import { fail, clamp, pick } from './util.js';
 import * as voice from './voice.js';
 
 const MIN = 60e3;
+export const CLEAR_AFTER = MIN; // how long «✅ Спасибо» stays under an answered «мяу» sticker
 
 const FAIL_TEXT = {
   food: ['Не дождал{ся|ась} и съел{|а} цветок с подоконника 🌱', '{Ушёл голодным|Ушла голодная}. Смотрит с укором.', 'Сам{|а} открыл{|а} шкаф с кормом. Теперь корм везде.'],
@@ -211,6 +212,26 @@ export function installLife(Game) {
           this.savePet(pet);
           this.editWant(w, wantMessage(pet, w, 'failed'), { button: 'Помириться', pet, moment: { kind: 'ignored', want: w.kind } }, stickerButtons(pet, w, 'failed'));
         });
+      }
+    },
+
+    /**
+     * An answered «мяу» sticker leaves the chat a minute later («✅ Спасибо, …» is seen, then the chat is clean).
+     * Only sticker copies: old photo «мяу» stay. Telegram lets a bot delete its own messages for 48 hours.
+     */
+    clearAnsweredWants(now = Date.now()) {
+      const rows = this.db.prepare(`SELECT id, messages FROM wants WHERE status = 'done' AND closed_at BETWEEN ? AND ? AND messages LIKE '%"s":1%'`)
+        .all(now - 47 * HOUR, now - CLEAR_AFTER);
+      for (const w of rows) {
+        const msgs = JSON.parse(w.messages);
+        let changed = false;
+        for (const m of msgs) {
+          if (!m.s || m.d) continue;
+          this.remove(m.c, m.m);
+          m.d = 1;
+          changed = true;
+        }
+        if (changed) this.db.prepare('UPDATE wants SET messages = ? WHERE id = ?').run(JSON.stringify(msgs), w.id);
       }
     },
 
