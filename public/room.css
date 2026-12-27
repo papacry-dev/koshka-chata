@@ -266,3 +266,4 @@
 @keyframes click-shake { 25% { transform: translateX(-5px) } 75% { transform: translateX(5px) } }
 @keyframes click-gold { from { transform: scale(.92) rotate(-7deg) } to { transform: scale(1.1) rotate(7deg) } }
 @keyframes click-pop { 0% { transform: translate(-50%,-50%) scale(.3); opacity: 0 } 12% { transform: translate(-50%,-50%) scale(1.1); opacity: 1 } 20%,88% { transform: translate(-50%,-50%); opacity: 1 } 100% { transform: translate(-50%,-70%); opacity: 0 } }
+.up-now { font-size: 13px; font-weight: 700; color: #e0457b; margin-top: 2px }
