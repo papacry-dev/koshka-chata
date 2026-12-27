@@ -832,15 +832,34 @@ export class Game {
     };
   }
 
+  /**
+   * «Кто милее?»: two cats of other chats. Only cats that are still here (the same live cat that signed up, the bot
+   * still in the chat), and never a pair this person has already judged this month.
+   */
   fairPair(chatId, userId) {
     const month = monthKey();
     const myChats = this.db.prepare('SELECT chat_id FROM members WHERE user_id = ?').all(userId).map((r) => r.chat_id);
     const exclude = new Set([chatId, ...myChats]);
-    const pool = this.db.prepare('SELECT chat_id FROM fair_entries WHERE month = ?').all(month)
+    const pool = this.db.prepare(`SELECT e.chat_id FROM fair_entries e
+        JOIN pets p ON p.id = e.pet_id AND p.chat_id = e.chat_id AND p.status = 'alive'
+        JOIN chats c ON c.chat_id = e.chat_id AND c.bot_active = 1
+        WHERE e.month = ?`).all(month)
       .map((r) => r.chat_id).filter((id) => !exclude.has(id));
     if (pool.length < 2) return { pair: null };
-    const a = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
-    const b = pool[Math.floor(Math.random() * pool.length)];
+    const pairKey = (x, y) => (x < y ? `${x}:${y}` : `${y}:${x}`);
+    const judged = new Set(this.db.prepare('SELECT a, b FROM fair_votes WHERE month = ? AND user_id = ?').all(month, userId).map((v) => pairKey(v.a, v.b)));
+    let found = null;
+    for (let i = 0; i < 60 && !found; i++) { // many cats: a random pair is almost always new
+      const x = pick(pool, this.rnd), y = pick(pool, this.rnd);
+      if (x !== y && !judged.has(pairKey(x, y))) found = [x, y];
+    }
+    if (!found) {
+      const open = [];
+      for (let i = 0; i < pool.length; i++) for (let j = i + 1; j < pool.length; j++) if (!judged.has(pairKey(pool[i], pool[j]))) open.push([pool[i], pool[j]]);
+      if (!open.length) return { pair: null, allVoted: true };
+      found = this.rnd() < 0.5 ? pick(open, this.rnd) : pick(open, this.rnd).slice().reverse();
+    }
+    const [a, b] = found;
     this.pendingPairs.set(userId, { month, a, b, exp: Date.now() + 10 * 60e3 });
     const card = (id) => {
       const p = this.getPet(id);
@@ -856,6 +875,8 @@ export class Game {
       const p = this.pendingPairs.get(userId);
       if (!p || p.exp < Date.now() || (winner !== p.a && winner !== p.b)) fail('Пара устарела, обновите');
       this.pendingPairs.delete(userId);
+      const done = this.db.prepare('SELECT 1 FROM fair_votes WHERE month = ? AND user_id = ? AND ((a = ? AND b = ?) OR (a = ? AND b = ?))').get(p.month, userId, p.a, p.b, p.b, p.a);
+      if (done) fail('За эту пару ты уже голосовал(а)');
       const day = dayKey();
       const n = this.db.prepare('SELECT COUNT(*) n FROM fair_votes WHERE user_id = ? AND day = ?').get(userId, day).n;
       if (n >= 30) fail('На сегодня всё — 30 голосов. Возвращайся завтра!');
