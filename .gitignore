@@ -4,3 +4,4 @@ data/
 tools/
 *.log
 shots/
+.r2up
