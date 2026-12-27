@@ -27,6 +27,7 @@ PORT=8094 scripts/dev.sh      # DEV без бота, свежая база во 
 | API и DEV-ручки `/api/dev/*` | `server.js` |
 | экраны / кошка (в комнате и на картинках) / комната / коробка с котёнком и запасной рисунок / мини-игры / звуки | `public/app.js` / `cat-live.js` / `room.js` / `pet.js` / `games.js` / `sfx.js` |
 | страница автора «Кошкин дом» (`/admin` в личке, только для `ADMIN_IDS`): цифры / экран | `src/admin.js` / `public/admin.js` |
+| пожелания игроков: лимит, разбор, задание агенту, сообщение автору | `src/wishes.js` (`/feedback` и оценки в `src/feedback.js`) |
 | тапы, уровни, улучшения: сервер / экран | `src/clicker.js` / `public/clicker.js` |
 
 Глубже: [architecture](docs/architecture.md), [кликер](docs/clicker.md), [how-to](docs/how-to/), [решения](docs/decisions/),

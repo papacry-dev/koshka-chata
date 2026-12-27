@@ -79,6 +79,18 @@ h2 { margin: 0; font-size: 20px; line-height: 1.15; font-weight: 850 }
 .ranks b { text-align: right; font-variant-numeric: tabular-nums }
 .word { width: fit-content; max-width: 100%; margin: 10px 0 0; padding: 9px 14px; border-radius: 16px 16px 16px 4px; background: #fff1de; color: #40203a; font-size: 15px; font-weight: 600; overflow-wrap: anywhere }
 .word small { display: block; opacity: .75 }
-@media (min-width: 700px) { .windows { grid-template-columns: repeat(3, 1fr) } .house, .count, .yard { max-width: 720px } .yard section { grid-column: span 1 } .yard .half { grid-column: span 2 } }
+.folders { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 4px }
+.folders button { min-height: 38px; padding: 0 12px; border-radius: 19px; background: #43294f; font-size: 14px; font-weight: 700 }
+.folders b { color: var(--lit) }
+.folders [aria-pressed=true] { background: var(--frame); color: #40203a } .folders [aria-pressed=true] b { color: #a81f45 }
+.copy { width: 100%; min-height: 50px; margin-top: 10px; border-radius: 14px; background: var(--paw); color: #2a1237; font-size: 17px; font-weight: 850 }
+.task { width: 100%; margin-top: 8px; padding: 10px; border: 0; border-radius: 12px; background: #43294f; color: var(--ink); font: 13px/1.4 ui-monospace, monospace }
+.wish { margin-top: 14px } .wish .word { margin: 0; white-space: pre-line } .wish .word small { margin-top: 3px; font-size: 12px }
+.more { width: 100%; min-height: 44px; margin-top: 14px; border-radius: 12px; background: #43294f; font-weight: 750 }
+.decide { display: flex; gap: 6px; margin-top: 7px }
+.decide button { min-height: 40px; padding: 0 14px; border-radius: 12px; background: #43294f; font-size: 14px; font-weight: 750 }
+.decide .do { background: var(--lit); color: #40203a }
+.yard .none { margin-top: 12px } .note:empty { display: none } .yard .note { color: var(--lit); font-weight: 700; margin-top: 12px }
+@media (min-width: 700px) { .windows { grid-template-columns: repeat(3, 1fr) } .house, .count, .yard { max-width: 720px } .yard section { grid-column: span 1 } .yard .half { grid-column: span 2 } .yard .wide { grid-column: 1 / -1 } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important } }
 @media (max-width: 699px) { .flat:last-child:nth-child(odd) { grid-column: 1 / -1; width: calc(50% - 9px); margin: 0 auto } }

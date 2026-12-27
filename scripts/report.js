@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { config, DAY, dayKey } from '../src/config.js';
+import { quote } from '../src/util.js';
 
 const NA = 'н/д';
 const pct = (a, b) => (b ? `${Math.round((100 * a) / b)}% (${a} из ${b})` : NA);
@@ -12,8 +13,6 @@ const median = (xs) => {
   const m = s.length >> 1;
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 };
-// people's words are data: one quoted line each, so they cannot look like a part of the report
-const quote = (text) => JSON.stringify(String(text).replace(/[\p{Cc}\p{Cf}\u2028\u2029]+/gu, ' ').slice(0, 300));
 
 export function buildReport(db, { now = Date.now() } = {}) {
   const since = now - 7 * DAY;
