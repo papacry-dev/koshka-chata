@@ -20,6 +20,23 @@ export function poseFor(pet, action) {
   return pet.mood > 75 ? 'happy' : 'idle';
 }
 
+/**
+ * What the cat feels, drawn over its pose (see EMOTIONS): null = just the pose.
+ * A care reaction (eat, play…) shows as it is; otherwise the strongest feeling wins.
+ */
+export function emotionFor(pet, action) {
+  if (REACTIONS[action]) return null;
+  if (pet.sleeping) return 'sleep';
+  if (pet.health < 35) return 'sick';
+  if (pet.offended) return pet.mood < 15 ? 'angry' : 'offended';
+  if (pet.clean != null && pet.clean <= 25) return 'disgust';
+  if (pet.hunger < 25) return 'hungry';
+  if (pet.mood < 30) return 'sad';
+  if (pet.want) return 'want';
+  if (pet.mood >= 95) return 'love';
+  return null;
+}
+
 const clamp = (n, a = 0, b = 1) => Math.min(b, Math.max(a, n));
 const lerp = (a, b, t) => a + (b - a) * t;
 const { sin, cos } = Math;
@@ -318,8 +335,9 @@ function face(l,p,equipped) {
         <path d="M0 -8V30" stroke="#f25262" stroke-width="5"/>
         <circle cy="30" r="6" fill="#f25262"/>
       </g>
-
+      <g data-part="emoface">@EMOFACE@</g>
     </g>
+    <g data-part="emohead">@EMOHEAD@</g>
     <g data-part="neck">${neckItem(equipped.neck)}</g>
     ${headItem(equipped.head)}
     <path class="cat-hit" d="${outline} M-100 -18L-100 -128L-24 -81H24L100 -128V-18Z" fill-rule="nonzero" fill="transparent"/>
@@ -522,10 +540,12 @@ function draw(cat, weight, motion, set) {
   show('bib',sleep+eat<.67);
   for (const s of [-1,1]) {
     const wave = s < 0 ? litter + want*.68 + happy*(.48+.11*sway) : 0;
+    // asking: the paw goes up high, next to the face, so the cat clearly begs
+    const ask = s < 0 ? want : 0;
     const bat = s > 0 ? play : 0;
-    const x = s*24*width - 24*sleep + bat*(54+reach*25) - 31*wave - 12*eat;
-    const y = -4*sleep - (43+9*bob)*wave - (31-reach*32)*bat;
-    tr('leg'+s,pose(x,y,29*wave-bat*41,1+sleep*.12,height*(1-.4*sleep-.17*eat)));
+    const x = s*24*width - 24*sleep + bat*(54+reach*25) - 31*wave - 12*eat - 14*ask;
+    const y = -4*sleep - (43+9*bob)*wave - (31-reach*32)*bat - (52+5*bob)*ask;
+    tr('leg'+s,pose(x,y,29*wave-bat*41+18*ask,1+sleep*.12,height*(1-.4*sleep-.17*eat)));
     tr('paw'+s,pose(0,0,0,1+.16*wave,(1+.45*wave+.15*bat)/height));
     show('pads'+s,wave>.32);
   }
@@ -548,14 +568,96 @@ function draw(cat, weight, motion, set) {
 }
 
 // Pass a distinct prefix for each simultaneous instance (e.g. the preview grid).
-export function catSVG(pet, state = poseFor(pet), prefix = 'live') {
+// ---------- emotions: drawn over a base pose (tweak = change parts, face/head = extra shapes that move with the head) ----------
+const hide = (a, ...keys) => { for (const k of keys) (a[k] ??= {}).visibility = 'hidden'; };
+const showK = (a, ...keys) => { for (const k of keys) (a[k] ??= {}).visibility = 'visible'; };
+const ears = (a, deg) => { for (const s of [-1, 1]) (a['ear' + s] ??= {}).transform = `rotate(${deg} -70 -43)`; };
+const turnHead = (a, dx, rot) => {
+  a.head.transform = a.head.transform.replace(/translate\(([-\d.]+) /, (m, x) => `translate(${+x + dx} `).replace(/rotate\(([-\d.]+)\)/, (m, r) => `rotate(${+r + rot})`);
+};
+const shut = (a, d) => { for (const i of [0, 1]) { hide(a, 'blink' + i); showK(a, 'lid' + i); a['crease' + i] = { d }; a['lashes' + i] = { d }; } };
+const INK = '#1b1124';
+// mouth area: muzzle centre ≈ (0, 40); eyes at (±46, 5)
+const mouthO = (rx = 9, ry = 12) => `<ellipse cx="0" cy="52" rx="${rx}" ry="${ry}" fill="#391325" stroke="${INK}" stroke-width="3"/><ellipse cx="0" cy="${56 + ry / 4}" rx="${rx * .6}" ry="${ry * .35}" fill="#ff788b"/>`;
+const frown = (w = 14, y = 52) => `<path d="M${-w} ${y + 6}Q0 ${y - 8} ${w} ${y + 6}" stroke="${INK}" stroke-width="4" fill="none"/>`;
+const brows = (inner, outer, y = -44, w = 7, color = INK) => [-1, 1].map(s =>
+  `<path d="M${s * 22} ${y + inner}L${s * 66} ${y + outer}" stroke="#fff3df" stroke-width="${w + 6}" stroke-linecap="round"/><path d="M${s * 22} ${y + inner}L${s * 66} ${y + outer}" stroke="${color}" stroke-width="${w}" stroke-linecap="round"/>`).join('');
+const heart = (x, y, k, fill = '#ff4d79') => `<path transform="translate(${x} ${y}) scale(${k})" d="M0 18 C-26 2 -30 -18 -15 -24 C-7 -27 -2 -21 0 -15 C2 -21 7 -27 15 -24 C30 -18 26 2 0 18 Z" fill="${fill}" stroke="#b5174a" stroke-width="3"/>`;
+const tearStream = (x) => `<path d="M${x - 10} 30Q${x - 16} 70 ${x - 6} 92Q${x + 8} 70 ${x + 2} 30Z" fill="#8cddff" stroke="#4577a4" stroke-width="2.5" opacity=".95"/><circle cx="${x - 5}" cy="70" r="3" fill="#fff"/>`;
+const drop = (x, y, k = 1, fill = '#8cddff', stroke = '#4577a4') => `<path transform="translate(${x} ${y}) scale(${k})" d="M0 0Q-14 18 0 21Q14 18 0 0" fill="${fill}" stroke="${stroke}" stroke-width="2.5"/><circle transform="translate(${x} ${y}) scale(${k})" cx="-3" cy="13" r="3" fill="#fff"/>`;
+// no <text>: the server draws without fonts
+const bang = (x, y, k, rot = 0, fill = '#ff9f1c') => `<g transform="translate(${x} ${y}) rotate(${rot}) scale(${k})" fill="${fill}" stroke="#fff" stroke-width="2.5" paint-order="stroke"><path d="M-6 -34H6L4 4H-4Z"/><circle cy="16" r="6.5"/></g>`;
+const zed = (x, y, k) => `<path transform="translate(${x} ${y}) scale(${k})" d="M-10 -10H10L-10 10H10" fill="none" stroke="#fff" stroke-width="11" stroke-linejoin="round"/><path transform="translate(${x} ${y}) scale(${k})" d="M-10 -10H10L-10 10H10" fill="none" stroke="#5d66b8" stroke-width="5" stroke-linejoin="round"/>`;
+const vein = (x, y, k = 1) => `<g transform="translate(${x} ${y}) scale(${k})" stroke="#e8283f" stroke-width="7" fill="none" stroke-linecap="round">
+  <path d="M-6 -18Q-4 -6 -18 -6M6 -18Q4 -6 18 -6M-6 18Q-4 6 -18 6M6 18Q4 6 18 6"/></g>`;
+const blushK = (o = .9) => [-1, 1].map(s => `<ellipse cx="${s * 69}" cy="34" rx="28" ry="14" fill="#ff6f8a" opacity="${o}"/>`).join('');
+
+export const EMOTIONS = {
+  happy: { base: 'happy' },
+  want: { base: 'want' },
+  hungry: {
+    base: 'hungry',
+    face: () => drop(14, 62, .8, '#bfeaff', '#6aa6c9'),
+    head: () => `<g transform="translate(78 -112)"><circle r="34" fill="#fff" stroke="#4b496b" stroke-width="3"/><circle cx="-30" cy="38" r="7" fill="#fff" stroke="#4b496b" stroke-width="2.5"/><circle cx="-40" cy="52" r="4" fill="#fff" stroke="#4b496b" stroke-width="2"/>
+      <path d="M-20 0Q-4 -16 12 0Q-4 16 -20 0ZM12 0L24 -11V11Z" fill="#7cb9e8" stroke="#2f5d86" stroke-width="2.5"/><circle cx="-10" cy="-2" r="2.5" fill="#183048"/></g>`,
+  },
+  sad: {
+    base: 'sad',
+    tweak: (a) => { ears(a, -34); hide(a, 'tear', 'mouth'); },
+    face: () => `${brows(-14, 4, -40, 6)}${tearStream(-46)}${tearStream(46)}${frown(15, 54)}`,
+  },
+  offended: {
+    base: 'idle',
+    tweak: (a) => { ears(a, -40); turnHead(a, 10, 12); shut(a, 'M-25 0Q0 -8 25 2'); hide(a, 'mouth', 'brow0', 'brow1'); },
+    face: () => `${brows(6, -8, -30, 6)}<path d="M-12 58Q-4 50 4 56Q10 50 14 58" stroke="${INK}" stroke-width="4" fill="none"/><ellipse cx="-70" cy="44" rx="26" ry="16" fill="#ff8a8a" opacity=".55"/>`,
+    head: () => `<g transform="translate(-112 -18)" fill="#e6e1ee" stroke="#8d86a3" stroke-width="2.5"><ellipse rx="16" ry="10"/><ellipse cx="-20" cy="6" rx="10" ry="7"/></g>`,
+  },
+  angry: {
+    base: 'idle',
+    tweak: (a) => { ears(a, -46); hide(a, 'mouth', 'brow0', 'brow1'); for (const i of [0, 1]) a['blink' + i].transform = 'translate(0 8) scale(1 .62)'; },
+    face: () => `${brows(18, -10, -48, 10)}<path d="M-18 46H18V60Q0 54 -18 60Z" fill="#fff" stroke="${INK}" stroke-width="3.5"/><path d="M-9 46V58M0 46V56M9 46V58" stroke="${INK}" stroke-width="2"/><path d="M-21 46Q0 40 21 46" stroke="${INK}" stroke-width="4" fill="none"/>`,
+    head: () => `${vein(84, -88, 1.7)}<path d="M-150 30q10 -12 0 -24M150 30q-10 -12 0 -24M-160 60q12 -10 2 -24" stroke="#ff7a7a" stroke-width="5" fill="none"/>`,
+  },
+  disgust: {
+    base: 'idle',
+    tweak: (a) => { ears(a, -22); turnHead(a, -6, -8); hide(a, 'mouth', 'brow0', 'brow1', 'blink0'); showK(a, 'lid0'); a.crease0 = { d: 'M-24 -8L14 4L-24 14' }; a.lashes0 = { d: 'M-24 -8L14 4L-24 14' }; a.blink1.transform = 'translate(0 6) scale(.9 .7)'; },
+    face: () => `${brows(-6, 10, -40, 6)}<path d="M-16 50Q0 42 16 50" stroke="${INK}" stroke-width="4" fill="none"/><path d="M-6 49Q-8 74 4 76Q14 74 12 49Z" fill="#ff6f86" stroke="#b03b55" stroke-width="2.5"/><path d="M3 54V68" stroke="#b03b55" stroke-width="2"/>`,
+    head: () => `<g stroke="#5fae3f" stroke-width="6" fill="none" stroke-linecap="round">
+      <path d="M-140 -40q8 -10 0 -20q-8 -10 0 -20q8 -10 0 -20"/><path d="M-110 -70q8 -10 0 -20q-8 -10 0 -20"/><path d="M128 -46q8 -10 0 -20q-8 -10 0 -20q8 -10 0 -20"/></g>`,
+  },
+  surprised: {
+    base: 'idle',
+    tweak: (a) => { ears(a, 10); hide(a, 'mouth'); for (const i of [0, 1]) { a['blink' + i].transform = 'translate(0 -3) scale(1.14 1.14)'; a['pupil' + i] = { transform: 'scale(.55 .55)' }; a['brow' + i] = { transform: 'translate(0 -14)' }; } },
+    face: () => mouthO(9, 12),
+    head: () => `${bang(112, -100, 1.3, 12)}${bang(146, -66, .9, 22)}`,
+  },
+  sick: {
+    base: 'sick',
+    face: () => `<ellipse cx="0" cy="0" rx="130" ry="100" fill="#9fd18b" opacity=".28" clip-path="url(#@face)"/>`,
+    head: () => `${drop(-96, -70, 1.3)}<g transform="translate(-4 -82) rotate(-6)"><rect x="-56" y="-12" width="112" height="24" rx="10" fill="#fff" stroke="#9aa3b5" stroke-width="2.5"/><path d="M-6 -6h12M0 -12v12" stroke="#f25262" stroke-width="4"/></g>`,
+  },
+  sleep: { base: 'sleep', head: () => `${zed(70, -78, .8)}${zed(102, -110, 1.1)}${zed(140, -150, 1.4)}` },
+  love: {
+    base: 'happy',
+    tweak: (a) => { hide(a, 'blink0', 'blink1'); },
+    face: () => `${heart(-46, 0, 1.45)}${heart(46, 0, 1.45)}${blushK(.75)}`,
+    head: () => `${heart(-100, -110, .9, '#ff7aa2')}${heart(112, -90, .7, '#ff7aa2')}${heart(80, -140, .5, '#ff9cbc')}`,
+  },
+};
+
+/** emo: one of EMOTIONS, drawn over the pose; may also come as pet.emotion. */
+export function catSVG(pet, state = poseFor(pet), prefix = 'live', emo = pet.emotion ?? null) {
   const cat = model(pet);
   const { l, p, equipped, scale } = cat;
+  const E = emo ? EMOTIONS[emo] : null;
+  if (E) state = E.base;
   const attrs = {};
   draw(cat, weights(state), {}, (key, name, value) => {
-    attrs[key] = (attrs[key] || '') + ` ${name}="${value}"`;
+    (attrs[key] ??= {})[name] = value;
   });
+  if (E?.tweak) E.tweak(attrs, p);
   const front = state === 'sleep';
+  const ask = state === 'want'; // the begging paw is raised in front of the chin
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-200 -340 400 370"
     stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
     <defs>${paints(l,p)}
@@ -567,19 +669,22 @@ export function catSVG(pet, state = poseFor(pet), prefix = 'live') {
       <ellipse data-part="shadow" cy="-2" rx="110" ry="19" fill="url(#@shadow)"/>
       ${front ? '' : tail(l,p)}
       ${torso(l,p)}
-      ${leg(l,p,-1)}${leg(l,p,1)}${bib(p)}
+      ${ask ? '' : leg(l,p,-1)}${leg(l,p,1)}${bib(p)}
       ${face(l,p,equipped)}
+      ${ask ? leg(l,p,-1) : ''}
       ${front ? tail(l,p) : ''}
       <ellipse class="cat-hit" data-part="target" fill="transparent" cy="-60" rx="73" ry="66"/>
     </g>
   </svg>`;
-  return svg.replaceAll('@', 'cat-' + prefix.replace(/[^\w-]/g, '') + '-')
-    .replace(/data-part="([^"]+)"/g, (match, key) => match + (attrs[key] || ''));
+  return svg.replace('@EMOFACE@', E?.face ? E.face(p) : '').replace('@EMOHEAD@', E?.head ? E.head(p) : '')
+    .replaceAll('@', 'cat-' + prefix.replace(/[^\w-]/g, '') + '-')
+    .replace(/data-part="([^"]+)"/g, (match, key) => match + Object.entries(attrs[key] || {}).map(([n, v]) => ` ${n}="${v}"`).join(''));
 }
 
 export function mountCat(host, pet, { onStroke, onError, prefix }) { // several cats on one page need different prefixes
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
   let state = poseFor(pet);
+  let emo = null;
   const weight = weights(state);
   const motion = { t: 0, elapsed: 0, rub: .7, aimX: 0, aimY: 0 };
   let cat, parts, appearance;
@@ -592,9 +697,19 @@ export function mountCat(host, pet, { onStroke, onError, prefix }) { // several 
     if (el.getAttribute(attr) !== value) el.setAttribute(attr, value);
   }
   function paint() {
-    draw(cat, weight, motion, set);
+    const tweak = EMOTIONS[emo]?.tweak;
+    if (tweak) {
+      // the emotion changes what the pose drew (ears, eyes…), every frame, before it reaches the page
+      const a = {};
+      draw(cat, weight, motion, (key, name, value) => { (a[key] ??= {})[name] = value; });
+      tweak(a, cat.p);
+      for (const [key, attrs] of Object.entries(a)) if (parts[key]) for (const [name, value] of Object.entries(attrs)) set(key, name, value);
+    } else draw(cat, weight, motion, set);
     const before = weight.sleep > .72 ? parts.target : parts.body;
     if (parts.tail.nextElementSibling !== before) before.parentNode.insertBefore(parts.tail, before);
+    // the begging paw is raised in front of the chin
+    const paw = weight.want > .5 ? parts.target : parts.leg1;
+    if (parts['leg-1'].nextElementSibling !== paw) paw.parentNode.insertBefore(parts['leg-1'], paw);
   }
 
   function tick(now) {
@@ -640,8 +755,11 @@ export function mountCat(host, pet, { onStroke, onError, prefix }) { // several 
   function motionChanged() {
     try { syncMotion(); } catch (error) { onError(error); }
   }
-  function update(next, pose) {
-    const key = JSON.stringify([next.look,next.breed,next.big,next.stage,next.branch,next.equipped]);
+  function update(next, pose, emotion = null) {
+    if (EMOTIONS[emotion]) pose = EMOTIONS[emotion].base; else emotion = null;
+    next = { ...next, emotion };
+    emo = emotion;
+    const key = JSON.stringify([next.look,next.breed,next.big,next.stage,next.branch,next.equipped,emotion]);
     if (pose !== state) {
       state = pose;
       motion.elapsed = 0;

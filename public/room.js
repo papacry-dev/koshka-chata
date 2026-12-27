@@ -1,6 +1,6 @@
 // The room owns the background, inventory and feedback. The actor only draws
 // the cat and reports strokes. Nothing here writes game state.
-import { mountCat, poseFor, REACTIONS } from './cat-live.js';
+import { mountCat, poseFor, emotionFor, REACTIONS } from './cat-live.js';
 import { ITEMS, breedInfo } from './shared.js';
 
 const number = n => Math.round(n * 100) / 100;
@@ -483,7 +483,7 @@ export function mountRoom(host, initial, options) {
   let pet = initial, inventory, actor, clock, timer, action, until, remaining;
   function display() {
     const state = poseFor(pet, action);
-    actor.update(pet, state);
+    actor.update(pet, state, emotionFor(pet, action));
     host.dataset.mood = state;
     const speech = state === 'want' ? requests[pet.want.kind] : null;
     const text = speech || lines[state];

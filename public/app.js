@@ -1,5 +1,5 @@
 import { petSVG } from './pet.js';
-import { catSVG, poseFor } from './cat-live.js';
+import { catSVG, poseFor, emotionFor } from './cat-live.js';
 import { runGame } from './games.js';
 import { createClicker, clickHud, clickRow } from './clicker.js';
 import { catSfx, sound } from './sfx.js';
@@ -72,7 +72,8 @@ function share(text) {
 let pics = 0;
 function catPic(pet, { size = 200, ...opts } = {}) {
   if (pet.status === 'egg' || pet.stage === 0) return petSVG(pet, { size, ...opts });
-  const svg = catSVG({ health: 100, hunger: 100, ...pet }, poseFor({ health: 100, hunger: 100, mood: 60, ...pet }), `pic${++pics}`);
+  const full = { health: 100, hunger: 100, mood: 60, ...pet };
+  const svg = catSVG({ health: 100, hunger: 100, ...pet }, poseFor(full), `pic${++pics}`, emotionFor(full));
   return svg.replace('<svg ', `<svg class="pet" width="${Math.round(size * 1.14)}" height="${Math.round(size * 1.055)}" `);
 }
 
