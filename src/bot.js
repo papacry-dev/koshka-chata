@@ -295,8 +295,9 @@ async function handleUpdate(game, u) {
     await sendCard(tg, png, { chat_id: msg.chat.id, text: t, reply_markup: openButton(msg.chat.id) });
   } else if (command === 'top') {
     const t = game.tournament(msg.chat.id, msg.from?.id);
-    const lines = t.top.map((r) => `${['🥇', '🥈', '🥉'][r.rank - 1] || `${r.rank}.`} ${r.title} — ${r.score}`);
-    let out = `🏆 Турнир чатов этой недели\n\n${lines.join('\n') || 'Пока никто не играл — станьте первыми!'}`;
+    // cats, not chat titles: other groups' names stay private
+    const lines = t.top.map((r) => `${['🥇', '🥈', '🥉'][r.rank - 1] || `${r.rank}.`} ${r.cat}${r.title ? ' (вы)' : ''} — ${r.score}`);
+    let out = `🏆 Топ кошек этой недели\n\n${lines.join('\n') || 'Пока никто не играл — станьте первыми!'}`;
     if (t.mine && t.mine.rank > 10) out += `\n…\n${t.mine.rank}. Вы — ${t.mine.score}`;
     await tg('sendMessage', { chat_id: msg.chat.id, text: out, reply_markup: openButton(msg.chat.id, '🎮 Играть за свой чат') });
   } else if (command === 'help') {
