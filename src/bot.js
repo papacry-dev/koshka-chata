@@ -3,8 +3,10 @@ import { tg, appLink, newPairLink, setBotUsername, getBotUsername } from './tele
 import { STAGES, BRANCHES, TRAITS, breedInfo, g } from '../public/shared.js';
 import { GameError, isPairId } from './util.js';
 import { handleFeedbackUpdate } from './feedback.js';
-import { sceneSVG, stickerSVG, petView } from './scene.js';
-import { renderPNG, renderSticker } from './picture.js';
+import { sceneSVG, petView } from './scene.js';
+import { renderPNG } from './picture.js';
+import { stickerSVG } from './scene.js';
+import { renderSticker } from './picture.js';
 
 const isGroup = (chat) => chat.type === 'group' || chat.type === 'supergroup';
 /** The toast after a «мяу» button: a sticker has no caption, so the cat's words come here (Telegram allows 200 chars). */
