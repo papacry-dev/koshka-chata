@@ -104,7 +104,7 @@ async function picture(pet, moment) {
 
 /**
  * Outgoing Telegram traffic for the game: one rate-limited queue for sends, edits and reactions.
- * Returns { notify, edit, react } for the Game.
+ * Returns { notify, edit, react, remove } for the Game.
  */
 export function createIO(getGame, { api = tg, render = renderPNG, sticker = renderSticker, wait = sleep } = {}) {
   const queue = [];
@@ -131,6 +131,9 @@ export function createIO(getGame, { api = tg, render = renderPNG, sticker = rend
       job.opts.onSent?.(message.message_id, chatId, photo);
     } else if (kind === 'edit') {
       await editCard(api, job.png, { chat_id: chatId, message_id: job.messageId, text: job.text, photo: job.opts.photo, reply_markup: markup(chatId, job.opts) });
+    } else if (kind === 'remove') {
+      // already gone or too old (48 h): nothing to clean
+      await api('deleteMessage', { chat_id: chatId, message_id: job.messageId }).catch(() => {});
     } else if (kind === 'react') {
       await api('setMessageReaction', { chat_id: chatId, message_id: job.messageId, reaction: [{ type: 'emoji', emoji: job.emoji }] }).catch(() => {});
     }
@@ -170,6 +173,7 @@ export function createIO(getGame, { api = tg, render = renderPNG, sticker = rend
     notify: (chatId, text, opts = {}) => push({ kind: 'send', chatId, text, opts }),
     edit: (chatId, messageId, text, opts = {}) => push({ kind: 'edit', chatId, messageId, text, opts }),
     react: (chatId, messageId, emoji) => push({ kind: 'react', chatId, messageId, emoji }),
+    remove: (chatId, messageId) => push({ kind: 'remove', chatId, messageId, opts: {} }),
   };
 }
 

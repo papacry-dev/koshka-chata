@@ -30,6 +30,8 @@ if (config.dev && !config.botToken) {
   const shown = (text, opts) => (opts.sticker ? `🖼 стикер [${[...(opts.buttons || []).map((b) => b.text), opts.link].filter(Boolean).join(' | ')}]` : text);
   io.notify = (chatId, text, opts = {}) => { keep(chatId, shown(text, opts)); notify(chatId, text, opts); };
   io.edit = (chatId, messageId, text, opts = {}) => { keep(chatId, `✏️ ${shown(text, opts)}`); edit(chatId, messageId, text, opts); };
+  const { remove } = io;
+  io.remove = (chatId, messageId) => { keep(chatId, '🗑 «мяу» убрано из чата'); remove(chatId, messageId); };
 }
 game = telemetry.instrument(new Game(db, io));
 telemetry.purge();

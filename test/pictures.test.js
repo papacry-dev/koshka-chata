@@ -7,6 +7,7 @@ import { BREEDS, ITEMS, LOOK, randomLook } from '../public/shared.js';
 import { sceneSVG, petView, MOMENTS, WANT_KINDS } from '../src/scene.js';
 import { renderPNG, CACHE_MAX } from '../src/picture.js';
 import { createIO, sendCard, editCard } from '../src/bot.js';
+import { CLEAR_AFTER } from '../src/life.js';
 
 const hasResvg = await import('@resvg/resvg-js').then(() => true, () => false);
 
@@ -126,6 +127,36 @@ test('«мяу» goes out as a sticker with one button; the answer changes only 
   const done = calls[1].params.reply_markup.inline_keyboard;
   assert.match(done[0][0].text, /Спасибо, Дима/);
   assert.ok(done[0][0].url, 'after the answer the button leads into the game');
+});
+
+test('an answered «мяу» sticker leaves the chat a minute later; old photos stay', async () => {
+  const { game, calls } = setup();
+  const pet = adopt(game);
+  const w = game.spawnWant(pet, 'food');
+  await idle();
+  game.respondWant(-1, 2, w.id);
+  await idle();
+  calls.length = 0;
+  game.clearAnsweredWants(Date.now() + 30e3);
+  await idle();
+  assert.deepEqual(calls, [], 'the thanks stays for a minute');
+  game.clearAnsweredWants(Date.now() + CLEAR_AFTER + 1000);
+  await idle();
+  assert.deepEqual(calls.map((c) => [c.method, c.params.chat_id]), [['deleteMessage', -1]]);
+  game.clearAnsweredWants(Date.now() + 5 * 60e3);
+  await idle();
+  assert.equal(calls.length, 1, 'deleted once');
+
+  // a photo «мяу» from before stickers is never deleted
+  const pet2 = adopt(game, -2);
+  const w2 = game.spawnWant(pet2, 'food');
+  await idle();
+  game.db.prepare('UPDATE wants SET messages = ? WHERE id = ?').run(JSON.stringify([{ c: -2, m: 9, p: 1 }]), w2.id);
+  game.respondWant(-2, 2, w2.id);
+  calls.length = 0;
+  game.clearAnsweredWants(Date.now() + 5 * 60e3);
+  await idle();
+  assert.ok(!calls.some((c) => c.method === 'deleteMessage'));
 });
 
 test('a «мяу» nobody answered: the sticker\'s button says so', async () => {
