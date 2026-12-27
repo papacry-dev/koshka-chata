@@ -330,7 +330,13 @@ async function handleUpdate(game, u) {
   if (msg.from && !msg.from.is_bot) game.touchMember(msg.chat.id, msg.from);
   if (!command) { if (msg.from && !msg.from.is_bot) game.onChatMessage(msg.chat.id, msg); return; }
 
-  if (command === 'cat' || command === 'pet' || command === 'start') {
+  if (command === 'start') {
+    // /start@bot в группе Telegram шлёт сам, когда бота добавляют по ссылке «в группу», сразу после коробки.
+    // Второе сообщение не нужно: молчим и убираем команду (получится, если бот админ).
+    await tg('deleteMessage', { chat_id: msg.chat.id, message_id: msg.message_id }).catch(() => {});
+    return;
+  }
+  if (GROUP_STATUS_COMMANDS.includes(command)) {
     const pet = game.getPet(msg.chat.id);
     let t;
     if (!pet) t = '🐾 У чата пока нет кошки. Откройте игру и приютите котёнка!';
@@ -359,7 +365,6 @@ async function handleUpdate(game, u) {
   }
 }
 
-/** Verify via Telegram that the user is in the group and the bot is there too. */
 /** «Поделиться приложением»: Telegram откроет выбор чата со ссылкой на мини-приложение. */
 export function shareAppButton(botName) {
   const link = `https://t.me/${botName}${config.appShortName ? `/${config.appShortName}` : ''}`;
@@ -367,6 +372,10 @@ export function shareAppButton(botName) {
   return { text: '📤 Поделиться приложением', url: `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}` };
 }
 
+/** Команды, на которые бот в группе показывает карточку кошки. /start сюда не входит: в группе бот на него молчит. */
+export const GROUP_STATUS_COMMANDS = ['cat', 'pet'];
+
+/** Verify via Telegram that the user is in the group and the bot is there too. */
 export async function verifyMembership(game, chatId, user) {
   if (!config.botToken) return config.dev;
   try {
