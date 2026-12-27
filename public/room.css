@@ -20,19 +20,20 @@
   inset: calc(var(--safe) + 2.2cqw) 4cqw auto;
   margin: 0;
 }
-.live-screen .chat-title, .live-screen .coins, .live-screen .sound-btn,
+.live-screen .chat-title, .live-screen .coins, .live-screen .sound-btn, .live-screen .wish-btn,
 .room-identity, .room-clock, .room-speech {
   background: var(--cream);
   box-shadow: var(--pill);
   border-radius: 10cqw;
 }
-.live-screen .chat-title, .live-screen .coins, .live-screen .sound-btn {
+.live-screen .chat-title, .live-screen .coins, .live-screen .sound-btn, .live-screen .wish-btn {
   height: 9cqw;
   font-size: 3.6cqw;
   line-height: 9cqw;
   padding: 0 3cqw;
 }
 .live-screen .coins { background: #fff3c4 }
+.live-screen .wish-btn { font-family: inherit; font-weight: 800; color: var(--ink) }
 .live-screen .chat-title { padding-left: 0 }
 .live-screen .chat-title span { padding: 2cqw; font-weight: 900; cursor: pointer; color: #bc5360 }
 .live-screen .chat-title b { color: var(--ink) }
