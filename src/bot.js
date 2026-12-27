@@ -3,6 +3,7 @@ import { tg, appLink, newPairLink, setBotUsername, getBotUsername } from './tele
 import { STAGES, BRANCHES, TRAITS, breedInfo, g } from '../public/shared.js';
 import { GameError, isPairId } from './util.js';
 import { handleFeedbackUpdate } from './feedback.js';
+import { isAdmin } from './admin.js';
 import { sceneSVG, petView } from './scene.js';
 import { renderPNG } from './picture.js';
 
@@ -253,6 +254,10 @@ async function handleUpdate(game, u) {
   }
 
   if (msg.chat.type === 'private') {
+    if (command === 'admin' && isAdmin(msg.from?.id) && config.publicUrl) {
+      await tg('sendMessage', { chat_id: msg.chat.id, text: '🏠 Кошкин дом: кто сегодня заходил к кошкам', reply_markup: { inline_keyboard: [[{ text: 'Открыть', web_app: { url: `${config.publicUrl}/admin.html` } }]] } });
+      return;
+    }
     if (command !== 'start' && command !== 'help') return; // no auto-replies to random private messages
     const payload = /^\/start\s+(\S+)/.exec(text)?.[1] || '';
     const isNew = game.subscribe(msg.from, payload);

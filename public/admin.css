@@ -1,0 +1,84 @@
+/* The author's page: one house at night, a cat in every window. A window is lit when someone came to that cat today. */
+:root { --sky: #1d1033; --sky-low: #5a2350; --wall: #a14b45; --wall-dark: #8a3d3c; --frame: #ffe9cf; --lit: #ffc46b; --ink: #ffeeda; --soft: #d9b3bd; --yard: #1a0d24; --paw: #ff9d5c; --purr: #f58bb0 }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent }
+body { margin: 0; background: var(--yard); color: var(--ink); font: 16px/1.4 ui-rounded, "SF Pro Rounded", "Avenir Next", -apple-system, system-ui, "Segoe UI", Roboto, sans-serif }
+button { font: inherit; color: inherit; border: 0; padding: 0; background: none; cursor: pointer }
+button:focus-visible { outline: 3px solid var(--frame); outline-offset: 2px }
+.wait { padding: 40vh 24px 0; text-align: center; font-weight: 700 }
+
+.scene { position: relative; overflow: hidden; padding: calc(30px + env(safe-area-inset-top)) 16px 0; background:
+  radial-gradient(1.5px 1.5px at 12% 9%, #fff, transparent), radial-gradient(1.5px 1.5px at 34% 4%, #fffc, transparent), radial-gradient(2px 2px at 58% 12%, #fff, transparent),
+  radial-gradient(1.5px 1.5px at 71% 5%, #fffb, transparent), radial-gradient(2px 2px at 91% 17%, #fff, transparent), radial-gradient(1.5px 1.5px at 6% 22%, #fffa, transparent),
+  linear-gradient(var(--sky), var(--sky-low) 62%) }
+.moon { position: absolute; right: 26px; top: calc(26px + env(safe-area-inset-top)); width: 58px; height: 58px; border-radius: 50%; background: #ffedc2; box-shadow: 0 0 60px 14px #ffd98a55 }
+.count { position: relative; max-width: 560px; margin: 0 auto 30px }
+.count b { display: block; font-size: clamp(96px, 30vw, 150px); line-height: .84; font-weight: 900; letter-spacing: -.05em; font-variant-numeric: tabular-nums }
+.count p { max-width: 270px; margin: 14px 0 0; font-size: 21px; line-height: 1.2; font-weight: 750 }
+.count small { display: block; margin-top: 7px; font-size: 15px; font-weight: 500; color: var(--soft) }
+
+.house { position: relative; max-width: 560px; margin: 0 auto; padding: 26px 16px 0; background: repeating-linear-gradient(var(--wall) 0 13px, var(--wall-dark) 13px 14px) }
+.house::before { content: ""; position: absolute; left: -10px; right: -10px; top: -14px; height: 18px; border-radius: 5px; background: #45203a }
+.chimney { position: absolute; top: -48px; right: 17%; width: 38px; height: 36px; background: var(--wall-dark) }
+.chimney::before { content: ""; position: absolute; inset: -7px -5px auto; height: 9px; border-radius: 3px; background: #45203a }
+.smoke { position: absolute; left: 10px; top: -20px; width: 17px; height: 17px; border-radius: 50%; background: #ffe9cf44; animation: smoke 5s infinite ease-out }
+.smoke + .smoke { animation-delay: 2.5s }
+@keyframes smoke { from { transform: none; opacity: 0 } 20% { opacity: 1 } to { transform: translate(26px, -72px) scale(2.3); opacity: 0 } }
+
+.windows { display: grid; grid-template-columns: 1fr 1fr; gap: 24px 18px }
+.flat { display: block; width: 100%; text-align: center }
+.pane { position: relative; display: block; aspect-ratio: 1 / 1.02; overflow: hidden; border: 6px solid var(--frame); border-radius: 82px 82px 5px 5px; background: #2b1c45 }
+.lit .pane { background: radial-gradient(circle at 50% 28%, #fff0c0, var(--lit) 56%, #f0954a); box-shadow: 0 0 44px 4px #ffb35a80 }
+.pane::before, .pane::after { content: ""; position: absolute; z-index: 1; top: 0; bottom: 0; width: 17%; background: #d9577a; opacity: .92 }
+.pane::before { left: 0; border-radius: 0 0 70% 0 } .pane::after { right: 0; border-radius: 0 0 0 70% }
+.flat:not(.lit) .pane::before, .flat:not(.lit) .pane::after { background: #4a2c58 }
+.actor { position: absolute; inset: auto -4% 1px; display: block }
+.actor svg { display: block; width: 100% }
+.flat:not(.lit) .actor { filter: brightness(.62) saturate(.7) }
+.lit .pane { animation: light .5s both; animation-delay: calc(var(--i) * .16s + .25s) }
+.still .lit .pane { animation: none }
+@keyframes light { 0% { filter: brightness(.25) saturate(.5) } 45% { filter: brightness(1.15) } 60% { filter: brightness(.6) } 100% { filter: none } }
+.sill { position: relative; z-index: 2; display: block; margin: 0 -7px; padding: 7px 6px 8px; border-radius: 3px 3px 8px 8px; background: var(--frame); color: #40203a; box-shadow: 0 5px 0 #0003 }
+.sill strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 18px; line-height: 1.15; font-weight: 850 }
+.sill span { font-size: 13px; font-weight: 600 }
+.says { position: absolute; z-index: 3; top: 12px; left: 50%; translate: -50%; padding: 4px 11px; border-radius: 13px; background: #fff; color: #a81f45; white-space: nowrap; font-size: 14px; font-weight: 800; animation: bob 2.4s infinite ease-in-out }
+.says::after { content: ""; position: absolute; left: 50%; bottom: -5px; width: 11px; height: 11px; rotate: 45deg; background: #fff }
+@keyframes bob { 50% { transform: translateY(-3px) } }
+.needs { position: absolute; z-index: 4; inset: 0; display: none; align-content: center; gap: 5px; padding: 26% 12% 6%; background: #2a1237e8; color: var(--ink); font-size: 14px; font-weight: 700; text-align: left }
+.needs span { display: flex; justify-content: space-between }
+[aria-expanded=true] .needs { display: grid }
+
+.porch { position: relative; display: flex; align-items: flex-end; justify-content: center; gap: 14px; min-height: 132px; margin-top: 30px }
+.door { width: 84px; height: 126px; border: 6px solid var(--frame); border-bottom: 0; border-radius: 46px 46px 0 0; background: radial-gradient(circle at 80% 56%, #ffd98a 0 4px, transparent 5px), #2f6b63 }
+.box { margin-bottom: 2px; text-align: center; font-size: 13px; font-weight: 700; line-height: 1.2 }
+.box i { display: block; font: 46px/1.1 system-ui; animation: rustle 4s infinite }
+@keyframes rustle { 0%, 86%, 100% { rotate: 0deg } 89%, 95% { rotate: -5deg } 92%, 98% { rotate: 5deg } }
+
+.yard { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; max-width: 560px; margin: 0 auto; padding: 14px 10px calc(28px + env(safe-area-inset-bottom)) }
+.yard section { grid-column: span 2; padding: 15px 14px; border-radius: 18px; background: #2c1a3b }
+.yard .half, .yard .wide { grid-column: 1 / -1 }
+.stack { display: grid; gap: 10px; align-content: start }
+.yard .stack section { grid-column: auto }
+h2 { margin: 0; font-size: 20px; line-height: 1.15; font-weight: 850 }
+.yard p { margin: 3px 0 0; color: var(--soft); font-size: 14px }
+.fact { font-size: 14px; line-height: 1.25; font-weight: 600; color: var(--soft) }
+.fact b { display: block; margin-bottom: 4px; font-size: 38px; line-height: 1; font-weight: 900; color: var(--ink) }
+.week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; height: 158px; margin-top: 12px; text-align: center }
+.week div { height: 158px; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end }
+.week i { flex: none; height: calc(var(--h) * 112px); min-height: 3px; border-radius: 7px 7px 2px 2px; background: #b56a45 }
+.week.taps i { background: #a95f80 }
+.week .now i { background: var(--paw) } .week.taps .now i { background: var(--purr) }
+.week b { flex: none; margin-bottom: 3px; font-size: 16px; line-height: 1.1; font-weight: 850 }
+.week.taps b { font-size: 13px }
+.week span { flex: none; margin-top: 5px; font-size: 12px; line-height: 1.2; color: var(--soft) }
+.week .now span { color: var(--ink); font-weight: 750 }
+.clock { display: grid; grid-template-columns: repeat(24, 1fr); gap: 3px; margin-top: 12px }
+.clock i { height: 40px; border-radius: 5px; background: color-mix(in oklab, var(--lit) calc(var(--v) * 100%), #43294f) }
+.ends { display: flex; justify-content: space-between; margin-top: 5px; font-size: 12px; color: var(--soft) }
+.ranks { display: grid; grid-template-columns: auto 1fr auto; gap: 7px 10px; align-items: center; margin-top: 11px; font-size: 15px; font-weight: 650 }
+.ranks i { height: 10px } .ranks u { display: block; height: 100%; min-width: 3px; border-radius: 2px 5px 5px 2px; background: var(--lit) }
+.ranks b { text-align: right; font-variant-numeric: tabular-nums }
+.word { width: fit-content; max-width: 100%; margin: 10px 0 0; padding: 9px 14px; border-radius: 16px 16px 16px 4px; background: #fff1de; color: #40203a; font-size: 15px; font-weight: 600; overflow-wrap: anywhere }
+.word small { display: block; opacity: .75 }
+@media (min-width: 700px) { .windows { grid-template-columns: repeat(3, 1fr) } .house, .count, .yard { max-width: 720px } .yard section { grid-column: span 1 } .yard .half { grid-column: span 2 } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important } }
+@media (max-width: 699px) { .flat:last-child:nth-child(odd) { grid-column: 1 / -1; width: calc(50% - 9px); margin: 0 auto } }
