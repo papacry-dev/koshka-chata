@@ -73,13 +73,14 @@ test('the picture is pure and shows this cat at this moment', () => {
   ]) assert.notEqual(other, a);
 });
 
-function setup(api, { render = async () => Buffer.from('png') } = {}) {
+function setup(api, { render = async () => Buffer.from('png'), sticker = async () => Buffer.from('webp') } = {}) {
   config.botToken = 'test';
   const calls = [];
   let mid = 0;
   let game;
   const io = createIO(() => game, {
     render,
+    sticker,
     wait: async () => {},
     api: async (method, params) => {
       const p = params instanceof FormData ? Object.fromEntries(params) : params;
@@ -103,24 +104,71 @@ function adopt(game, chatId = -1) {
   return game.getPet(chatId);
 }
 
-test('«мяу» goes out as a photo with the same buttons; the answer edits picture and caption', async () => {
+test('«мяу» goes out as a sticker with one button; the answer changes only the button', async () => {
   const { game, calls } = setup();
   const pet = adopt(game);
   await idle();
   calls.length = 0;
   const w = game.spawnWant(pet, 'food');
   await idle();
-  assert.equal(calls[0].method, 'sendPhoto');
-  assert.ok(calls[0].params.photo instanceof Blob);
-  assert.match(calls[0].params.caption, /Пельмень/);
-  assert.equal(JSON.parse(calls[0].params.reply_markup).inline_keyboard[0][0].callback_data, `w:${w.id}`);
+  assert.equal(calls[0].method, 'sendSticker');
+  assert.ok(calls[0].params.sticker instanceof Blob);
+  assert.equal(calls[0].params.sticker.type, 'image/webp');
+  assert.equal(calls[0].params.caption, undefined, 'a sticker has no words under it');
+  const kb = JSON.parse(calls[0].params.reply_markup).inline_keyboard;
+  assert.equal(kb.length, 1, 'one button, no «Открыть игру»');
+  assert.equal(kb[0][0].callback_data, `w:${w.id}`);
+  assert.match(kb[0][0].text, /Пельмень просит есть/);
+  const r = game.respondWant(-1, 2, w.id);
+  assert.match(r.said, /Пельмень: /, 'the cat\'s words go to the toast of whoever tapped');
+  await idle();
+  assert.deepEqual(calls.slice(1).map((c) => c.method), ['editMessageReplyMarkup']);
+  const done = calls[1].params.reply_markup.inline_keyboard;
+  assert.match(done[0][0].text, /Спасибо, Дима/);
+  assert.ok(done[0][0].url, 'after the answer the button leads into the game');
+});
+
+test('a «мяу» nobody answered: the sticker\'s button says so', async () => {
+  const { game, calls } = setup();
+  const pet = adopt(game);
+  const w = game.spawnWant(pet, 'play');
+  await idle();
+  calls.length = 0;
+  assert.ok(w);
+  game.expireWants(Date.now() + 3 * HOUR);
+  await idle();
+  assert.equal(calls[0].method, 'editMessageReplyMarkup');
+  assert.match(calls[0].params.reply_markup.inline_keyboard[0][0].text, /Никто не пришёл/);
+});
+
+test('no sticker rights: the «мяу» is one line of text with the same button', async () => {
+  const api = async (method) => { if (method === 'sendSticker') throw tgError(400, 'Bad Request: not enough rights to send stickers to the chat'); };
+  const { game, calls } = setup(api);
+  const pet = adopt(game);
+  await idle();
+  calls.length = 0;
+  const w = game.spawnWant(pet, 'cuddle');
+  await idle();
+  assert.deepEqual(calls.map((c) => c.method), ['sendSticker', 'sendMessage']);
+  assert.match(calls[1].params.text, /Пельмень: /);
+  assert.match(calls[1].params.reply_markup.inline_keyboard[0][0].text, /0\/3/);
+  calls.length = 0;
   game.respondWant(-1, 2, w.id);
   await idle();
-  assert.equal(calls[1].method, 'editMessageMedia');
-  const media = JSON.parse(calls[1].params.media);
-  assert.equal(media.media, 'attach://picture');
-  assert.match(media.caption, /Дима/);
-  assert.ok(calls[1].params.picture instanceof Blob);
+  assert.deepEqual(calls.map((c) => c.method), ['editMessageText'], 'a text copy is edited as text');
+});
+
+test('an old photo «мяу» is still edited as a photo', async () => {
+  const { game, calls } = setup();
+  const pet = adopt(game);
+  const w = game.spawnWant(pet, 'food');
+  await idle();
+  game.db.prepare('UPDATE wants SET messages = ? WHERE id = ?').run(JSON.stringify([{ c: -1, m: 7, p: 1 }]), w.id);
+  calls.length = 0;
+  game.respondWant(-1, 2, w.id);
+  await idle();
+  assert.equal(calls[0].method, 'editMessageMedia');
+  assert.match(JSON.parse(calls[0].params.media).caption, /Дима/);
 });
 
 test('an old text message is still edited as text', async () => {
