@@ -563,6 +563,7 @@ function voteBlock() {
   const p = S.pair;
   if (p === false) return '<p class="muted center">...</p>';
   if (p === undefined || p === null) { loadPair(); return '<p class="muted center">...</p>'; }
+  if (!p.pair && p.allVoted) return '<p class="center">Ты оценил(а) все пары кошек ✨ Новые появятся, когда на выставку запишутся ещё кошки.</p>';
   if (!p.pair) return `<p class="muted center">Пока мало участников из других чатов. Позовите друзей завести кошек! 🐈</p><button class="btn secondary block" data-a="shareFair">📣 Пригласить</button>`;
   if (S.fair.votesToday >= S.fair.votesMax) return '<p class="center">На сегодня голоса закончились — возвращайся завтра! 💤</p>';
   return `<div class="vote">${p.pair.map((c) => `<button class="vote-card" data-a="vote" data-v="${c.chat_id}">${catPic({ ...c, status: 'alive', sleeping: false }, { size: 120, animate: false })}<span class="vn">${esc(c.name)}</span><span class="vc">${esc(breedInfo(c.breed).title)}${(c.medals || []).length ? ` · ${c.medals.map((m) => MEDAL_ICON[m.type] || '🏅').slice(-6).join('')}` : ''}</span></button>`).join('')}</div>`;
