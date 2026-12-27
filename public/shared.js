@@ -281,7 +281,7 @@ export const CLICK_LEVELS = [
   { from: 5000000, name: 'Божество чата' },
 ];
 export const CLICK_UPGRADES = {
-  paw: { emoji: '🤲', name: 'Мягкая ладонь', desc: '+1 мурр за каждый тап', cost: 50, growth: 1.6, step: 1, max: 30 },
+  paw: { emoji: '🤲', name: 'Мягкая ладонь', desc: '+1 мурр за тап', cost: 50, growth: 1.6, step: 1, max: 30 },
   stamina: { emoji: '⚡', name: 'Терпение', desc: '+100 энергии каждому', cost: 80, growth: 1.8, step: 100, max: 10 },
-  motor: { emoji: '🛋️', name: 'Моторчик', desc: 'Мурчит без вас: +60 в час, до 3 часов', cost: 120, growth: 1.6, step: 60, max: 30 },
+  motor: { emoji: '🛋️', name: 'Моторчик', desc: '+60 мурр в час без вас, копится до 3 часов', cost: 120, growth: 1.6, step: 60, max: 30 },
 };

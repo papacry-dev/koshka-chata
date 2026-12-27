@@ -3,6 +3,7 @@ import { tg, appLink, newPairLink, setBotUsername, getBotUsername } from './tele
 import { STAGES, BRANCHES, TRAITS, breedInfo, g } from '../public/shared.js';
 import { GameError, isPairId } from './util.js';
 import { handleFeedbackUpdate } from './feedback.js';
+import { isAdmin } from './admin.js';
 import { sceneSVG, petView } from './scene.js';
 import { renderPNG } from './picture.js';
 
@@ -253,6 +254,10 @@ async function handleUpdate(game, u) {
   }
 
   if (msg.chat.type === 'private') {
+    if (command === 'admin' && isAdmin(msg.from?.id) && config.publicUrl) {
+      await tg('sendMessage', { chat_id: msg.chat.id, text: '🏠 Кошкин дом: кто сегодня заходил к кошкам', reply_markup: { inline_keyboard: [[{ text: 'Открыть', web_app: { url: `${config.publicUrl}/admin.html` } }]] } });
+      return;
+    }
     if (command !== 'start' && command !== 'help') return; // no auto-replies to random private messages
     const payload = /^\/start\s+(\S+)/.exec(text)?.[1] || '';
     const isNew = game.subscribe(msg.from, payload);
@@ -266,6 +271,7 @@ async function handleUpdate(game, u) {
         [{ text: '📦 Отправить коробку в группу', url: `https://t.me/${getBotUsername()}?startgroup=cat` }],
         [{ text: '💞 Котёнок на двоих', url: newPairLink() }],
         ...(config.publicUrl ? [[{ text: '🐈 Открыть игру', web_app: { url: config.stableUrl || config.publicUrl } }]] : []),
+        [shareAppButton(getBotUsername())],
         ...(config.devChannel ? [[{ text: '📣 Канал с новостями', url: config.devChannel.startsWith('http') ? config.devChannel : `https://t.me/${config.devChannel.replace(/^@/, '')}` }]] : []),
       ] },
     });
@@ -301,8 +307,9 @@ async function handleUpdate(game, u) {
     await sendCard(tg, png, { chat_id: msg.chat.id, text: t, reply_markup: openButton(msg.chat.id) });
   } else if (command === 'top') {
     const t = game.tournament(msg.chat.id, msg.from?.id);
-    const lines = t.top.map((r) => `${['🥇', '🥈', '🥉'][r.rank - 1] || `${r.rank}.`} ${r.title} — ${r.score}`);
-    let out = `🏆 Турнир чатов этой недели\n\n${lines.join('\n') || 'Пока никто не играл — станьте первыми!'}`;
+    // cats, not chat titles: other groups' names stay private
+    const lines = t.top.map((r) => `${['🥇', '🥈', '🥉'][r.rank - 1] || `${r.rank}.`} ${r.cat}${r.title ? ' (вы)' : ''} — ${r.score}`);
+    let out = `🏆 Топ кошек этой недели\n\n${lines.join('\n') || 'Пока никто не играл — станьте первыми!'}`;
     if (t.mine && t.mine.rank > 10) out += `\n…\n${t.mine.rank}. Вы — ${t.mine.score}`;
     await tg('sendMessage', { chat_id: msg.chat.id, text: out, reply_markup: openButton(msg.chat.id, '🎮 Играть за свой чат') });
   } else if (command === 'help') {
@@ -310,10 +317,17 @@ async function handleUpdate(game, u) {
   }
 }
 
-/** Verify via Telegram that the user is in the group and the bot is there too. */
+/** «Поделиться приложением»: Telegram откроет выбор чата со ссылкой на мини-приложение. */
+export function shareAppButton(botName) {
+  const link = `https://t.me/${botName}${config.appShortName ? `/${config.appShortName}` : ''}`;
+  const text = '🐈 «Кошка чата» — общий котик для группы: кормите, играйте, растите вместе. Заходи!';
+  return { text: '📤 Поделиться приложением', url: `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}` };
+}
+
 /** Команды, на которые бот в группе показывает карточку кошки. /start сюда не входит: в группе бот на него молчит. */
 export const GROUP_STATUS_COMMANDS = ['cat', 'pet'];
 
+/** Verify via Telegram that the user is in the group and the bot is there too. */
 export async function verifyMembership(game, chatId, user) {
   if (!config.botToken) return config.dev;
   try {

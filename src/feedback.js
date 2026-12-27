@@ -3,16 +3,11 @@
 import { config, DAY, localHour } from './config.js';
 import { tg as telegram, getBotUsername } from './telegram.js';
 import { pseudonym } from './telemetry.js';
+import { saveWish } from './wishes.js';
 import { log } from './log.js';
 import { g } from '../public/shared.js';
 
-const MAX_LEN = 1000;
-const PER_DAY = 5;
 const WEEK = 7 * DAY;
-
-const save = (db, { user, chat, text = null, rating = null, source, now = Date.now() }) =>
-  db.prepare('INSERT INTO feedback (uid, cid, text, rating, source, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-    .run(pseudonym(db, 'u', user), chat ? pseudonym(db, 'c', chat) : null, text, rating, source, now);
 
 /** Handles /feedback and the rating buttons. Returns false for any other update. */
 export async function handleFeedbackUpdate(game, u, { tg = telegram, botName = getBotUsername() } = {}) {
@@ -30,7 +25,7 @@ export async function handleFeedbackUpdate(game, u, { tg = telegram, botName = g
 
   const { db } = game;
   const gender = game.getChat(msg.chat.id) ? db.prepare(`SELECT gender FROM pets WHERE chat_id = ? AND status != 'gone' ORDER BY id DESC LIMIT 1`).get(msg.chat.id)?.gender : undefined;
-  const text = msg.text.slice(cmd[0].length).trim().slice(0, MAX_LEN);
+  const text = msg.text.slice(cmd[0].length).trim();
   const uid = pseudonym(db, 'u', msg.from.id);
   let reply;
   if (/^(delete|удалить)$/i.test(text)) {
@@ -39,11 +34,10 @@ export async function handleFeedbackUpdate(game, u, { tg = telegram, botName = g
     if (gender === 'm') reply = reply.replace('Стёрла', 'Стёр');
   } else if (!text) {
     reply = '🐾 Напиши после команды, что думаешь: /feedback хочу новую игрушку';
-  } else if (db.prepare(`SELECT COUNT(*) n FROM feedback WHERE uid = ? AND source = 'cmd' AND created_at > ?`).get(uid, Date.now() - DAY).n >= PER_DAY) {
+  } else if (!saveWish(db, { user: msg.from.id, chat: msg.chat.id, text, source: 'cmd' })) {
     reply = '😽 На сегодня я всё запомнила. Приходи завтра!';
     if (gender === 'm') reply = reply.replace('запомнила', 'запомнил');
   } else {
-    save(db, { user: msg.from.id, chat: msg.chat.id, text, source: 'cmd' });
     reply = g(gender, '😻 Мрр, запомнил{|а}! Передам тому, кто меня растит.\nСтереть свои отзывы: /feedback delete');
   }
   await tg('sendMessage', { chat_id: msg.chat.id, text: reply, reply_parameters: { message_id: msg.message_id, allow_sending_without_reply: true } });
@@ -60,7 +54,8 @@ async function answerRating(db, q, answer, tg) {
   } else if (sub?.fb_asked_at) {
     // one rating per question: a second tap replaces the first
     db.prepare(`DELETE FROM feedback WHERE uid = ? AND source = 'weekly' AND created_at >= ?`).run(pseudonym(db, 'u', q.from.id), sub.fb_asked_at);
-    save(db, { user: q.from.id, rating: Number(answer), source: 'weekly', now: Math.max(Date.now(), sub.fb_asked_at) });
+    db.prepare(`INSERT INTO feedback (uid, rating, source, created_at) VALUES (?, ?, 'weekly', ?)`)
+      .run(pseudonym(db, 'u', q.from.id), Number(answer), Math.max(Date.now(), sub.fb_asked_at));
     text = 'Спасибо! Мрр 😻 Словами: /feedback';
   }
   await tg('answerCallbackQuery', { callback_query_id: q.id }).catch(() => {});

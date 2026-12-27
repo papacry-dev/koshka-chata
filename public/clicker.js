@@ -15,6 +15,14 @@ export function big(n) {
   return Math.floor(n).toLocaleString('ru-RU');
 }
 
+/** What an upgrade already gives, for the upgrades sheet: the line must move when the level does. */
+export function upgradeNow(id, view) {
+  const lv = view.upgrades[id].level;
+  if (id === 'paw') return `Сейчас +${big(view.power)} за тап`;
+  if (id === 'stamina') return `Сейчас ${big(view.energyMax)} энергии у каждого`;
+  return lv ? `Сейчас +${big(lv * CLICK_UPGRADES.motor.step)} в час` : 'Пока сам{|а} не мурчит';
+}
+
 export const clickHud = () => `<div class="click-hud">
   <div class="click-level"><div><b data-c="level"></b><span data-c="left"></span></div><i class="click-bar"><i data-c="progress"></i></i><small data-c="title"></small></div>
   <div class="click-count"><b data-c="purrs"></b><small>мурр</small></div>
@@ -183,11 +191,11 @@ export function createClicker(io) {
     if (!base) return;
     const rows = Object.entries(CLICK_UPGRADES).map(([id, up]) => {
       const { level: lv, cost } = base.upgrades[id];
-      return `<div class="food"><span class="em">${up.emoji}</span><div style="flex:1"><b>${up.name}</b> <span class="muted">ур. ${lv}</span><div class="muted">${up.desc}</div></div>
+      return `<div class="food"><span class="em">${up.emoji}</span><div style="flex:1"><b>${up.name}</b> <span class="muted">ур. ${lv}</span><div class="up-now">${upgradeNow(id, base)}</div>${cost === null ? '' : `<div class="muted">Каждый уровень: ${up.desc}</div>`}</div>
         ${cost === null ? '<span class="muted">максимум</span>' : `<button class="btn small" data-up="${id}" ${cost > base.purrs ? 'disabled' : ''}>💗 ${big(cost)}</button>`}</div>`;
     }).join('');
     io.openSheet(`<h3>⬆️ Улучшения чата</h3><p class="muted" style="margin-top:-4px">Мурр общие: копите вместе, работает у всех. Сейчас 💗 ${big(base.purrs)}</p>${rows}
-      ${base.top.length ? `<h3 style="margin-top:14px">🐾 Кто больше старался</h3><ul class="lb">${base.top.map((t, i) => `<li class="${t.me ? 'me' : ''}"><span class="pos">${i + 1}</span><span class="name">${esc(t.name)}</span><span class="sc">${big(t.taps)}</span></li>`).join('')}</ul>` : ''}`,
+      ${base.top.length ? `<h3 style="margin-top:14px">🐾 Кто больше старался</h3><p class="muted" style="margin-top:-4px">Сколько раз тапали и ухаживали. Улучшения тут не считаются</p><ul class="lb">${base.top.map((t, i) => `<li class="${t.me ? 'me' : ''}"><span class="pos">${i + 1}</span><span class="name">${esc(t.name)}</span><span class="sc">${big(t.taps)}</span></li>`).join('')}</ul>` : ''}`,
     (el) => el.querySelectorAll('[data-up]').forEach((b) => { b.onclick = async () => {
       b.disabled = true;
       const id = b.dataset.up, to = chat;

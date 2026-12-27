@@ -577,7 +577,7 @@ export function catSVG(pet, state = poseFor(pet), prefix = 'live') {
     .replace(/data-part="([^"]+)"/g, (match, key) => match + (attrs[key] || ''));
 }
 
-export function mountCat(host, pet, { onStroke, onError }) {
+export function mountCat(host, pet, { onStroke, onError, prefix }) { // several cats on one page need different prefixes
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
   let state = poseFor(pet);
   const weight = weights(state);
@@ -649,7 +649,7 @@ export function mountCat(host, pet, { onStroke, onError }) {
     if (appearance !== key) {
       appearance = key;
       cat = model(next);
-      host.innerHTML = catSVG(next, state);
+      host.innerHTML = catSVG(next, state, prefix);
       parts = {};
       for (const el of host.querySelectorAll('[data-part]')) parts[el.dataset.part] = el;
       paint();

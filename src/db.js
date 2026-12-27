@@ -255,7 +255,7 @@ export function openDb(file = config.dbPath) {
       cid TEXT,
       text TEXT,
       rating INTEGER,
-      source TEXT NOT NULL,                  -- cmd | weekly
+      source TEXT NOT NULL,                  -- cmd | app | weekly
       created_at INTEGER NOT NULL
     );
   `);
@@ -277,6 +277,7 @@ export function openDb(file = config.dbPath) {
   addColumn('chats', 'egg_reminded', 'INTEGER NOT NULL DEFAULT 0');
   addColumn('subscribers', 'fb_asked_at', 'INTEGER NOT NULL DEFAULT 0');
   addColumn('subscribers', 'fb_never', 'INTEGER NOT NULL DEFAULT 0');
+  addColumn('feedback', 'status', "TEXT NOT NULL DEFAULT ''"); // the author's decision, see STATUSES in wishes.js
   addColumn('clicker_users', 'care', 'INTEGER NOT NULL DEFAULT 0'); // purrs for the care given before tapping existed
   creditOldCare(db);
   return db;

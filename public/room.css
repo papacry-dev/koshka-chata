@@ -20,19 +20,20 @@
   inset: calc(var(--safe) + 2.2cqw) 4cqw auto;
   margin: 0;
 }
-.live-screen .chat-title, .live-screen .coins, .live-screen .sound-btn,
+.live-screen .chat-title, .live-screen .coins, .live-screen .sound-btn, .live-screen .wish-btn,
 .room-identity, .room-clock, .room-speech {
   background: var(--cream);
   box-shadow: var(--pill);
   border-radius: 10cqw;
 }
-.live-screen .chat-title, .live-screen .coins, .live-screen .sound-btn {
+.live-screen .chat-title, .live-screen .coins, .live-screen .sound-btn, .live-screen .wish-btn {
   height: 9cqw;
   font-size: 3.6cqw;
   line-height: 9cqw;
   padding: 0 3cqw;
 }
 .live-screen .coins { background: #fff3c4 }
+.live-screen .wish-btn { font-family: inherit; font-weight: 800; color: var(--ink) }
 .live-screen .chat-title { padding-left: 0 }
 .live-screen .chat-title span { padding: 2cqw; font-weight: 900; cursor: pointer; color: #bc5360 }
 .live-screen .chat-title b { color: var(--ink) }
@@ -265,3 +266,4 @@
 @keyframes click-shake { 25% { transform: translateX(-5px) } 75% { transform: translateX(5px) } }
 @keyframes click-gold { from { transform: scale(.92) rotate(-7deg) } to { transform: scale(1.1) rotate(7deg) } }
 @keyframes click-pop { 0% { transform: translate(-50%,-50%) scale(.3); opacity: 0 } 12% { transform: translate(-50%,-50%) scale(1.1); opacity: 1 } 20%,88% { transform: translate(-50%,-50%); opacity: 1 } 100% { transform: translate(-50%,-70%); opacity: 0 } }
+.up-now { font-size: 13px; font-weight: 700; color: #e0457b; margin-top: 2px }
