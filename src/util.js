@@ -4,6 +4,8 @@ export const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
 // «Котёнок на двоих» lives in a virtual chat with an id far below any Telegram group id
 export const PAIR_BASE = -8e15;
 export const isPairId = (id) => Number(id) <= PAIR_BASE;
+// people's words for an agent or a report: one quoted line each, so they cannot look like a part of the text around
+export const quote = (text, max = 300) => JSON.stringify(String(text).replace(/[\p{Cc}\p{Cf}\u2028\u2029]+/gu, ' ').slice(0, max));
 export const pick = (a, rnd = Math.random) => a[Math.floor(rnd() * a.length)];
 
 export const HOUR_MS = 3600e3;

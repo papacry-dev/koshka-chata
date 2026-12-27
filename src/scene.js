@@ -1,6 +1,6 @@
 // Picture for a chat message: this very cat, in the room, at this moment.
 // sceneSVG(pet, moment) is pure (same input → same string) and has no <text>: the server needs no fonts.
-import { catSVG } from '../public/cat-live.js';
+import { catSVG, emotionFor } from '../public/cat-live.js';
 
 export const W = 1280;
 export const H = 720;
@@ -10,11 +10,12 @@ const INK = '#2b2d42';
 /** The fields of a pet row the picture depends on, copied at the moment of the message. */
 export function petView(pet, now = Date.now()) {
   if (!pet) return null;
-  const { status, stage, branch, breed, mood, hunger, health } = pet;
+  const { status, stage, branch, breed, mood, hunger, health, clean } = pet;
   return {
-    status, stage, branch, breed, mood, hunger, health,
+    status, stage, branch, breed, mood, hunger, health, clean,
     look: { ...pet.look }, equipped: { ...pet.equipped },
     sleeping: now < (pet.sleep_until || 0),
+    offended: now < (pet.offended_until || 0),
   };
 }
 
@@ -25,10 +26,20 @@ export function petView(pet, now = Date.now()) {
 export function drawCat(pet, { x = W / 2, y = FLOOR, size = 2.95, pose = 'sit' } = {}) {
   const calm = pose === 'sit' || pose === 'meow';
   const state = calm && pet.mood < 30 ? 'sad' : { sit: 'idle', meow: 'want', content: 'happy' }[pose] ?? pose;
-  const svg = catSVG(pet, state, 'chat');
+  const svg = catSVG(pet, state, 'chat', feeling(pet, pose));
   const inner = svg.slice(svg.indexOf('>') + 1, svg.lastIndexOf('</svg>'));
   const k = size * 0.5; // the live cat is drawn on a larger grid
   return `<g transform="translate(${x} ${y}) scale(${k})" stroke-linejoin="round" stroke-linecap="round">${inner}</g>`;
+}
+
+/** The emotion over a scene's pose: a calm cat shows what it feels; a sad, sick or hungry pose gets its full face. */
+function feeling(pet, pose) {
+  if (pose === 'sit' || pose === 'meow') {
+    const e = emotionFor({ ...pet, sleeping: false, want: pose === 'meow' });
+    return e === 'love' ? null : e; // «love» is for answered care, not for sitting in the room
+  }
+  if (pose === 'sad') return pet.offended ? 'offended' : 'sad';
+  return { sick: 'sick', hungry: 'hungry' }[pose] ?? null;
 }
 
 // ---------- room ----------
@@ -237,4 +248,21 @@ export function sceneSVG(pet, moment = {}) {
     ${scene(cat, moment, pet)}
     ${tint ? rect(0, 0, W, H, tint[0], 0, `opacity="${tint[1]}"`) : ''}
   </svg>`;
+}
+
+/** Telegram stickers are 512 px on the long side. */
+export const STICKER = 512;
+
+/**
+ * The «мяу» sticker: just this cat, head and chest, on a transparent square, no room and no words.
+ * Pure like sceneSVG: same cat and moment → same string.
+ */
+export function stickerSVG(pet, moment = {}) {
+  const cat = pet || { stage: 3, mood: 80, health: 100, hunger: 100, look: {} };
+  // the strongest feeling shows (a dirty tray → disgust, offended → «хмф»), otherwise it asks with a raised paw
+  const emo = emotionFor({ ...cat, want: true }) ?? 'want';
+  return catSVG(cat, 'want', 'st', moment.want === 'food' && emo === 'want' ? 'hungry' : emo)
+    .replace(/<ellipse[^>]*aura\)"\/>/, '') // the old cat's glow is a square once cropped
+    .replace(/viewBox="[^"]*"/, cat.sleeping ? 'viewBox="-215 -330 430 430"' : 'viewBox="-170 -385 340 340"')
+    .replace('<svg ', `<svg width="${STICKER}" height="${STICKER}" `);
 }

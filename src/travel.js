@@ -4,6 +4,7 @@ import { tx } from './db.js';
 import { HOUR } from './config.js';
 import { MOVE } from '../public/shared.js';
 import { fail } from './util.js';
+import { stickerButtons } from './life.js';
 
 export function installTravel(Game) {
   Object.assign(Game.prototype, {
@@ -42,7 +43,7 @@ export function installTravel(Game) {
         const open = this.openWant(fromChat);
         if (open) {
           this.db.prepare(`UPDATE wants SET status = 'failed', closed_at = ? WHERE id = ?`).run(now, open.id);
-          this.editWant(open, `🐈 ${pet.name}: ${open.text}\n\n🧳 {Кота|Кошку} унесли в другую группу.`, { gender: pet.gender, pet, moment: { kind: 'moved', away: true } });
+          this.editWant(open, `🐈 ${pet.name}: ${open.text}\n\n🧳 {Кота|Кошку} унесли в другую группу.`, { gender: pet.gender, pet, moment: { kind: 'moved', away: true } }, stickerButtons(pet, open, 'moved'));
         }
         pet.chat_id = toChat;
         pet.last_moved_at = now;

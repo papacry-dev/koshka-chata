@@ -33,9 +33,9 @@ const DECAY = {
 
 export class Game {
   /**
-   * @param {object} io notify(chatId, text, {button, buttons, replyTo, onSent}) · edit(chatId, messageId, text, {buttons, button}) · react(chatId, messageId, emoji)
+   * @param {object} io notify(chatId, text, {button, buttons, replyTo, onSent}) · edit(chatId, messageId, text, {buttons, button}) · react(chatId, messageId, emoji) · remove(chatId, messageId)
    */
-  constructor(db, { notify = () => {}, edit = () => {}, react = () => {}, rnd = Math.random } = {}) {
+  constructor(db, { notify = () => {}, edit = () => {}, react = () => {}, remove = () => {}, rnd = Math.random } = {}) {
     this.db = db;
     // texts may contain gender forms «поел{|а}» — resolve them for the chat's cat
     const genderOf = (chatId) => this.db.prepare(`SELECT gender FROM pets WHERE chat_id = ? ORDER BY (status != 'gone') DESC, id DESC LIMIT 1`).get(chatId)?.gender;
@@ -58,17 +58,21 @@ export class Game {
       return true;
     };
     this.edit = (chatId, messageId, text, opts = {}) => edit(chatId, messageId, voice.fit(g(opts.gender ?? genderOf(chatId), text)), picture(chatId, opts));
-    /** Edit every copy of a «мяу» message (a pair has two). */
-    this.editWant = (w, text, opts = {}) => {
+    /** Edit every copy of a «мяу» message (a pair has two). A sticker copy keeps its picture and gets `forSticker` buttons. */
+    this.editWant = (w, text, opts = {}, forSticker = {}) => {
       let msgs = [];
       try { msgs = JSON.parse(w.messages || '[]'); } catch { /* old rows */ }
       if (!msgs.length && w.message_id) msgs = [{ c: w.chat_id, m: w.message_id }];
       const t = voice.fit(g(opts.gender ?? genderOf(w.chat_id), text));
       const out = picture(w.chat_id, opts);
-      // p: that copy was sent as a photo
-      for (const { c, m, p } of msgs) edit(c, m, t, { ...out, photo: !!p, linkChat: w.chat_id });
+      // p: that copy was sent as a photo, s: as a sticker
+      for (const { c, m, p, s } of msgs) {
+        if (s) edit(c, m, t, { ...out, button: undefined, buttons: undefined, ...forSticker, sticker: true, linkChat: w.chat_id });
+        else edit(c, m, t, { ...out, photo: !!p, linkChat: w.chat_id });
+      }
     };
     this.react = react;
+    this.remove = remove;
     this.rnd = rnd;
     this.pendingPairs = new Map(); // userId -> {month, a, b, exp}
   }
@@ -259,7 +263,22 @@ export class Game {
   }
 
   // ------------------------------------------------------------------ creation & the box
+  /** The bot's box cards (and the /start or /cat that asked for them) go away once the box is opened. */
+  rememberBoxMessages(chatId, ids) {
+    const kept = JSON.parse(this.kvGet(`box_msgs:${chatId}`) || '[]');
+    kept.push(...ids.filter(Boolean));
+    this.kvSet(`box_msgs:${chatId}`, JSON.stringify(kept.slice(-30)));
+  }
+
+  clearBoxMessages(chatId) {
+    const kept = JSON.parse(this.kvGet(`box_msgs:${chatId}`) || '[]');
+    if (!kept.length) return;
+    this.db.prepare('DELETE FROM kv WHERE k = ?').run(`box_msgs:${chatId}`);
+    for (const id of kept) this.remove(chatId, id); // someone else's /start goes only if the bot is an admin
+  }
+
   createPet(chatId, userId, { name, look, random, gender } = {}) {
+    this.clearBoxMessages(chatId);
     return tx(this.db, () => {
       if (this.loadPet(chatId)) fail('У этого чата уже есть питомец');
       // from the box comes a random kitten (maybe a rare breed); a hand-made one has no breed
@@ -293,6 +312,7 @@ export class Game {
       if (warmers.length >= config.hatchWarmers) {
         const now = Date.now();
         Object.assign(pet, { status: 'alive', stage: 1, hatched_at: now, updated_at: now, next_want_at: now + 40 * 60e3 });
+        this.clearBoxMessages(chatId);
         Object.assign(pet.counters, { size: 10, grown: 0, seenDay: 0, wk_sum: 0, wk_h: 0 });
         this.savePet(pet);
         const tr = pet.traits.map((k) => `${TRAITS[k].emoji} ${TRAITS[k].name}`).join(', ');
@@ -670,15 +690,58 @@ export class Game {
       byUser[p.user_id][p.game] = p.best;
     }
     const lastWeek = this.db.prepare('SELECT rank, score FROM week_results WHERE week = ? AND chat_id = ?').get(prevWeekKey(), chatId);
+    const passer = idx >= 0 ? this.overtakenBy(chatId, userId, week, ranking, idx) : null;
+    const shown = [...ranking.slice(0, 10), ranking[idx - 1], ranking[idx], passer && ranking[passer.at]].filter(Boolean);
+    const cats = this.weekCats(shown);
+    const row = (r, i) => ({
+      rank: i + 1, chat_id: r.chat_id, cat: cats.get(r.chat_id).cat, pet: cats.get(r.chat_id).pet, score: r.score, players: r.players,
+      ...(r.chat_id === chatId ? { title: r.title } : {}),
+    });
     return {
       week, endsAt: weekEndsAt(),
-      top: ranking.slice(0, 10).map((r, i) => ({ rank: i + 1, chat_id: r.chat_id, title: r.title, score: r.score, players: r.players })),
-      mine: idx >= 0 ? { rank: idx + 1, score: ranking[idx].score, gapUp: idx > 0 ? ranking[idx - 1].score - ranking[idx].score + 1 : 0 } : null,
+      top: ranking.slice(0, 10).map(row),
+      mine: idx >= 0 ? { rank: idx + 1, score: ranking[idx].score, gapUp: idx > 0 ? ranking[idx - 1].score - ranking[idx].score + 1 : 0, ahead: idx > 0 ? cats.get(ranking[idx - 1].chat_id).cat : null } : null,
+      overtaken: passer && { by: cats.get(ranking[passer.at].chat_id).cat, from: passer.from, to: idx + 1 },
       totalChats: ranking.length,
       players: Object.values(byUser).sort((a, b) => Object.keys(GAMES).reduce((acc, k) => acc + b[k] - a[k], 0)),
       myBest: byUser[userId] || Object.fromEntries(Object.keys(GAMES).map((k) => [k, 0])),
       lastWeek,
     };
+  }
+
+  /**
+   * Cats stand in for chats in the weekly top: another chat's title never leaves the server.
+   * Same names get the breed, then a number, so «Пельмешка» and «Пельмешка» stay two different cats.
+   */
+  weekCats(rows) {
+    const out = new Map();
+    for (const r of rows) {
+      if (out.has(r.chat_id)) continue;
+      const p = this.loadPet(r.chat_id);
+      out.set(r.chat_id, { name: p?.name || 'Без кошки', cat: p?.name || 'Без кошки', breed: p?.breed, pet: p && { look: p.look, stage: p.stage, gender: p.gender, status: p.status, branch: p.branch, equipped: p.equipped } });
+    }
+    const tally = (key) => [...out.values()].reduce((m, c) => m.set(key(c), (m.get(key(c)) || 0) + 1), new Map());
+    const names = tally((c) => c.name);
+    for (const c of out.values()) if (names.get(c.name) > 1) c.cat = `${c.name} · ${breedInfo(c.breed).title.toLowerCase()}`;
+    const labels = tally((c) => c.cat), seen = new Map();
+    for (const c of out.values()) {
+      if (labels.get(c.cat) < 2) continue;
+      const n = (seen.get(c.cat) || 0) + 1;
+      seen.set(c.cat, n);
+      if (n > 1) c.cat += ` №${n}`;
+    }
+    return out;
+  }
+
+  /** Who pushed this chat down since this player last looked at the top this week (each player sees it once). */
+  overtakenBy(chatId, userId, week, ranking, idx) {
+    const key = `top_seen:${chatId}:${userId}`;
+    let last = null;
+    try { last = JSON.parse(this.kvGet(key)); } catch {}
+    this.kvSet(key, JSON.stringify({ week, rank: idx + 1, ahead: ranking.slice(0, idx).map((r) => r.chat_id) }));
+    if (!last || last.week !== week || idx + 1 <= last.rank) return null;
+    for (let i = idx - 1; i >= 0; i--) if (!last.ahead.includes(ranking[i].chat_id)) return { at: i, from: last.rank };
+    return null;
   }
 
   finalizeWeekIfNeeded() {
@@ -695,7 +758,7 @@ export class Game {
         const prize = prizes[i] || 20;
         if (pet?.status === 'alive') {
           pet.coins += prize;
-          if (i === 0) pet.medals.push({ type: 'cup', label: 'Кубок недели', period: week });
+          if (i < 3) pet.medals.push({ type: ['cup', 'week2', 'week3'][i], label: ['🏆 Кубок недели', '🥈 Серебро недели', '🥉 Бронза недели'][i], period: week });
           this.savePet(pet);
         }
         // no group post: results and the prize are shown in the app (see no-chat-spam)
@@ -781,7 +844,7 @@ export class Game {
     this.pendingPairs.set(userId, { month, a, b, exp: Date.now() + 10 * 60e3 });
     const card = (id) => {
       const p = this.getPet(id);
-      return p && { chat_id: id, name: p.name, gender: p.gender, breed: p.breed, look: p.look, stage: p.stage, branch: p.branch, equipped: p.equipped, mood: p.mood, clean: p.clean, health: p.health, medals: p.medals, title: this.getChat(id)?.title };
+      return p && { chat_id: id, name: p.name, gender: p.gender, breed: p.breed, look: p.look, stage: p.stage, branch: p.branch, equipped: p.equipped, mood: p.mood, clean: p.clean, health: p.health, medals: p.medals };
     };
     const ca = card(a), cb = card(b);
     if (!ca || !cb) return { pair: null };
@@ -908,6 +971,7 @@ export class Game {
     this.finalizeWeekIfNeeded();
     this.finalizeMonthIfNeeded();
     this.expireWants(now);
+    this.clearAnsweredWants(now);
     const chats = this.db.prepare('SELECT * FROM chats WHERE bot_active = 1').all();
     const hourLocal = new Date(now + config.tzOffset * HOUR).getUTCHours();
     const daytime = hourLocal >= 9 && hourLocal < 23;

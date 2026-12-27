@@ -10,8 +10,10 @@ import { createIO, startBot, verifyMembership } from './src/bot.js';
 import { tg } from './src/telegram.js';
 import { log, captureConsole } from './src/log.js';
 import { createTelemetry } from './src/telemetry.js';
+import { adminStats, isAdmin } from './src/admin.js';
 import { createClientErrors, CLIENT_ERROR_LIMIT } from './src/client-error.js';
 import { askFeedback } from './src/feedback.js';
+import { addWish, sortWishes, tellAdmins } from './src/wishes.js';
 
 const db = openDb();
 const telemetry = createTelemetry(db);
@@ -24,8 +26,12 @@ const devLog = new Map();
 if (config.dev && !config.botToken) {
   const keep = (chatId, text) => { const l = devLog.get(chatId) || []; l.unshift({ text, at: Date.now() }); devLog.set(chatId, l.slice(0, 40)); };
   const { notify, edit } = io;
-  io.notify = (chatId, text, opts = {}) => { keep(chatId, text); notify(chatId, text, opts); };
-  io.edit = (chatId, messageId, text, opts = {}) => { keep(chatId, `✏️ ${text}`); edit(chatId, messageId, text, opts); };
+  // a sticker has no words in the chat: show its buttons instead
+  const shown = (text, opts) => (opts.sticker ? `🖼 стикер [${[...(opts.buttons || []).map((b) => b.text), opts.link].filter(Boolean).join(' | ')}]` : text);
+  io.notify = (chatId, text, opts = {}) => { keep(chatId, shown(text, opts)); notify(chatId, text, opts); };
+  io.edit = (chatId, messageId, text, opts = {}) => { keep(chatId, `✏️ ${shown(text, opts)}`); edit(chatId, messageId, text, opts); };
+  const { remove } = io;
+  io.remove = (chatId, messageId) => { keep(chatId, '🗑 «мяу» убрано из чата'); remove(chatId, messageId); };
 }
 game = telemetry.instrument(new Game(db, io));
 telemetry.purge();
@@ -33,6 +39,8 @@ setInterval(() => telemetry.purge(), 6 * 3600e3).unref();
 if (config.botToken && config.feedbackAsk) {
   setInterval(() => askFeedback(game).catch((err) => log.error('feedback_ask', { err })), 10 * 60e3).unref();
 }
+
+if (config.botToken) setInterval(() => tellAdmins(game).catch((err) => log.error('wishes_tell', { err })), 10 * 60e3).unref();
 
 const PUBLIC = path.resolve('public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.json': 'application/json' };
@@ -158,6 +166,17 @@ const routes = {
     bot: getBotUsername(),
     channel: config.devChannel ? (config.devChannel.startsWith('http') ? config.devChannel : `https://t.me/${config.devChannel.replace(/^@/, '')}`) : null,
   }),
+  // the author's page (public/admin.html): numbers only, for ids from ADMIN_IDS
+  'GET /api/admin': async ({ user }) => {
+    if (!isAdmin(user.id)) fail('Эта страница только для автора игры');
+    return adminStats(db);
+  },
+  'POST /api/admin/wishes': async ({ user, body }) => {
+    if (!isAdmin(user.id)) fail('Эта страница только для автора игры');
+    sortWishes(db, body.ids, body.status);
+    return adminStats(db);
+  },
+  'POST /api/wish': async ({ user, body }) => { addWish(db, { user: user.id, chat: await requireChat(body.chat, user), text: body.text }); return { ok: true }; },
   'POST /api/pair/create': async ({ user }) => game.createPair(user),
   // a nice card for the private chat: photo + «Открыть коробку» that opens the Mini App straight on the invite
   'POST /api/pair/share': async ({ user, body }) => {
