@@ -263,7 +263,22 @@ export class Game {
   }
 
   // ------------------------------------------------------------------ creation & the box
+  /** The bot's box cards (and the /start or /cat that asked for them) go away once the box is opened. */
+  rememberBoxMessages(chatId, ids) {
+    const kept = JSON.parse(this.kvGet(`box_msgs:${chatId}`) || '[]');
+    kept.push(...ids.filter(Boolean));
+    this.kvSet(`box_msgs:${chatId}`, JSON.stringify(kept.slice(-30)));
+  }
+
+  clearBoxMessages(chatId) {
+    const kept = JSON.parse(this.kvGet(`box_msgs:${chatId}`) || '[]');
+    if (!kept.length) return;
+    this.db.prepare('DELETE FROM kv WHERE k = ?').run(`box_msgs:${chatId}`);
+    for (const id of kept) this.remove(chatId, id); // someone else's /start goes only if the bot is an admin
+  }
+
   createPet(chatId, userId, { name, look, random, gender } = {}) {
+    this.clearBoxMessages(chatId);
     return tx(this.db, () => {
       if (this.loadPet(chatId)) fail('У этого чата уже есть питомец');
       // from the box comes a random kitten (maybe a rare breed); a hand-made one has no breed
@@ -297,6 +312,7 @@ export class Game {
       if (warmers.length >= config.hatchWarmers) {
         const now = Date.now();
         Object.assign(pet, { status: 'alive', stage: 1, hatched_at: now, updated_at: now, next_want_at: now + 40 * 60e3 });
+        this.clearBoxMessages(chatId);
         Object.assign(pet.counters, { size: 10, grown: 0, seenDay: 0, wk_sum: 0, wk_h: 0 });
         this.savePet(pet);
         const tr = pet.traits.map((k) => `${TRAITS[k].emoji} ${TRAITS[k].name}`).join(', ');

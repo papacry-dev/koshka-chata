@@ -264,11 +264,12 @@ async function handleUpdate(game, u) {
       const existed = game.getChat(chat.id);
       game.upsertChat(chat.id, chat.title);
       if (!existed) {
-        await sendCard(tg, await picture(null, { kind: 'box', hour: localHour() }), {
+        const { message } = await sendCard(tg, await picture(null, { kind: 'box', hour: localHour() }), {
           chat_id: chat.id,
           text: '🐾 В ваш чат забрёл бездомный котёнок… Сидит, дрожит и тихонько мяукает 🥺\n\nПриютите его всем чатом! Загляните в коробку — посмотрим, кто там прячется. А потом приласкайте вместе — тогда он решится остаться. А дальше растите кошку всем чатом:\n🐾 она будет писать сюда «мяу», когда ей что-то нужно — откликайтесь\n🍗 кормите, играйте, убирайте лоток — у каждого свой лимит в день\n🏆 соревнуйтесь с другими чатами и побеждайте на кошачьей выставке\n\nЕсли кошку забросить — она уйдёт. Заботьтесь вместе!',
           reply_markup: openButton(chat.id, '📦 Заглянуть в коробку'),
         });
+        game.rememberBoxMessages(chat.id, [message.message_id]); // gone once the box is opened
       }
     } else if (['left', 'kicked'].includes(m.status)) {
       game.setBotActive(chat.id, false);
@@ -338,7 +339,8 @@ async function handleUpdate(game, u) {
       t = g(pet.gender, t);
     }
     const png = await picture(petView(pet), { kind: pet?.status === 'alive' ? 'home' : 'box', hour: localHour() });
-    await sendCard(tg, png, { chat_id: msg.chat.id, text: t, reply_markup: openButton(msg.chat.id) });
+    const { message } = await sendCard(tg, png, { chat_id: msg.chat.id, text: t, reply_markup: openButton(msg.chat.id) });
+    if (pet?.status !== 'alive') game.rememberBoxMessages(msg.chat.id, [msg.message_id, message.message_id]);
   } else if (command === 'top') {
     const t = game.tournament(msg.chat.id, msg.from?.id);
     const lines = t.top.map((r) => `${['🥇', '🥈', '🥉'][r.rank - 1] || `${r.rank}.`} ${r.title} — ${r.score}`);

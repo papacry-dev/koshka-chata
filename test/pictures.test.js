@@ -284,3 +284,20 @@ test('PNG is 1280×720, cached, and the cache is bounded', { skip: !hasResvg && 
   assert.notEqual(await renderPNG(svg), png);
   assert.equal(await renderPNG('<svg'), null);
 });
+
+test('opening the box clears the welcome boxes and the /start under them', async () => {
+  const { game, calls } = setup();
+  game.upsertChat(-5, 'Группа');
+  game.rememberBoxMessages(-5, [11]); // the welcome card
+  game.rememberBoxMessages(-5, [12, 13]); // someone's /start and the box shown again
+  await idle();
+  assert.equal(calls.length, 0);
+  game.createPet(-5, 1, { random: true });
+  await idle();
+  assert.deepEqual(calls.map((c) => [c.method, c.params.message_id]), [['deleteMessage', 11], ['deleteMessage', 12], ['deleteMessage', 13]]);
+  calls.length = 0;
+  game.rememberBoxMessages(-5, [14]); // /cat while the kitten waits for warmers
+  for (let i = 1; i <= config.hatchWarmers; i++) game.warmEgg(-5, i);
+  await idle();
+  assert.ok(calls.some((c) => c.method === 'deleteMessage' && c.params.message_id === 14), 'cleared when the kitten stays too');
+});
