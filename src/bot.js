@@ -322,6 +322,7 @@ async function handleUpdate(game, u) {
         ...(config.devChannel ? [[{ text: '📣 Канал с новостями', url: config.devChannel.startsWith('http') ? config.devChannel : `https://t.me/${config.devChannel.replace(/^@/, '')}` }]] : []),
       ] },
     });
+    await pinShareCard(tg, game, msg.chat.id);
     return;
   }
   if (!isGroup(msg.chat)) return;
@@ -363,6 +364,32 @@ async function handleUpdate(game, u) {
   } else if (command === 'help') {
     await tg('sendMessage', { chat_id: msg.chat.id, text: HELP, reply_markup: openButton(msg.chat.id) });
   }
+}
+
+/** The card pinned at the top of the bot's private chat: how to bring the cat into a group or to a friend. */
+export function shareCard(botName) {
+  return {
+    text: '📌 Как поделиться кошкой\n\n'
+      + '📦 В свою группу: нажми «Отправить коробку в группу» и выбери чат. Котёнок придёт туда сам, а приютить его можно всем чатом.\n'
+      + '📤 Друзьям: «Поделиться» отправит ссылку на игру в любой чат.\n'
+      + '💞 Вдвоём, без группы: «Котёнок на двоих».\n\n'
+      + 'Это сообщение закреплено: оно всегда будет вверху чата с ботом.',
+    reply_markup: { inline_keyboard: [
+      [{ text: '📦 Отправить коробку в группу', url: `https://t.me/${botName}?startgroup=cat` }],
+      [shareAppButton(botName)],
+      [{ text: '💞 Котёнок на двоих', url: newPairLink() }],
+    ] },
+  };
+}
+
+/** Sends and pins the share card once per person (a bot may pin in a private chat). Silent: no «pinned» ping. */
+export async function pinShareCard(api, game, chatId) {
+  const key = `share_pin:${chatId}`;
+  if (game.kvGet(key)) return false;
+  const message = await api('sendMessage', { chat_id: chatId, ...shareCard(getBotUsername()) });
+  await api('pinChatMessage', { chat_id: chatId, message_id: message.message_id, disable_notification: true }).catch(() => {});
+  game.kvSet(key, String(message.message_id));
+  return true;
 }
 
 /** «Поделиться приложением»: Telegram откроет выбор чата со ссылкой на мини-приложение. */
