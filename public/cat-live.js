@@ -568,41 +568,6 @@ function draw(cat, weight, motion, set) {
 }
 
 // Pass a distinct prefix for each simultaneous instance (e.g. the preview grid).
-export function catSVG(pet, state = poseFor(pet), prefix = 'live', emo = null) {
-  const cat = model(pet);
-  const { l, p, equipped, scale } = cat;
-  const E = emo ? EMOTIONS[emo] : null;
-  if (E) state = E.base;
-  const attrs = {};
-  draw(cat, weights(state), {}, (key, name, value) => {
-    (attrs[key] ??= {})[name] = value;
-  });
-  if (E?.tweak) E.tweak(attrs, p);
-  const front = state === 'sleep';
-  const ask = state === 'want'; // the begging paw is raised in front of the chin
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-200 -340 400 370"
-    stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
-    <defs>${paints(l,p)}
-      <radialGradient id="@aura"><stop offset=".4" stop-color="#ffda55" stop-opacity=".8"/>
-      <stop offset="1" stop-color="#ffeb77" stop-opacity="0"/></radialGradient>
-    </defs>
-    <g transform="scale(${number(scale)})">
-      ${accents(p)}
-      <ellipse data-part="shadow" cy="-2" rx="110" ry="19" fill="url(#@shadow)"/>
-      ${front ? '' : tail(l,p)}
-      ${torso(l,p)}
-      ${ask ? '' : leg(l,p,-1)}${leg(l,p,1)}${bib(p)}
-      ${face(l,p,equipped)}
-      ${ask ? leg(l,p,-1) : ''}
-      ${front ? tail(l,p) : ''}
-      <ellipse class="cat-hit" data-part="target" fill="transparent" cy="-60" rx="73" ry="66"/>
-    </g>
-  </svg>`;
-  return svg.replace('@EMOFACE@', E?.face ? E.face(p) : '').replace('@EMOHEAD@', E?.head ? E.head(p) : '')
-    .replaceAll('@', 'cat-' + prefix.replace(/[^\w-]/g, '') + '-')
-    .replace(/data-part="([^"]+)"/g, (match, key) => match + Object.entries(attrs[key] || {}).map(([n, v]) => ` ${n}="${v}"`).join(''));
-}
-
 // ---------- emotions: drawn over a base pose (tweak = change parts, face/head = extra shapes that move with the head) ----------
 const hide = (a, ...keys) => { for (const k of keys) (a[k] ??= {}).visibility = 'hidden'; };
 const showK = (a, ...keys) => { for (const k of keys) (a[k] ??= {}).visibility = 'visible'; };
@@ -680,6 +645,42 @@ export const EMOTIONS = {
   },
 };
 
+/** emo: one of EMOTIONS, drawn over the pose; may also come as pet.emotion. */
+export function catSVG(pet, state = poseFor(pet), prefix = 'live', emo = pet.emotion ?? null) {
+  const cat = model(pet);
+  const { l, p, equipped, scale } = cat;
+  const E = emo ? EMOTIONS[emo] : null;
+  if (E) state = E.base;
+  const attrs = {};
+  draw(cat, weights(state), {}, (key, name, value) => {
+    (attrs[key] ??= {})[name] = value;
+  });
+  if (E?.tweak) E.tweak(attrs, p);
+  const front = state === 'sleep';
+  const ask = state === 'want'; // the begging paw is raised in front of the chin
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-200 -340 400 370"
+    stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+    <defs>${paints(l,p)}
+      <radialGradient id="@aura"><stop offset=".4" stop-color="#ffda55" stop-opacity=".8"/>
+      <stop offset="1" stop-color="#ffeb77" stop-opacity="0"/></radialGradient>
+    </defs>
+    <g transform="scale(${number(scale)})">
+      ${accents(p)}
+      <ellipse data-part="shadow" cy="-2" rx="110" ry="19" fill="url(#@shadow)"/>
+      ${front ? '' : tail(l,p)}
+      ${torso(l,p)}
+      ${ask ? '' : leg(l,p,-1)}${leg(l,p,1)}${bib(p)}
+      ${face(l,p,equipped)}
+      ${ask ? leg(l,p,-1) : ''}
+      ${front ? tail(l,p) : ''}
+      <ellipse class="cat-hit" data-part="target" fill="transparent" cy="-60" rx="73" ry="66"/>
+    </g>
+  </svg>`;
+  return svg.replace('@EMOFACE@', E?.face ? E.face(p) : '').replace('@EMOHEAD@', E?.head ? E.head(p) : '')
+    .replaceAll('@', 'cat-' + prefix.replace(/[^\w-]/g, '') + '-')
+    .replace(/data-part="([^"]+)"/g, (match, key) => match + Object.entries(attrs[key] || {}).map(([n, v]) => ` ${n}="${v}"`).join(''));
+}
+
 export function mountCat(host, pet, { onStroke, onError }) {
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
   let state = poseFor(pet);
@@ -756,8 +757,9 @@ export function mountCat(host, pet, { onStroke, onError }) {
   }
   function update(next, pose, emotion = null) {
     if (EMOTIONS[emotion]) pose = EMOTIONS[emotion].base; else emotion = null;
-    const key = JSON.stringify([next.look,next.breed,next.big,next.stage,next.branch,next.equipped,emotion]);
+    next = { ...next, emotion };
     emo = emotion;
+    const key = JSON.stringify([next.look,next.breed,next.big,next.stage,next.branch,next.equipped,emotion]);
     if (pose !== state) {
       state = pose;
       motion.elapsed = 0;
@@ -765,7 +767,7 @@ export function mountCat(host, pet, { onStroke, onError }) {
     if (appearance !== key) {
       appearance = key;
       cat = model(next);
-      host.innerHTML = catSVG(next, state, 'live', emo);
+      host.innerHTML = catSVG(next, state);
       parts = {};
       for (const el of host.querySelectorAll('[data-part]')) parts[el.dataset.part] = el;
       paint();
