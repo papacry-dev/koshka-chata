@@ -24,8 +24,10 @@ const devLog = new Map();
 if (config.dev && !config.botToken) {
   const keep = (chatId, text) => { const l = devLog.get(chatId) || []; l.unshift({ text, at: Date.now() }); devLog.set(chatId, l.slice(0, 40)); };
   const { notify, edit } = io;
-  io.notify = (chatId, text, opts = {}) => { keep(chatId, text); notify(chatId, text, opts); };
-  io.edit = (chatId, messageId, text, opts = {}) => { keep(chatId, `✏️ ${text}`); edit(chatId, messageId, text, opts); };
+  // a sticker has no words in the chat: show its buttons instead
+  const shown = (text, opts) => (opts.sticker ? `🖼 стикер [${[...(opts.buttons || []).map((b) => b.text), opts.link].filter(Boolean).join(' | ')}]` : text);
+  io.notify = (chatId, text, opts = {}) => { keep(chatId, shown(text, opts)); notify(chatId, text, opts); };
+  io.edit = (chatId, messageId, text, opts = {}) => { keep(chatId, `✏️ ${shown(text, opts)}`); edit(chatId, messageId, text, opts); };
 }
 game = telemetry.instrument(new Game(db, io));
 telemetry.purge();

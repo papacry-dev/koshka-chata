@@ -46,6 +46,20 @@ function wantMessageRaw(pet, w, status, thanks) {
   return `${t}\n\n😿 Никто не откликнулся. ${pick([...FAIL_TEXT[w.kind], ...voice.MORE_FAIL[w.kind]])}`;
 }
 
+/** The buttons under a «мяу» sticker: the request itself while it's open, then how it ended (a link into the game). */
+export function stickerButtons(pet, w, status) {
+  const def = WANTS[w.kind];
+  const names = w.responders.map((r) => r.name);
+  const who = names.length > 2 ? `${names.slice(0, 2).join(', ')} и ещё ${names.length - 2}` : names.join(' и ');
+  if (status === 'open') {
+    const emoji = def.button.split(' ')[0];
+    return { buttons: [{ text: g(pet.gender, `${emoji} ${pet.name} ${def.ask}${w.need > 1 ? ` · ${names.length}/${w.need}` : ''}`), data: `w:${w.id}` }] };
+  }
+  if (status === 'done') return { link: `✅ Спасибо, ${who}!` };
+  if (status === 'moved') return { link: g(pet.gender, '🧳 {Кота|Кошку} унесли в другую группу') };
+  return { link: names.length ? '😿 Не набралось. Помириться' : '😿 Никто не пришёл. Помириться' };
+}
+
 export function installLife(Game) {
   Object.assign(Game.prototype, {
     openWant(chatId) {
@@ -116,12 +130,13 @@ export function installLife(Game) {
         kind: 'want',
         pet,
         moment: { kind: 'want', want: kind, have: 0 },
-        buttons: [{ text: def.button, data: `w:${id}` }],
-        button: 'Открыть игру',
-        onSent: (messageId, sentChat, photo) => {
+        // a quiet sticker with one button; its words go to the button and to the toast of whoever taps it
+        sticker: true,
+        ...stickerButtons(pet, w, 'open'),
+        onSent: (messageId, sentChat, photo, sticker) => {
           const row = this.db.prepare('SELECT messages FROM wants WHERE id = ?').get(id);
           const msgs = JSON.parse(row?.messages || '[]');
-          msgs.push({ c: sentChat ?? pet.chat_id, m: messageId, ...(photo && { p: 1 }) });
+          msgs.push({ c: sentChat ?? pet.chat_id, m: messageId, ...(photo && { p: 1 }), ...(sticker && { s: 1 }) });
           this.db.prepare('UPDATE wants SET message_id = COALESCE(message_id, ?), messages = ? WHERE id = ?').run(messageId, JSON.stringify(msgs), id);
         },
       });
@@ -174,10 +189,10 @@ export function installLife(Game) {
         const status = done ? 'done' : 'open';
         if (w.message_id || w.messages !== '[]') {
           const moment = done ? { kind: 'answered', want: w.kind } : { kind: 'want', want: w.kind, have: w.responders.length };
-          this.editWant(w, wantMessage(pet, w, status, done ? this.regularThanks(pet, w.responders) : ''), done ? { button: 'Открыть игру', pet, moment } : { buttons: [{ text: WANTS[w.kind].button, data: `w:${w.id}` }], button: 'Открыть игру', pet, moment });
+          this.editWant(w, wantMessage(pet, w, status, done ? this.regularThanks(pet, w.responders) : ''), done ? { button: 'Открыть игру', pet, moment } : { buttons: [{ text: WANTS[w.kind].button, data: `w:${w.id}` }], button: 'Открыть игру', pet, moment }, stickerButtons(pet, w, status));
         }
         const left = w.need - w.responders.length;
-        return { done, left, toast: done ? `${WANTS[w.kind].emoji} Спасибо! +5 🪙 в копилку` : `Записано! Нужно ещё ${left}` };
+        return { done, left, said: g(pet.gender, `🐈 ${pet.name}: ${w.text}`), toast: done ? `${WANTS[w.kind].emoji} Спасибо! +5 🪙 в копилку` : `Записано! Нужно ещё ${left}` };
       });
     },
 
@@ -194,7 +209,7 @@ export function installLife(Game) {
           if (w.kind === 'sleep') pet.sleep_until = now + 90 * MIN;
           if (w.kind === 'litter') pet.mood = clamp(pet.mood - 5);
           this.savePet(pet);
-          this.editWant(w, wantMessage(pet, w, 'failed'), { button: 'Помириться', pet, moment: { kind: 'ignored', want: w.kind } });
+          this.editWant(w, wantMessage(pet, w, 'failed'), { button: 'Помириться', pet, moment: { kind: 'ignored', want: w.kind } }, stickerButtons(pet, w, 'failed'));
         });
       }
     },

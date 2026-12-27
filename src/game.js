@@ -58,15 +58,18 @@ export class Game {
       return true;
     };
     this.edit = (chatId, messageId, text, opts = {}) => edit(chatId, messageId, voice.fit(g(opts.gender ?? genderOf(chatId), text)), picture(chatId, opts));
-    /** Edit every copy of a «мяу» message (a pair has two). */
-    this.editWant = (w, text, opts = {}) => {
+    /** Edit every copy of a «мяу» message (a pair has two). A sticker copy keeps its picture and gets `forSticker` buttons. */
+    this.editWant = (w, text, opts = {}, forSticker = {}) => {
       let msgs = [];
       try { msgs = JSON.parse(w.messages || '[]'); } catch { /* old rows */ }
       if (!msgs.length && w.message_id) msgs = [{ c: w.chat_id, m: w.message_id }];
       const t = voice.fit(g(opts.gender ?? genderOf(w.chat_id), text));
       const out = picture(w.chat_id, opts);
-      // p: that copy was sent as a photo
-      for (const { c, m, p } of msgs) edit(c, m, t, { ...out, photo: !!p, linkChat: w.chat_id });
+      // p: that copy was sent as a photo, s: as a sticker
+      for (const { c, m, p, s } of msgs) {
+        if (s) edit(c, m, t, { ...out, button: undefined, buttons: undefined, ...forSticker, sticker: true, linkChat: w.chat_id });
+        else edit(c, m, t, { ...out, photo: !!p, linkChat: w.chat_id });
+      }
     };
     this.react = react;
     this.rnd = rnd;

@@ -3,16 +3,19 @@ import { tg, appLink, newPairLink, setBotUsername, getBotUsername } from './tele
 import { STAGES, BRANCHES, TRAITS, breedInfo, g } from '../public/shared.js';
 import { GameError, isPairId } from './util.js';
 import { handleFeedbackUpdate } from './feedback.js';
-import { sceneSVG, petView } from './scene.js';
-import { renderPNG } from './picture.js';
+import { sceneSVG, stickerSVG, petView } from './scene.js';
+import { renderPNG, renderSticker } from './picture.js';
 
 const isGroup = (chat) => chat.type === 'group' || chat.type === 'supergroup';
+/** The toast after a «мяу» button: a sticker has no caption, so the cat's words come here (Telegram allows 200 chars). */
+const tapped = (r) => `${r.said}\n\n${r.toast}`.slice(0, 200);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function markup(chatId, { button, buttons, linkChat } = {}) {
+function markup(chatId, { button, buttons, link, linkChat } = {}) {
   const rows = [];
   if (buttons?.length) rows.push(buttons.map((b) => ({ text: b.text, callback_data: b.data })));
   if (button) rows.push([{ text: `🐾 ${button}`, url: appLink(linkChat ?? chatId) }]);
+  if (link) rows.push([{ text: link, url: appLink(linkChat ?? chatId) }]); // a whole line of its own, e.g. under a sticker
   return rows.length ? { inline_keyboard: rows } : undefined;
 }
 
@@ -24,8 +27,24 @@ const refused = (e) => e.code && e.code !== 429 && !e.parameters?.migrate_to_cha
 function upload(params, png, file = 'photo') {
   const form = new FormData();
   for (const [k, v] of Object.entries(params)) if (v !== undefined) form.set(k, typeof v === 'object' ? JSON.stringify(v) : String(v));
-  form.set(file, new Blob([png], { type: 'image/png' }), 'cat.png');
+  if (file === 'sticker') form.set(file, new Blob([png], { type: 'image/webp' }), 'cat.webp');
+  else form.set(file, new Blob([png], { type: 'image/png' }), 'cat.png');
   return form;
+}
+
+/**
+ * A quiet «мяу»: a sticker of the cat with its buttons, no caption. Without a sticker (no pictures on the server,
+ * stickers refused in the group) it is one line of text with the same buttons. Returns { message, sticker }.
+ */
+export async function sendSticker(api, webp, { text, ...params }) {
+  if (webp) {
+    try {
+      return { message: await api('sendSticker', upload(params, webp, 'sticker')), sticker: true };
+    } catch (e) {
+      if (!refused(e)) throw e;
+    }
+  }
+  return { message: await api('sendMessage', { ...params, text }), sticker: false };
 }
 
 /** A new message: picture with a caption, or plain text if there is no picture, it's too long or photos are refused. */
@@ -65,6 +84,15 @@ function drawScene(pet, moment) {
   }
 }
 
+function drawSticker(pet, moment) {
+  try {
+    return stickerSVG(pet, moment);
+  } catch (e) {
+    console.error('sticker', e);
+    return null;
+  }
+}
+
 /** For replies sent past the queue: no picture rather than no message. */
 async function picture(pet, moment) {
   const svg = drawScene(pet, moment);
@@ -75,13 +103,24 @@ async function picture(pet, moment) {
  * Outgoing Telegram traffic for the game: one rate-limited queue for sends, edits and reactions.
  * Returns { notify, edit, react } for the Game.
  */
-export function createIO(getGame, { api = tg, render = renderPNG, wait = sleep } = {}) {
+export function createIO(getGame, { api = tg, render = renderPNG, sticker = renderSticker, wait = sleep } = {}) {
   const queue = [];
   let running = false;
   async function run(job) {
     const { kind, chatId } = job;
     if (job.svg && job.png === undefined) job.png = await render(job.svg).catch(() => null); // kept for a 429 retry
-    if (kind === 'send') {
+    if (job.stickerSvg && job.webp === undefined) job.webp = await sticker(job.stickerSvg).catch(() => null);
+    if (kind === 'send' && job.opts.sticker) {
+      const { message, sticker: isSticker } = await sendSticker(api, job.webp, {
+        chat_id: chatId, text: job.text, reply_markup: markup(chatId, job.opts),
+        reply_parameters: job.opts.replyTo ? { message_id: job.opts.replyTo, allow_sending_without_reply: true } : undefined,
+      });
+      job.opts.onSent?.(message.message_id, chatId, false, isSticker);
+    } else if (kind === 'edit' && job.opts.sticker) {
+      // a sticker has no caption: only its buttons change
+      await api('editMessageReplyMarkup', { chat_id: chatId, message_id: job.messageId, reply_markup: markup(chatId, job.opts) ?? { inline_keyboard: [] } })
+        .catch((e) => { if (!/not modified/.test(e.message)) throw e; });
+    } else if (kind === 'send') {
       const { message, photo } = await sendCard(api, job.png, {
         chat_id: chatId, text: job.text, reply_markup: markup(chatId, job.opts),
         reply_parameters: job.opts.replyTo ? { message_id: job.opts.replyTo, allow_sending_without_reply: true } : undefined,
@@ -114,12 +153,13 @@ export function createIO(getGame, { api = tg, render = renderPNG, wait = sleep }
   }
   const push = (job) => {
     if (!config.botToken) {
-      if (job.kind !== 'react') console.log(`[${job.kind} ${job.chatId}] ${(job.text || '').replace(/\n/g, ' | ')}${job.opts?.buttons ? ` [${job.opts.buttons.map((b) => b.text).join(', ')}]` : ''}`);
-      if (job.kind === 'send') job.opts.onSent?.(Math.floor(Math.random() * 1e6), job.chatId);
+      if (job.kind !== 'react') console.log(`[${job.kind} ${job.chatId}]${job.opts?.sticker ? ' (стикер)' : ''} ${(job.text || '').replace(/\n/g, ' | ')}${job.opts?.buttons ? ` [${job.opts.buttons.map((b) => b.text).join(', ')}]` : ''}${job.opts?.link ? ` [${job.opts.link}]` : ''}`);
+      if (job.kind === 'send') job.opts.onSent?.(Math.floor(Math.random() * 1e6), job.chatId, false, !!job.opts.sticker);
       return;
     }
     // the picture is drawn now, from the cat as it is at this moment; rendering waits for the queue
-    if (job.kind === 'send' || job.opts?.photo) job.svg = drawScene(job.opts.pet ?? null, job.opts.moment);
+    if (job.kind === 'send' && job.opts.sticker) job.stickerSvg = drawSticker(job.opts.pet ?? null, job.opts.moment);
+    else if (job.kind === 'send' || (job.opts?.photo && !job.opts.sticker)) job.svg = drawScene(job.opts.pet ?? null, job.opts.moment);
     queue.push(job);
     pump();
   };
@@ -200,11 +240,11 @@ async function handleUpdate(game, u) {
       if (want && isPairId(want.chat_id)) {
         // «котёнок на двоих»: the button lives in a private chat — check the person belongs to the pair
         if (!game.isMember(want.chat_id, q.from.id)) throw new GameError('Это не твой котёнок 🙂');
-        text = game.respondWant(want.chat_id, q.from.id, Number(m[1])).toast;
+        text = tapped(game.respondWant(want.chat_id, q.from.id, Number(m[1])));
       } else if (want && chat && isGroup(chat) && chat.id === want.chat_id) {
         game.upsertChat(chat.id, chat.title);
         game.touchMember(chat.id, q.from);
-        text = game.respondWant(chat.id, q.from.id, Number(m[1])).toast;
+        text = tapped(game.respondWant(chat.id, q.from.id, Number(m[1])));
       } else if (m) text = 'Уже не актуально';
     } catch (e) { text = e instanceof GameError ? e.message : 'Ошибка'; if (!(e instanceof GameError)) console.error(e); }
     await tg('answerCallbackQuery', { callback_query_id: q.id, text }).catch(() => {});

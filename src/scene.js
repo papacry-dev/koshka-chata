@@ -238,3 +238,20 @@ export function sceneSVG(pet, moment = {}) {
     ${tint ? rect(0, 0, W, H, tint[0], 0, `opacity="${tint[1]}"`) : ''}
   </svg>`;
 }
+
+/** Telegram stickers are 512 px on the long side. */
+export const STICKER = 512;
+
+/**
+ * The «мяу» sticker: just this cat, head and chest, on a transparent square, no room and no words.
+ * Pure like sceneSVG: same cat and moment → same string.
+ */
+export function stickerSVG(pet, moment = {}) {
+  const cat = pet || { stage: 3, mood: 80, health: 100, hunger: 100, look: {} };
+  const pose = cat.sleeping ? 'sleep' : cat.health < 35 ? 'sick' : cat.mood < 30 ? 'sad'
+    : moment.want === 'food' ? 'hungry' : moment.kind === 'answered' ? 'happy' : 'want';
+  return catSVG(cat, pose, 'st')
+    .replace(/<ellipse[^>]*aura\)"\/>/, '') // the old cat's glow is a square once cropped
+    .replace(/viewBox="[^"]*"/, cat.sleeping ? 'viewBox="-215 -330 430 430"' : 'viewBox="-170 -385 340 340"')
+    .replace('<svg ', `<svg width="${STICKER}" height="${STICKER}" `);
+}

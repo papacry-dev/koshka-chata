@@ -1,5 +1,6 @@
 // SVG → PNG. @resvg/resvg-js is optional: without it (or if rendering fails) the message goes out as text.
 import crypto from 'node:crypto';
+import { encodeWebP, unpremultiply } from './webp.js';
 
 export const CACHE_MAX = 32; // ~100–150 KB per PNG, so a few MB at most
 const cache = new Map();
@@ -11,8 +12,13 @@ const loadResvg = () => (lib ??= import('@resvg/resvg-js').catch((e) => {
 }));
 
 /** @returns {Promise<Buffer|null>} */
-export async function renderPNG(svg) {
-  const key = crypto.createHash('sha1').update(svg).digest('base64');
+export const renderPNG = (svg) => render(svg, 'png');
+
+/** A sticker: Telegram takes only WEBP for them. @returns {Promise<Buffer|null>} */
+export const renderSticker = (svg) => render(svg, 'webp');
+
+async function render(svg, format) {
+  const key = format + crypto.createHash('sha1').update(svg).digest('base64');
   const hit = cache.get(key);
   if (hit) {
     cache.delete(key);
@@ -23,7 +29,8 @@ export async function renderPNG(svg) {
   if (!resvg) return null;
   try {
     // renderAsync works in the libuv thread pool, so the HTTP server keeps answering
-    const png = (await resvg.renderAsync(svg, { font: { loadSystemFonts: false } })).asPng();
+    const img = await resvg.renderAsync(svg, { font: { loadSystemFonts: false } });
+    const png = format === 'png' ? img.asPng() : encodeWebP(unpremultiply(img.pixels), img.width, img.height);
     cache.set(key, png);
     if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value);
     return png;
