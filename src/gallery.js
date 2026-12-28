@@ -20,7 +20,7 @@ const PEOPLE_MAX = 12;
 const WALL = ['heart', 'feed', 'pet']; // centre, left, right
 const PHOTO_MAX = 60000; // characters of the data: URL; a request body is at most 64 KB
 const PHOTO_GAP = 15e3;
-const POST_GAP = 3 * 3600e3; // one «сердце дома» post per chat in 3 hours: a share, not spam
+const POST_GAP = 20e3; // only against a double tap: the owner wants no other limit (2026-12-29)
 
 /** When the cat reached a stage: stages follow the weekly growth days. */
 export const stageAt = (pet, stage) => pet.hatched_at + STAGES[stage].grow * GROW_DAYS * DAY;
@@ -105,7 +105,7 @@ export function installGallery(Game) {
       const pet = this.getPet(chatId);
       if (!pet || pet.status !== 'alive') fail('Нет кошки');
       const left = (pet.counters.galleryPostAt || 0) + POST_GAP - now;
-      if (left > 0) fail(`Уже показывали! Снова можно через ${Math.ceil(left / 60e3)} мин`);
+      if (left > 0) fail('Уже отправляется, секунду');
       const heart = this.gallery(chatId, null).portraits[0];
       if (!heart?.user_id) fail('На стене пока никого нет');
       return { pet, heart };
