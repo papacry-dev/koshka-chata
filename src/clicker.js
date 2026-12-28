@@ -119,3 +119,20 @@ export function installClicker(Game) {
     },
   });
 }
+
+/** Totals only, no chats or people: how many purrs cats have, to set the level scale. */
+export function purrStats(db) {
+  const all = db.prepare(`SELECT c.total, c.paw, c.stamina, c.motor FROM clicker c JOIN pets p ON p.id = c.pet_id
+    WHERE p.status = 'alive' ORDER BY c.total`).all();
+  const totals = all.map((r) => r.total);
+  const at = (q) => (totals.length ? totals[Math.min(totals.length - 1, Math.floor(q * totals.length))] : 0);
+  const sum = totals.reduce((a, b) => a + b, 0);
+  return {
+    cats: totals.length,
+    avg: totals.length ? Math.round(sum / totals.length) : 0,
+    p25: at(0.25), median: at(0.5), p75: at(0.75), p90: at(0.9), max: totals.at(-1) ?? 0,
+    levels: CLICK_LEVELS.map((l, i) => totals.filter((t) => clickLevel(t) === i + 1).length),
+    taps_people: db.prepare('SELECT COUNT(*) n FROM clicker_users WHERE taps > 0').get().n,
+    taps_avg: Math.round(db.prepare('SELECT AVG(taps) a FROM clicker_users WHERE taps > 0').get().a || 0),
+  };
+}

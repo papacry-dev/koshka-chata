@@ -170,3 +170,23 @@ test('one person in several chats: every chat keeps its own cat, level, energy a
   assert.ok(!game.state(-2, 1).clicker.top.some((x) => x.name === 'U2'));
   assert.notEqual(game.getPet(-1).id, game.getPet(-2).id);
 });
+
+test('purr stats are totals only and count cats by level', async () => {
+  const { purrStats } = await import('../src/clicker.js');
+  const { openDb } = await import('../src/db.js');
+  const db = openDb(':memory:');
+  const s0 = purrStats(db);
+  assert.equal(s0.cats, 0);
+  assert.equal(s0.avg, 0);
+  for (const [i, total] of [[1, 50], [2, 150], [3, 3000]]) {
+    db.prepare("INSERT INTO pets (chat_id, name, status, look, breed, created_at, updated_at) VALUES (?, 'А', 'alive', '{}', '', 0, 0)").run(-i);
+    const id = db.prepare('SELECT id FROM pets WHERE chat_id = ?').get(-i).id;
+    db.prepare('INSERT INTO clicker (pet_id, purrs, total, paw, stamina, motor, idle_at) VALUES (?, 0, ?, 0, 0, 0, 0)').run(id, total);
+  }
+  const s = purrStats(db);
+  assert.equal(s.cats, 3);
+  assert.equal(s.avg, 1067);
+  assert.equal(s.max, 3000);
+  assert.deepEqual(s.levels.slice(0, 4), [1, 1, 0, 1]);
+  assert.ok(!JSON.stringify(s).includes('-1'), 'no chat ids');
+});
