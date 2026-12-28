@@ -104,6 +104,19 @@ export async function openGallery(ctx) {
     input.click();
   }
 
+  function askPost() {
+    const text = 'Показать в группе, кто сердце дома? Бот пришлёт картинку с кошкой.';
+    const go = async (ok) => {
+      if (!ok) return;
+      try {
+        const r = await ctx.api('/api/gallery/post', { chat: ctx.chat });
+        ctx.toast(r.dev ? '(тест) Картинка готова, бот без токена её не отправил' : '📣 Отправлено в группу');
+      } catch (e) { ctx.toast(e.message); }
+    };
+    try { if (ctx.tg?.showConfirm && ctx.tg.isVersionAtLeast?.('6.2')) return ctx.tg.showConfirm(text, go); } catch {}
+    go(window.confirm(text));
+  }
+
   async function show() {
     let data;
     try { data = await ctx.api(`/api/gallery?chat=${ctx.chat}&period=${period}`); } catch (e) { ctx.toast(e.message); if (!museum) close(); return; }
@@ -148,6 +161,14 @@ export async function openGallery(ctx) {
       seg.append(b);
     }
     fit.querySelector('.layer')?.append(seg);
+    // «Поделиться в группе»: the bot posts the heart of the home with the cat nuzzling them (not for a kitten for two)
+    if (!ctx.pair && heart?.user_id) {
+      const post = document.createElement('button');
+      post.type = 'button'; post.className = 'museum-post'; post.setAttribute('aria-label', 'Поделиться в группе');
+      post.innerHTML = '<span>📣</span><small>в группу</small>';
+      post.onclick = () => askPost();
+      fit.querySelector('.layer')?.append(post);
+    }
   }
 
   try { await loadComponent(); } catch (e) { ctx.toast(e.message); close(); return; }

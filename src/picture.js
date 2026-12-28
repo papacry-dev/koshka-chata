@@ -14,6 +14,19 @@ const loadResvg = () => (lib ??= import('@resvg/resvg-js').catch((e) => {
 /** @returns {Promise<Buffer|null>} */
 export const renderPNG = (svg) => render(svg, 'png');
 
+/** Raw RGBA pixels of an SVG (for the GIF encoder), or null without resvg. @returns {Promise<{pixels: Buffer, width: number, height: number}|null>} */
+export async function renderRGBA(svg) {
+  const resvg = await loadResvg();
+  if (!resvg) return null;
+  try {
+    const img = await resvg.renderAsync(svg, { font: { loadSystemFonts: false } });
+    return { pixels: unpremultiply(img.pixels), width: img.width, height: img.height };
+  } catch (e) {
+    console.error('render', e.message);
+    return null;
+  }
+}
+
 /** A sticker: Telegram takes only WEBP for them. @returns {Promise<Buffer|null>} */
 export const renderSticker = (svg) => render(svg, 'webp');
 

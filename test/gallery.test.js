@@ -124,3 +124,25 @@ test('only someone on the wall may put their own photo into the frame; it must b
   game.setPortraitPhoto(CHAT, 2, null, 30000);
   assert.equal(game.portraitPhoto(2), null, 'back to the Telegram photo');
 });
+
+test('«поделиться в группе»: the heart of the home, once in 3 hours, never for a kitten for two', () => {
+  const { game, pet } = setup();
+  log(game, pet, 2, 'feed', 9);
+  const t = Date.now();
+  assert.equal(game.galleryPostCheck(CHAT, t).heart.name, 'Дима');
+  game.galleryPosted(CHAT, t);
+  assert.throws(() => game.galleryPostCheck(CHAT, t + 3600e3), /Снова можно через 120 мин/);
+  assert.ok(game.galleryPostCheck(CHAT, t + 3 * 3600e3 + 1));
+  const { chat } = game.createPair({ id: 11, first_name: 'Маша' });
+  assert.throws(() => game.galleryPostCheck(chat), /на двоих/);
+});
+
+test('the GIF encoder writes a looping GIF that starts and ends right', async () => {
+  const { encodeGIF } = await import('../src/gif.js');
+  const w = 20, h = 10, f = (c) => Buffer.alloc(w * h * 4, c);
+  const gif = encodeGIF([f(40), f(200), f(120)], w, h, 5);
+  assert.equal(gif.subarray(0, 6).toString(), 'GIF89a');
+  assert.equal(gif.readUInt16LE(6), w);
+  assert.equal(gif.at(-1), 0x3b);
+  assert.ok(gif.includes(Buffer.from('NETSCAPE2.0')));
+});
