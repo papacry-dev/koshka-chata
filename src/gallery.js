@@ -17,7 +17,7 @@ export const AWARDS = [
 const HEART = { kind: 'heart', emoji: '👑', title: 'Сердце дома', unit: 'дел для {кота|кошки}' };
 const COUNTED = ['warm', ...AWARDS.map((a) => a.kind)];
 const PEOPLE_MAX = 12;
-const PORTRAITS = 3;
+const WALL = ['heart', 'feed', 'pet']; // centre, left, right
 
 /** When the cat reached a stage: stages follow the weekly growth days. */
 export const stageAt = (pet, stage) => pet.hatched_at + STAGES[stage].grow * GROW_DAYS * DAY;
@@ -41,27 +41,19 @@ export function installGallery(Game) {
       }
       const people = [...byId.values()].sort((a, b) => b.total - a.total || a.user_id - b.user_id);
       const line = (award, p, n) => g(pet.gender, `${p.name} · ${award.unit}: ${n}`);
-      const shown = [];
-      if (people[0]?.total > 0) {
-        const award = { kind: HEART.kind, emoji: HEART.emoji, title: HEART.title, line: line(HEART, people[0], people[0].total) };
-        people[0].awards.push(award);
-        shown.push({ ...pick(people[0]), award });
-      }
-      const leaders = [];
       for (const a of AWARDS) {
         const best = people.reduce((top, p) => ((p.counts[a.kind] || 0) > (top?.counts[a.kind] || 0) ? p : top), null);
-        if (!best) continue;
-        const n = best.counts[a.kind];
-        const award = { kind: a.kind, emoji: a.emoji, title: a.title, line: line(a, best, n) };
-        best.awards.push(award);
-        leaders.push({ p: best, n, award });
+        if (best) best.awards.push({ kind: a.kind, emoji: a.emoji, title: a.title, line: line(a, best, best.counts[a.kind]) });
       }
-      // beside the heart: the biggest leaders among other people, one frame per person
-      for (const { p, award } of leaders.sort((a, b) => b.n - a.n)) {
-        if (shown.length >= PORTRAITS) break;
-        if (shown.some((s) => s.user_id === p.user_id)) continue;
-        shown.push({ ...pick(p), award });
-      }
+      if (people[0]?.total > 0) people[0].awards.unshift({ kind: HEART.kind, emoji: HEART.emoji, title: HEART.title, line: line(HEART, people[0], people[0].total) });
+      // Always three frames on the wall, also for a kitten for two: the heart of the home, who feeds, who strokes.
+      // One person may hang in two frames. An empty frame waits for its first carer.
+      const shown = WALL.map((kind) => {
+        const p = people.find((x) => x.awards.some((w) => w.kind === kind));
+        const meta = kind === 'heart' ? HEART : AWARDS.find((x) => x.kind === kind);
+        if (!p) return { user_id: null, name: null, award: { kind, emoji: meta.emoji, title: meta.title, line: 'Пока никто' } };
+        return { ...pick(p), award: p.awards.find((w) => w.kind === kind) };
+      });
       const album = pet.counters.album || {};
       const photos = [];
       for (let s = 1; s <= pet.stage; s++) {

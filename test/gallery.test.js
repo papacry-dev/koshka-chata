@@ -32,7 +32,7 @@ test('the gallery hangs the most caring person in the middle and the best at eac
   const [heart, ...sides] = gal.portraits;
   assert.equal(heart.name, 'Аня');
   assert.equal(heart.award.kind, 'heart');
-  assert.deepEqual(sides.map((p) => [p.name, p.award.kind]), [['Дима', 'feed'], ['Лена', 'play']]);
+  assert.deepEqual(sides.map((p) => [p.name, p.award.kind]), [['Дима', 'feed'], ['Аня', 'pet']], 'three frames: one person may hang twice');
   assert.match(sides[0].award.line, /25/);
   const anya = gal.people.find((p) => p.name === 'Аня');
   assert.equal(anya.counts.pet, 30);
@@ -78,7 +78,8 @@ test('nobody has cared yet: no portraits, still the kitten picture', () => {
   for (let i = 0; i < config.hatchWarmers; i++) game.warmEgg(CHAT, 9 + (i % 2));
   const gal = game.gallery(CHAT, 9, { period: 'week' });
   assert.equal(gal.photos.length, 1);
-  assert.ok(gal.portraits.length <= 1);
+  assert.equal(gal.portraits.length, 3, 'always three frames');
+  assert.deepEqual(gal.portraits.slice(1).map((p) => [p.user_id, p.award.line]), [[null, 'Пока никто'], [null, 'Пока никто']]);
 });
 
 test('a portrait photo comes as a data: picture and is asked from Telegram once', async () => {
@@ -94,4 +95,17 @@ test('a portrait photo comes as a data: picture and is asked from Telegram once'
   assert.equal(await avatar(4242, api, async () => null), src);
   assert.deepEqual(calls, ['getUserProfilePhotos', 'getFile']);
   assert.equal(await avatar(4343, async () => ({ photos: [] })), null, 'no photo: the frame shows the first letter');
+});
+
+test('a kitten for two also gets three frames, the same person may hang twice', () => {
+  const game = new Game(openDb(':memory:'), { notify: () => {}, edit: () => {}, react: () => {} });
+  const { chat, invite } = game.createPair({ id: 11, first_name: 'Маша' });
+  game.joinPair(invite, { id: 12, first_name: 'Дима' });
+  game.createPet(chat, 11, { random: true });
+  for (let i = 0; i < config.hatchWarmers; i++) game.warmEgg(chat, 11 + (i % 2));
+  const pet = game.getPet(chat);
+  for (let i = 0; i < 4; i++) game.db.prepare(`INSERT INTO actions (pet_id, chat_id, user_id, kind, day, month, created_at) VALUES (?, ?, 11, 'pet', 'd', 'm', ?)`).run(pet.id, chat, Date.now());
+  game.db.prepare(`INSERT INTO actions (pet_id, chat_id, user_id, kind, day, month, created_at) VALUES (?, ?, 12, 'feed', 'd', 'm', ?)`).run(pet.id, chat, Date.now());
+  const gal = game.gallery(chat, 11);
+  assert.deepEqual(gal.portraits.map((p) => [p.award.kind, p.name]), [['heart', 'Маша'], ['feed', 'Дима'], ['pet', 'Маша']]);
 });

@@ -31,15 +31,16 @@ export function openGallery(ctx) {
     return `<div class="m-ava" data-ava="${p.user_id}" style="width:${size}px;height:${size}px;background:${bg};font-size:${Math.round(size * 0.42)}px">${src ? `<img src="${src}" alt="">` : esc([...p.name][0] || '?')}</div>`;
   };
   const lamp = '<i class="m-lamp"></i><i class="m-beam"></i>';
-  const portrait = (p, big) => `<button class="m-frame${big ? ' big' : ''}" data-person="${p.user_id}">${lamp}
-    <span class="m-gilt oval"><span class="m-in">${face(p, big ? 60 : 46)}</span></span>
+  const empty = (size) => `<div class="m-ava empty" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.42)}px">?</div>`;
+  const portrait = (p, big) => `<button class="m-frame${big ? ' big' : ''}"${p.user_id ? ` data-person="${p.user_id}"` : ''}>${lamp}
+    <span class="m-gilt oval"><span class="m-in">${p.user_id ? face(p, big ? 60 : 46) : empty(big ? 60 : 46)}</span></span>
     <span class="m-plate"><b>${p.award.emoji} ${esc(p.award.title)}</b><span>${esc(p.award.line)}</span></span></button>`;
   const picture = (ph, i) => `<button class="m-frame" data-photo="${i}">${lamp}
     <span class="m-gilt"><span class="m-in m-ph" style="background:${STAGE_BG[ph.stage]}">${cat(ph.stage, ph.equipped)}</span></span>
     <span class="m-label"><b>${esc(ph.title)}</b><span>${date(ph.at)}</span></span></button>`;
 
   function speech() {
-    const heart = data?.portraits[0];
+    const heart = data?.portraits[0]?.user_id ? data.portraits[0] : null;
     if (!data) return 'Сейчас всё покажу…';
     if (!heart) return period === 'week' ? 'На этой неделе обо мне ещё никто не заботился 😿' : 'Здесь будут портреты тех, кто обо мне заботится. Покормите, погладьте — и вы на стене!';
     const tail = data.photos.length > 1 ? ' А вон я совсем {малыш|малышка} 🐾' : '';
@@ -48,7 +49,7 @@ export function openGallery(ctx) {
 
   function draw() {
     const ps = data?.portraits || [];
-    const wall = [ps[1], ps[0], ps[2]].filter(Boolean);
+    const wall = [ps[1], ps[0], ps[2]].filter(Boolean); // кормилец · сердце дома · почёсывания
     const photos = data?.photos || [];
     root.innerHTML = say(`<div class="m-wall"><div class="m-cornice"></div>
       <div class="m-top"><button class="m-back" data-x="close" aria-label="Назад">‹</button><div class="m-title"><small>галерея</small>${esc(pet.name)}</div></div>
@@ -66,7 +67,7 @@ export function openGallery(ctx) {
     root.querySelectorAll('[data-photo]').forEach((b) => { b.onclick = () => { ctx.haptic?.(); zoomPhoto(Number(b.dataset.photo)); }; });
     root.querySelectorAll('[data-person]').forEach((b) => { b.onclick = () => { ctx.haptic?.(); zoomPerson(Number(b.dataset.person)); }; });
     fit();
-    loadFaces(wall);
+    loadFaces(wall.filter((p) => p.user_id));
   }
 
   // the hall is drawn 420×900 and scaled to the screen; the sides continue the wall and the floor
