@@ -22,7 +22,7 @@ const JSON_FIELDS = ['look', 'counters', 'items', 'equipped', 'medals', 'prev_st
 const MUTABLE = ['status', 'name', 'look', 'hatched_at', 'gone_at', 'updated_at', 'hunger', 'mood', 'clean', 'energy',
   'health', 'sleep_until', 'xp', 'stage', 'branch', 'strength', 'agility', 'coins', 'counters', 'items', 'equipped',
   'medals', 'stat_month', 'mood_sum', 'clean_sum', 'stat_hours', 'prev_stats', 'alerted_sick',
-  'inv', 'toys', 'boosts', 'traits', 'offended_until', 'next_want_at', 'last_mischief', 'last_gift', 'last_nap_post', 'last_moved_at', 'gender', 'breed'];
+  'inv', 'toys', 'boosts', 'traits', 'offended_until', 'next_want_at', 'last_mischief', 'mischiefs', 'last_gift', 'last_nap_post', 'last_moved_at', 'gender', 'breed'];
 
 // Needs decay per hour (awake / asleep). clean = чистота лотка.
 const DECAY = {

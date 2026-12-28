@@ -343,8 +343,18 @@ export function installLife(Game) {
       const loss = Math.min(pet.coins, m.coins);
       pet.coins -= loss;
       pet.last_mischief = now;
+      pet.mischiefs = (pet.mischiefs || 0) + 1;
+      let found = '';
+      if (this.trait(pet, 'naughty') && pet.mischiefs % TRAIT_PERKS.naughtyEvery === 0) {
+        if (this.rnd() < 0.5) {
+          const [lo, hi] = TRAIT_PERKS.naughtyCoins;
+          const add = lo + Math.floor(this.rnd() * (hi - lo + 1));
+          pet.coins += add;
+          found = `\nЗато под диваном нашлось +${add} 🪙`;
+        } else { this.grant(pet, 'mouse'); found = '\nЗато под диваном нашлась 🐭 мышка-погремушка!'; }
+      }
       this.savePet(pet);
-      this.notify(chat.chat_id, `${m.t}\n«${voice.own('mischief', pet, this.rnd)}»${loss ? `\n\nРемонт: −${loss} 🪙 из копилки` : ''}\n\n{Ему|Ей} скучно или обидно. Поиграйте и погладьте {его|её}.`, { button: 'Помириться', pet, moment: { kind: 'mischief' } });
+      this.notify(chat.chat_id, `${m.t}\n«${voice.own('mischief', pet, this.rnd)}»${loss ? `\n\nРемонт: −${loss} 🪙 из копилки` : ''}${found ? (loss ? '' : '\n') + found : ''}\n\n{Ему|Ей} скучно или обидно. Поиграйте и погладьте {его|её}.`, { button: 'Помириться', pet, moment: { kind: 'mischief' } });
     },
 
     gift(chat, pet, now) {

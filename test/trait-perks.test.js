@@ -68,3 +68,15 @@ test('sleepy: waking up gives everyone tap energy, once per nap', () => {
   game.lifeTick(chat, game.getPet(-1), now, 3);
   assert.equal(Math.round(energy()), Math.round(low + TRAIT_PERKS.sleepyEnergy), 'not twice for one nap');
 });
+
+test('naughty: every third mischief finds coins or a toy', () => {
+  for (const [traits, finds] of [[['naughty'], [false, false, true]], [[], [false, false, false]]]) {
+    const game = setup(traits);
+    const said = [];
+    game.notify = (c, t) => { said.push(t); return true; };
+    const chat = game.db.prepare('SELECT * FROM chats WHERE chat_id = -1').get();
+    for (let i = 0; i < 3; i++) game.mischief(chat, game.getPet(-1), Date.now());
+    assert.deepEqual(said.map(t => t.includes('Зато под диваном')), finds);
+    assert.equal(game.getPet(-1).mischiefs, 3);
+  }
+});

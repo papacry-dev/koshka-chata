@@ -121,11 +121,11 @@ export const TRAITS = {
   glutton: { name: 'Обжора', emoji: '🍗', desc: 'Быстро голодает и громко об этом сообщает. За кормление +5 🪙' },
   aloof:   { name: 'Независим{ый|ая}', emoji: '😼', desc: 'Просит редко, но за отклик благодар{ен|на} вдвойне' },
   chatty:  { name: '{Болтун|Болтушка}', emoji: '💬', desc: 'Отвечает на «мяу» и «кис-кис»' },
-  naughty: { name: 'Хулиган{|ка}', emoji: '😈', desc: 'Шалит, если скучно' },
+  naughty: { name: 'Хулиган{|ка}', emoji: '😈', desc: 'Шалит, если скучно. В каждой третьей шалости находит монеты или игрушку' },
   neat:    { name: 'Чистюля', emoji: '🧼', desc: 'Не терпит грязный лоток. За уборку +5 🪙 и опыт' },
 };
 // Плюс к минусу черты: чем черта мешает, тем и платит.
-export const TRAIT_PERKS = { cuddlyCoins: 5, playfulGames: 1.5, sleepyEnergy: 20, gluttonCoins: 5, neatCoins: 5, neatXp: 10 };
+export const TRAIT_PERKS = { cuddlyCoins: 5, playfulGames: 1.5, sleepyEnergy: 20, gluttonCoins: 5, neatCoins: 5, neatXp: 10, naughtyEvery: 3, naughtyCoins: [10, 20] };
 
 // ---------- Редкость и магазин ----------
 // Повседневное есть всегда, необычное — за монетки 🪙, редкое и выше — за Telegram Stars ⭐. Чем реже, тем дороже.
