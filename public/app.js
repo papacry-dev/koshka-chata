@@ -7,6 +7,8 @@ import {
   LOOK, LOOK_LABELS, randomLook, randomName, randomGender, g, MOVE, ITEMS, SHOP_TABS, RARITY, TRAITS, WANTS, LIMITS, STAGES, HABITS, BRANCHES, GAMES, GROW_DAYS, breedInfo, FAIR_CATEGORIES, FAIR_WEIGHTS, REWARDED_GAMES_PER_DAY,
 } from './shared.js';
 import { V3_TOYS } from './wardrobe-v2/toys.js';
+import { NB_CHOICES } from './wardrobe-nb/catalog.js';
+import { nbSrc } from './wardrobe-nb/art.js';
 
 const tg = window.Telegram?.WebApp;
 const qs = new URLSearchParams(location.search);
@@ -834,6 +836,7 @@ const handlers = {
       // V3 toys (toy_01…toy_50): the one the cat played with last comes first
       if (kind === 'play') {
         const v3 = Object.entries(V3_TOYS).filter(([id]) => own(id)).map(([id, t]) => [id, { ...t, icon: `./wardrobe-v2/svg/toys/${id}.svg` }]);
+        v3.push(...NB_CHOICES.filter((x) => x.slot === 'toy' && own(x.id)).map((x) => [x.id, { name: x.name, emoji: '🧶', icon: nbSrc(x.id) }]));
         v3.sort(([a], [b]) => (b === pet.activeToy) - (a === pet.activeToy));
         list.unshift(...v3);
       }

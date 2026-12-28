@@ -1,3 +1,4 @@
+import { isNb, nbPiece } from '../wardrobe-nb/art.js'
 // Pure ESM. Runtime vector art for the 960 wearables. Static PNG/SVG thumbnails can stay lazy.
 // Wardrobe artwork. Each layer is expressed in local rig coordinates.
 function wear(section, n, v, c) {
@@ -1089,7 +1090,7 @@ export function visibleGear(eq={}){
  return visible
 }
 export function isDressed(eq={}){
- return Object.keys(eq).some(slot=>v2Key(eq[slot],slot))
+ return Object.keys(eq).some(slot=>v2Key(eq[slot],slot)||isNb(eq[slot],slot))
 }
 const cache=new Map()
 export function thumbnail(id){
@@ -1100,6 +1101,7 @@ export function thumbnail(id){
 }
 export function piece(eq,slot,look={},p={}){
  const id=eq[slot],spec=v2Key(id,slot)
+ if(isNb(id,slot))return nbPiece(id,slot)
  if(!spec)return ''
  const {section,n,v}=spec
  if(!cache.has(id)){

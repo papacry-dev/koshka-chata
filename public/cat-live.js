@@ -1,4 +1,5 @@
 import { visibleGear, piece, isDressed, gearScale, frontGear, tailoring, sleeve, stitchSleeve, v2Key } from './wardrobe-v2/render.js';
+import { isNb } from './wardrobe-nb/art.js';
 // The live cat has no dependency on the room or the DOM until mountCat().
 import { BREEDS, LOOK } from './shared.js';
 
@@ -62,7 +63,8 @@ function model(pet) {
   const width = [0, .94, .96, 1.04, 1.14][stage] *
     (branch === 'sweet' ? 1.22 : branch === 'sport' ? .89 : 1);
   const p = { ...palette(l), bare: pet.breed === 'sphynx', branch, wise: stage === 4 };
-  return { l, p, equipped, scale, head, height, width, wardrobe: isDressed(equipped), cut: tailoring(equipped.body,width), fittedNeck: !!v2Key(equipped.neck,'neck') };
+  return { l, p, equipped, scale, head, height, width, wardrobe: isDressed(equipped), cut: tailoring(equipped.body,width), fittedNeck: !!v2Key(equipped.neck,'neck'),
+    flat: isNb(equipped.body,'body') }; // flat: a one-piece picture under the forelegs, without sleeves
 }
 
 function mix(a,b,t) {
@@ -585,13 +587,15 @@ function draw(cat, weight, motion, set) {
       turn:number(turn), low, sleep,
     };
     const side=Math.min(span,1.235);
-    tr('wdBack',pose(dx-5+149*side*low,dy+(-49*low-9*sleep)*height,turn,side,bodyScale));
+    // wings and capes are symmetrical and stay behind the body; V3 bags slide aside when the cat lies down
+    if (isNb(cat.equipped.back,'back')) tr('wdBack',pose(dx,dy,turn,side,bodyScale));
+    else tr('wdBack',pose(dx-5+149*side*low,dy+(-49*low-9*sleep)*height,turn,side,bodyScale));
     tr('wdPack',pose(dx,dy,turn,side,bodyScale));
     show('wdPack',low<.44);
     tr('wdLeash',pose(dx,dy,turn,Math.min(span,1.22),bodyScale));
   }
   tr('bib',pose(hx*.27,0,tilt*.27,width,bodyScale));
-  show('bib',!cat.cut && sleep+eat<.67);
+  show('bib',!cat.cut && !cat.flat && sleep+eat<.67);
   for (const s of [-1,1]) {
     const limb=s<0 ? left : right;
     const {x,y,angle,sx,sy,px,py,wave}=limb;
@@ -703,7 +707,7 @@ export const EMOTIONS = {
 /** emo: one of EMOTIONS, drawn over the pose; may also come as pet.emotion. */
 export function catSVG(pet, state = poseFor(pet), prefix = 'live', emo = pet.emotion ?? null) {
   const cat = model(pet);
-  const { l, p, equipped, scale, cut } = cat;
+  const { l, p, equipped, scale, cut, flat } = cat;
   const E = emo ? EMOTIONS[emo] : null;
   if (E) state = E.base;
   const attrs = {};
@@ -724,9 +728,9 @@ export function catSVG(pet, state = poseFor(pet), prefix = 'live', emo = pet.emo
       <ellipse data-part="shadow" cy="-2" rx="110" ry="19" fill="url(#@shadow)"/>
       ${front ? '' : tail(l,p)}
       ${torso(l,p)}${cat.wardrobe ? '<g data-part="wdBack">'+piece(equipped,'back')+'</g>' : ''}
-      ${cut ? bib(p)+frontGear(equipped,'coat')+sleeve(cut,-1,'shoulder')+sleeve(cut,1,'shoulder') : ''}
-      ${ask ? '' : leg(l,p,-1,cut)}${leg(l,p,1,cut)}${cut ? '' : bib(p)}
-      ${cat.wardrobe ? frontGear(equipped,cut?'hook':'all') : ''}${face(l,p,equipped)}
+      ${cut ? bib(p)+frontGear(equipped,'coat')+sleeve(cut,-1,'shoulder')+sleeve(cut,1,'shoulder') : flat ? bib(p)+frontGear(equipped,'coat') : ''}
+      ${ask ? '' : leg(l,p,-1,cut)}${leg(l,p,1,cut)}${cut || flat ? '' : bib(p)}
+      ${cat.wardrobe ? frontGear(equipped,cut||flat?'hook':'all') : ''}${face(l,p,equipped)}
       ${ask ? leg(l,p,-1,cut) : ''}
       ${front ? tail(l,p) : ''}
       <ellipse class="cat-hit" data-part="target" fill="transparent" cy="-60" rx="73" ry="66"/>

@@ -23,6 +23,8 @@
  * Отдельный маршрут play: (game) => startGame(game) не менять.
  */
 
+import { isNbToy, nbSrc } from '../wardrobe-nb/art.js';
+
 // Виды движения для toy_01 … toy_50, по порядку. Игровые свойства остаются в ITEMS.
 const actions = [
   'roll', 'swat', 'pounce', 'bounce', 'cuddle', 'bounce', 'chase', 'hide', 'pounce', 'roll',
@@ -31,6 +33,8 @@ const actions = [
   'bounce', 'hide', 'chase', 'puzzle', 'swat', 'pounce', 'cuddle', 'roll', 'hide', 'bounce',
   'puzzle', 'pounce', 'swat', 'chase', 'roll', 'swat', 'cuddle', 'bounce', 'puzzle', 'hide',
 ];
+
+const nbActions = ['swat', 'bounce', 'cuddle', 'pounce', 'chase']; // nb_toy_01 … nb_toy_50, по кругу
 
 const transforms = {
   roll:    ['rotate(0deg)', 'rotate(-72deg)', 'rotate(0deg)'],
@@ -44,7 +48,7 @@ const transforms = {
 };
 
 function valid(id) {
-  return typeof id === 'string' && /^toy_(?:0[1-9]|[1-4][0-9]|50)$/.test(id);
+  return isNbToy(id) || typeof id === 'string' && /^toy_(?:0[1-9]|[1-4][0-9]|50)$/.test(id);
 }
 
 function owned(toys, id) {
@@ -101,7 +105,7 @@ export function mountToyScene(host) {
     }
     // 1,34 с — тот же период, что у reach в cat-live.js и room-nudge в room.css.
     // Саму длительность игры задаёт уже существующий REACTIONS.play.
-    const action = actions[Number(id.slice(4)) - 1];
+    const action = isNbToy(id) ? nbActions[(Number(id.slice(-2)) - 1) % nbActions.length] : actions[Number(id.slice(4)) - 1];
     image.style.transformOrigin = action === 'roll' ? '50% 52%' : '50% 90%';
     try {
       motion = image.animate(transforms[action].map(transform => ({ transform })), {
@@ -154,7 +158,7 @@ export function mountToyScene(host) {
       if (image === node) clear(); // До смены выбора оставляем исходный клубок.
     };
     svg.appendChild(node);
-    node.setAttribute('href', new URL('./svg/toys/' + id + '.svg', import.meta.url).href);
+    node.setAttribute('href', isNbToy(id) ? nbSrc(id) : new URL('./svg/toys/' + id + '.svg', import.meta.url).href);
   }
 
   function pause(value) {

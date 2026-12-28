@@ -12,6 +12,10 @@
 Гардероб V3 (960 вещей `<раздел>_<NN>_0<цвет>` и 50 игрушек `toy_NN`) не пишется в `ITEMS`: таблица для сервера
 `src/wardrobe-v3-items.json` (`src/wardrobe-v3.js`), рисунок `public/wardrobe-v2/render.js`, примерочная `public/wardrobe-v2/shop.js`.
 Продажу выключает `WARDROBE_V3=0`, выданные вещи при этом остаются.
+
+Вещи-картинки (320 вещей `nb_<раздел>_<NN>` и 50 игрушек `nb_toy_<NN>`) стоят рядом с V3 в тех же разделах: таблица для сервера
+`src/wardrobe-nb-items.json`, картинки, названия и место на кошке в `public/wardrobe-nb/` (`catalog.js`). Цена записана
+в обоих файлах, `npm run check` сверяет их. В картинки для чата файл вставляет `src/picture.js`. Продажу выключает `WARDROBE_NB=0`.
 | `tray` | `dirt` (меньше 1 пачкается реже) | |
 | `boost` | `days` | эффект писать самому: `this.boostActive(pet, '<id>')`; `dirtMult` знает только `silica` |
 | `home` | | эффект писать самому: `this.has(pet, '<id>')` в `applyDecay` или `mischief` |

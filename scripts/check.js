@@ -201,6 +201,27 @@ export function checkWardrobe(items, art, toySvg) {
   return { errors, notes: [] };
 }
 
+/** The Nano Banana pack: the server table, the shop catalogue and the PNG files must agree. png(id) → Buffer or null. */
+export function checkNb(items, { BOXES, NB_CHOICES }, png) {
+  const errors = [];
+  const need = (ok, msg) => { if (!ok) errors.push(msg); };
+  const all = Object.entries(items);
+  need(all.filter(([, x]) => x.kind === 'wear').length === 320 && all.filter(([, x]) => x.kind === 'toy').length === 50, 'wardrobe-nb: 320 wearables and 50 toys expected');
+  need(NB_CHOICES.length === all.length, 'wardrobe-nb: the catalogue and the server table differ in size');
+  const shown = new Map(NB_CHOICES.map((x) => [x.id, x]));
+  for (const [id, x] of all) {
+    const at = `wardrobe-nb ${id}`, c = shown.get(id);
+    const [cur, n] = x.price?.coins ? ['coins', x.price.coins] : ['stars', x.price?.stars];
+    need(/^nb_[a-z]+_\d\d$/.test(id) && x.name && x.emoji, `${at}: bad id, name or emoji`);
+    need(V3_PRICES[cur].includes(n), `${at}: price ${n} ${cur} is not in the price table`);
+    need(c && c.name === x.name && c.price === n && c.currency === (cur === 'coins' ? 'coins' : 'XTR'), `${at}: the catalogue shows another name or price`);
+    if (x.kind === 'wear') need(WEAR_SLOTS.includes(x.slot) && c?.slot === x.slot && BOXES[id]?.length === 4 && BOXES[id].every(isNum), `${at}: slot or box is broken`);
+    else need(x.uses === 0 && isNum(x.mood), `${at}: toy needs uses and mood`);
+    need(png(id)?.subarray(1, 4).toString() === 'PNG', `${at}: PNG missing`);
+  }
+  return errors;
+}
+
 // ---------- secrets ----------
 const SECRETS = [
   /(?<!\d)\d{8,10}:[A-Za-z0-9_-]{35}/, // Telegram bot token
@@ -234,6 +255,8 @@ async function main() {
     const items = JSON.parse(fs.readFileSync(path.join(ROOT, 'src/wardrobe-v3-items.json'), 'utf8'));
     const toySvg = (id) => { try { return fs.readFileSync(path.join(ROOT, 'public/wardrobe-v2/svg/toys', `${id}.svg`), 'utf8'); } catch { return null; } };
     ({ errors: results.wardrobe, notes } = checkWardrobe(items, await import(pathToFileURL(path.join(ROOT, 'public/wardrobe-v2/render.js'))), toySvg));
+    const png = (id) => { try { return fs.readFileSync(path.join(ROOT, 'public/wardrobe-nb', `${id}.png`)); } catch { return null; } };
+    results.wardrobe.push(...checkNb(JSON.parse(fs.readFileSync(path.join(ROOT, 'src/wardrobe-nb-items.json'), 'utf8')), await import(pathToFileURL(path.join(ROOT, 'public/wardrobe-nb/catalog.js'))), png));
   }
   let failed = 0;
   for (const [name, errors] of Object.entries(results)) {

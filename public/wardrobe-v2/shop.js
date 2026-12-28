@@ -2,9 +2,14 @@
    the game passes in (`actions`): this module itself never calls payment, inventory or bot APIs. */
 import { mountCat } from '../cat-live.js';
 import { visibleGear, thumbnail } from './render.js';
-import { choices, categories } from './preview-data.js';
+import { choices as v3Choices, categories } from './preview-data.js';
+import { NB_CHOICES } from '../wardrobe-nb/catalog.js';
+import { nbSrc } from '../wardrobe-nb/art.js';
 import { LOOKS } from './looks.js';
 import { ITEMS } from '../shared.js';
+
+const choices=[...NB_CHOICES,...v3Choices]; // the new pictures come first in every section
+const isNbId=id=>id.startsWith('nb_');
 
 // Price pictures instead of «мон.» and a black «★»: a gold coin and a Telegram-style gold star.
 const COIN='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="17" r="14" fill="#c8811c"/><circle cx="16" cy="15" r="14" fill="#ffc83a"/><circle cx="16" cy="15" r="10.5" fill="#ffdc6a" stroke="#e39b22" stroke-width="2"/><path d="M11 12.5c0-2 2.3-3.4 5-3.4s5 1.4 5 3.4" fill="none" stroke="#fff3b8" stroke-width="2.2" stroke-linecap="round"/><path d="M16 10.5v9" stroke="#d48a1d" stroke-width="2.6" stroke-linecap="round"/></svg>');
@@ -64,7 +69,7 @@ export function mountWardrobePreview(target,own,close,actions={}){
  const priceOf=x=>!x.price?add('span','Игрушка'):price(x.price,x.currency);
  const image=x=>{
    const n=add('img');n.alt='';n.loading='lazy';
-   n.src=x.slot==='toy'?new URL('./svg/toys/'+x.id+'.svg',import.meta.url).href:
+   n.src=isNbId(x.id)?nbSrc(x.id):x.slot==='toy'?new URL('./svg/toys/'+x.id+'.svg',import.meta.url).href:
      'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(thumbnail(x.id));
    return n;
  };
@@ -111,7 +116,7 @@ export function mountWardrobePreview(target,own,close,actions={}){
    if(deal.hidden)return;
    const x=picked,owned=has(x),row=add('div','','row');
    if(preset){deal.append(add('b','Это образ из галереи: здесь только примерка. Вернитесь к своему питомцу, чтобы купить.'));return}
-   if(x.slot==='toy'){
+   if(x.slot==='toy'&&(owned||!x.price)){
      if(!owned){deal.append(add('b',x.name),add('span',actions.devToys?'В DEV игрушки выдаёт кнопка «Все игрушки».':'Скоро в магазине'))}
      else{
        const on=pet.activeToy===x.id,b=add('button',on?'Играет с ней':'Играть с этой игрушкой',on?'':'buy');
@@ -126,8 +131,8 @@ export function mountWardrobePreview(target,own,close,actions={}){
    const replaced=pet.equipped?.[x.slot]&&!worn?nameOf(pet.equipped[x.slot]):null;
    const hidden=Object.keys(pet.equipped||{}).filter(k=>visibleGear({...pet.equipped,[x.slot]:x.id})[k]===undefined&&k!==x.slot)
      .map(k=>nameOf(pet.equipped[k]));
-   const blocked=visibleGear({...pet.equipped,[x.slot]:x.id})[x.slot]!==x.id;
-   const art=x.slot==='toy'||thumbnail(x.id);
+   const blocked=x.slot!=='toy'&&visibleGear({...pet.equipped,[x.slot]:x.id})[x.slot]!==x.id;
+   const art=x.slot==='toy'||isNbId(x.id)||thumbnail(x.id);
    {const head=add('b');head.append(x.name+' · ',priceOf(x),' → '+pet.name);deal.append(head)}
    if(replaced)deal.append(add('div','Заменит: '+replaced));
    if(hidden.length)deal.append(add('div','Скроет под костюмом: '+hidden.join(', ')));
