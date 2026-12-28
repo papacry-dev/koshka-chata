@@ -1,7 +1,7 @@
 // «Живая кошка»: желания с «мяу» в чате, сон, шалости, подарки, реакции на сообщения.
 import { tx } from './db.js';
 import { HOUR, DAY, dayKey, WANTS_PER_DAY, POTTY_DIRT } from './config.js';
-import { WANTS, ITEMS, g, WANT_COINS } from '../public/shared.js';
+import { WANTS, ITEMS, g, WANT_COINS, TRAIT_PERKS } from '../public/shared.js';
 import { fail, clamp, pick } from './util.js';
 import * as voice from './voice.js';
 
@@ -159,7 +159,7 @@ export function installLife(Game) {
         const aloof = this.trait(pet, 'aloof') ? 2 : 1;
         // every responder gets a share of love
         this.addAffinity(chatId, userId, first ? 8 : 5);
-        pet.coins += WANT_COINS;
+        pet.coins += WANT_COINS + (this.trait(pet, 'cuddly') ? TRAIT_PERKS.cuddlyCoins : 0);
         this.addXp(pet, 5);
         if (w.kind === 'cuddle' || w.kind === 'praise') pet.mood = clamp(pet.mood + 5 * aloof);
         this.logAction(pet, userId, `want`, w.kind);
@@ -168,9 +168,9 @@ export function installLife(Game) {
           const now = Date.now();
           if (!viaApp) {
             switch (w.kind) {
-              case 'food': this.applyFood(pet, ITEMS.kibble); pet.mood = clamp(pet.mood + 5); break;
+              case 'food': this.applyFood(pet, ITEMS.kibble); pet.mood = clamp(pet.mood + 5); if (this.trait(pet, 'glutton')) pet.coins += TRAIT_PERKS.gluttonCoins; break;
               case 'play': pet.mood = clamp(pet.mood + 15 * aloof); pet.energy = clamp(pet.energy - 8); pet.agility = clamp(pet.agility + 0.2); break;
-              case 'litter': pet.clean = 100; pet.counters.wash = (pet.counters.wash || 0) + 1; break;
+              case 'litter': pet.clean = 100; pet.counters.wash = (pet.counters.wash || 0) + 1; this.neatBonus(pet); break;
               default: break;
             }
           }
@@ -265,6 +265,13 @@ export function installLife(Game) {
         return;
       }
       const asleep = now < pet.sleep_until;
+
+      // --- a sleepy cat wakes up rested and shares it: +energy for everyone's taps, once per nap
+      if (!asleep && pet.sleep_until && c.wokeAt !== pet.sleep_until && this.trait(pet, 'sleepy')) {
+        c.wokeAt = pet.sleep_until;
+        this.boostTapEnergy(pet, TRAIT_PERKS.sleepyEnergy, now);
+        this.savePet(pet);
+      }
 
       // --- sleep: cats nap a lot, mostly at night
       if (!asleep && !open && now - pet.sleep_until > 45 * MIN) {

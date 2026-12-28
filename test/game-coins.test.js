@@ -19,6 +19,7 @@ function setup() {
   game.touchMember(-1, { id: 2, first_name: 'Дима' });
   game.createPet(-1, 1, { name: 'Пельмень', look: { fur: '#f39a4c' } });
   for (let i = 1; i <= config.hatchWarmers; i++) game.warmEgg(-1, i);
+  game.db.prepare("UPDATE pets SET traits = '[]' WHERE chat_id = -1").run(); // a playful cat pays more
   return game;
 }
 const play = (game, score) => {
