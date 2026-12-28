@@ -2,6 +2,7 @@
 // the cat and reports strokes. Nothing here writes game state.
 import { mountCat, poseFor, emotionFor, REACTIONS } from './cat-live.js';
 import { ITEMS, breedInfo } from './shared.js';
+import { mountToyScene } from './wardrobe-v2/toy-scene.js';
 
 const number = n => Math.round(n * 100) / 100;
 const lerp = (a,b,t) => a + (b-a)*t;
@@ -478,6 +479,8 @@ const requests = {
 
 export function mountRoom(host, initial, options) {
   host.innerHTML = scene;
+  const floor = mountToyScene(host);
+  let playedToy;
   const find = selector => host.querySelector(selector);
   decorate(find);
   let pet = initial, inventory, actor, clock, timer, action, until, remaining;
@@ -485,13 +488,14 @@ export function mountRoom(host, initial, options) {
     const state = poseFor(pet, action);
     actor.update(pet, state, emotionFor(pet, action));
     host.dataset.mood = state;
+    floor.update(pet, state, playedToy);
     const speech = state === 'want' ? requests[pet.want.kind] : null;
     const text = speech || lines[state];
     if (find('.room-speech span').textContent !== text) find('.room-speech span').textContent = text;
     host.classList.toggle('show-tray', action === 'litter' || (pet.clean <= 25 && state !== 'play'));
     host.classList.toggle('sweeping', action === 'litter');
   }
-  function update(next, reaction) {
+  function update(next, reaction, item) {
     pet = next;
     // Reserve space above the ears for the speech bubble even in large breeds.
     const big = pet.big || breedInfo(pet.breed).big || 1;
@@ -508,6 +512,7 @@ export function mountRoom(host, initial, options) {
     const portion = pet.hunger < 25 ? 0 : Math.min(1,pet.hunger/95);
     find('.portion').style.transform = `scale(.93,${portion})`;
     if (REACTIONS[reaction]) {
+      playedToy = reaction === 'play' ? item : undefined;
       action = reaction;
       remaining = REACTIONS[action].duration;
       scheduleReset();
@@ -534,6 +539,7 @@ export function mountRoom(host, initial, options) {
     try {
       host.classList.toggle('paused', document.hidden);
       actor.pause(document.hidden);
+      floor.pause(document.hidden);
       if (document.hidden) {
         if (action) remaining = Math.max(0,until-performance.now());
       } else {
@@ -546,6 +552,7 @@ export function mountRoom(host, initial, options) {
     document.removeEventListener('visibilitychange',visibility);
     clearTimeout(clock);
     clearTimeout(timer);
+    floor.destroy();
     actor?.destroy();
     host.parentElement?.style.removeProperty('--growth');
     host.replaceChildren();

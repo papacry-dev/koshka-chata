@@ -3,6 +3,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { config } from './config.js';
 import { CARE_KINDS, CARE_PURRS, REWARDED_GAMES_PER_DAY } from '../public/shared.js';
+import { fromOldWardrobe } from './wardrobe-v3.js';
 
 export function openDb(file = config.dbPath) {
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -184,7 +185,7 @@ export function openDb(file = config.dbPath) {
       user_id INTEGER NOT NULL,
       item TEXT NOT NULL,
       stars INTEGER NOT NULL,
-      status TEXT NOT NULL DEFAULT 'pending', -- pending | paid
+      status TEXT NOT NULL DEFAULT 'pending', -- pending | paid | review (paid, nothing granted: refund)
       charge_id TEXT,
       created_at INTEGER NOT NULL,
       paid_at INTEGER
@@ -269,6 +270,7 @@ export function openDb(file = config.dbPath) {
   addColumn('pets', 'breed', "TEXT NOT NULL DEFAULT ''");
   addColumn('pets', 'mischiefs', 'INTEGER NOT NULL DEFAULT 0'); // for the naughty perk: every third one finds something
   addColumn('wants', 'messages', "TEXT NOT NULL DEFAULT '[]'");
+  addColumn('purchases', 'pet_id', 'INTEGER'); // which cat the order is for: a payment never goes to another cat
   addColumn('chats', 'kind', "TEXT NOT NULL DEFAULT 'group'"); // group | pair («котёнок на двоих»)
   addColumn('chats', 'invite', 'TEXT');
   // daily ration of the bot's own posts (game.takePost)
@@ -281,10 +283,32 @@ export function openDb(file = config.dbPath) {
   addColumn('feedback', 'status', "TEXT NOT NULL DEFAULT ''"); // the author's decision, see STATUSES in wishes.js
   addColumn('clicker_users', 'care', 'INTEGER NOT NULL DEFAULT 0'); // purrs for the care given before tapping existed
   creditOldCare(db);
+  moveToWardrobeV3(db);
   return db;
 }
 
 /** Everything people did for the cat before the clicker becomes purrs once, by the same rule as in creditCare. */
+/** Once: things bought in the PR #23 wardrobe become the same V3 things (owned, worn, and invoices not yet paid). */
+function moveToWardrobeV3(db) {
+  tx(db, () => {
+    if (db.prepare(`SELECT 1 FROM kv WHERE k = 'wardrobe_v3_ids'`).get()) return;
+    const save = db.prepare('UPDATE pets SET items = ?, equipped = ? WHERE id = ?');
+    let moved = 0;
+    for (const p of db.prepare(`SELECT id, gender, items, equipped FROM pets WHERE items LIKE '%"w\\_%' ESCAPE '\\' OR equipped LIKE '%"w\\_%' ESCAPE '\\'`).all()) {
+      const items = JSON.parse(p.items || '[]'), equipped = JSON.parse(p.equipped || '{}');
+      const next = [...new Set(items.map((id) => fromOldWardrobe(id, p.gender) || id).filter((id) => !/^w_/.test(id)))];
+      const worn = Object.fromEntries(Object.entries(equipped).map(([slot, id]) => [slot, fromOldWardrobe(id, p.gender) || id]).filter(([, id]) => !/^w_/.test(id)));
+      save.run(JSON.stringify(next), JSON.stringify(worn), p.id);
+      moved++;
+    }
+    for (const r of db.prepare(`SELECT p.id, p.item, c.gender FROM purchases p LEFT JOIN pets c ON c.chat_id = p.chat_id AND c.status != 'gone' WHERE p.status = 'pending' AND p.item LIKE 'w\\_%' ESCAPE '\\'`).all()) {
+      const to = fromOldWardrobe(r.item, r.gender || 'f');
+      if (to) db.prepare('UPDATE purchases SET item = ? WHERE id = ?').run(to, r.id);
+    }
+    db.prepare(`INSERT INTO kv (k, v) VALUES ('wardrobe_v3_ids', ?)`).run(String(moved));
+  });
+}
+
 function creditOldCare(db) {
   tx(db, () => {
     if (db.prepare(`SELECT 1 FROM kv WHERE k = 'clicker_old_care'`).get()) return;

@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { WEAR_SLOTS, SECTIONS, parseWardrobeId } from '../public/wardrobe.js';
+const WEAR_SLOTS = ['head', 'neck', 'face', 'body', 'chest', 'back', 'leash'];
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const git = (root, ...args) => execFileSync('git', ['-C', root, 'ls-files', '-z', ...args], { encoding: 'utf8' }).split('\0').filter(Boolean);
@@ -122,9 +122,7 @@ export function checkData(data, sources) {
     if (it.kind === 'boost') need(it.days > 0, `${at}: boost needs days`);
     if (it.kind === 'wear') {
       need(WEAR_SLOTS.includes(it.slot), `${at}: wear slot must be ${WEAR_SLOTS.join('/')}`);
-      const w = id.startsWith('w_') && parseWardrobeId(id);
-      if (id.startsWith('w_')) need(w && SECTIONS[w.section].slot === it.slot, `${at}: not a wardrobe id or wrong slot (w_<section>_<NN>_<c>)`);
-      else need(sources['public/cat-live.js']?.includes(`case '${id}':`), `${at}: not drawn — no case '${id}' in public/cat-live.js`);
+      need(sources['public/cat-live.js']?.includes(`case '${id}':`), `${at}: not drawn — no case '${id}' in public/cat-live.js`);
     }
   }
   for (const id of refs(/(?:this\.has\(pet, |this\.grant\(pet, |ITEMS\[)'(\w+)'/g).concat(refs(/ITEMS\.(\w+)/g))) need(ITEMS[id], `src/ refers to a missing item «${id}»`);
@@ -172,52 +170,35 @@ export function checkData(data, sources) {
   return errors;
 }
 
-// ---------- wardrobe ----------
-const GENDERS = ['m', 'f', 'n', 'pl'];
-const COLOR_KEYS = ['base', 'light', 'dark', 'ink', 'accent', 'accentInk'];
+// ---------- wardrobe (V3: src/wardrobe-v3-items.json, art in public/wardrobe-v2/) ----------
+const V3_PRICES = { coins: [30, 60, 100, 180], stars: [5, 15, 29, 59, 99] };
 
-/**
- * w: public/wardrobe.js (or a fixture with the same exports). Returns { errors, notes }:
- * errors for a broken model or price table, notes for how much art is still missing (not an error).
- */
-export function checkWardrobe(w) {
-  const { SECTIONS: sections, SECTION_MODELS, PRICES, MODELS_PER_SECTION, COLORS_PER_MODEL, wardrobeSVG, wardrobeId } = w;
+/** items: the V3 table; art: public/wardrobe-v2/render.js; toySvg(id) → the toy's SVG text or null. Returns { errors, notes }. */
+export function checkWardrobe(items, art, toySvg) {
   const errors = [];
-  const notes = [];
   const need = (ok, msg) => { if (!ok) errors.push(msg); };
-  need(PRICES.length === MODELS_PER_SECTION, `wardrobe: PRICES must have ${MODELS_PER_SECTION} entries`);
-  PRICES.forEach((p, i) => need((i < 4 ? p.coins : p.stars) > 0, `wardrobe: PRICES[${i}] must be ${i < 4 ? 'coins' : 'stars'}`));
-  for (const section of Object.keys(sections)) {
-    const models = SECTION_MODELS[section];
-    const file = `public/wear/${section}.js`;
-    models.forEach((m, i) => {
-      const at = `${file} MODELS[${i}] (${String(i + 1).padStart(2, '0')})`;
-      if (!m || typeof m.draw !== 'function' || typeof m.name !== 'string' || !m.name) { errors.push(`${at}: name and draw(c, uid) are required`); return; }
-      need(GENDERS.includes(m.gender), `${at} «${m.name}»: gender must be ${GENDERS.join('/')}`);
-      const colors = Array.isArray(m.colors) ? m.colors : [];
-      need(colors.length === COLORS_PER_MODEL, `${at} «${m.name}»: needs exactly ${COLORS_PER_MODEL} colours, has ${colors.length}`);
-      colors.forEach((c, k) => {
-        const where = `${at} «${m.name}» colour ${k + 1}`;
-        need(c && COLOR_KEYS.every((key) => typeof c[key] === 'string' && c[key]), `${where}: palette needs ${COLOR_KEYS.join(', ')}`);
-        need(typeof c?.name?.[m.gender] === 'string' && c.name[m.gender], `${where}: no colour name for gender «${m.gender}»`);
-        const uid = `chk${i}x${k}-`;
-        let svg;
-        try { svg = m.draw(c, uid); } catch (e) { errors.push(`${where}: draw throws: ${e.message}`); return; }
-        if (typeof svg !== 'string' || !svg.trim()) { errors.push(`${where}: draw must return a non-empty SVG string`); return; }
-        need(wardrobeSVG(wardrobeId(section, i + 1, k + 1), uid) === svg, `${where}: draw is not pure (two calls differ)`);
-        need(!svg.includes('@'), `${where}: no '@' in the SVG (the cat uses it for its own ids)`);
-        need(!/NaN|undefined|\[object/.test(svg), `${where}: NaN/undefined in the SVG`);
-        const ids = [...svg.matchAll(/\bid="([^"]+)"/g)].map((x) => x[1]);
-        for (const id of ids) need(id.startsWith(uid), `${where}: id «${id}» must start with uid`);
-        for (const [, ref] of svg.matchAll(/(?:url\(#|href="#)([^)"]+)/g)) need(ids.includes(ref), `${where}: refers to #${ref}, not its own id`);
-      });
-    });
-    const drafts = models.filter((m) => m?.draft).length;
-    if (models.length < MODELS_PER_SECTION || drafts) {
-      notes.push(`${section}: ${models.length}/${MODELS_PER_SECTION} models${models.length < MODELS_PER_SECTION ? `, ${MODELS_PER_SECTION - models.length} missing` : ''}${drafts ? `, ${drafts} draft` : ''}`);
+  const all = Object.entries(items);
+  need(all.filter(([, x]) => x.kind === 'wear').length === 960, 'wardrobe: 960 wearables expected');
+  need(all.filter(([, x]) => x.kind === 'toy').length === 50, 'wardrobe: 50 toys expected');
+  for (const [id, x] of all) {
+    const at = `wardrobe ${id}`;
+    need(['any', 'm', 'f'].includes(x.gender), `${at}: gender must be any/m/f`);
+    need(x.name && x.emoji, `${at}: name and emoji are required`);
+    if (x.kind === 'toy') {
+      need(/^toy_\d\d$/.test(id) && x.action && isNum(x.mood), `${at}: toy needs action and mood`);
+      const svg = toySvg(id);
+      need(svg && /^<svg/.test(svg.trim()) && !/<script|href\s*=\s*"(?!#)|NaN|undefined/i.test(svg), `${at}: toy SVG missing or unsafe`);
+      continue;
     }
+    need(x.kind === 'wear' && WEAR_SLOTS.includes(x.slot), `${at}: wear slot must be ${WEAR_SLOTS.join('/')}`);
+    need(art.v2Key(id, x.slot), `${at}: id does not match its slot`);
+    const [cur, n] = x.price?.coins ? ['coins', x.price.coins] : ['stars', x.price?.stars];
+    need(V3_PRICES[cur].includes(n), `${at}: price ${n} ${cur} is not in the price table`);
+    let svg = '';
+    try { svg = art.thumbnail(id); } catch (e) { errors.push(`${at}: thumbnail throws: ${e.message}`); continue; }
+    need(svg && !/NaN|undefined|\[object/.test(svg), `${at}: thumbnail empty or broken`);
   }
-  return { errors, notes };
+  return { errors, notes: [] };
 }
 
 // ---------- secrets ----------
@@ -250,7 +231,9 @@ async function main() {
   if (!results.syntax.length) {
     results.forms = checkForms(read(game));
     results.data = checkData(await import(pathToFileURL(path.join(ROOT, 'public/shared.js'))), read(game));
-    ({ errors: results.wardrobe, notes } = checkWardrobe(await import(pathToFileURL(path.join(ROOT, 'public/wardrobe.js')))));
+    const items = JSON.parse(fs.readFileSync(path.join(ROOT, 'src/wardrobe-v3-items.json'), 'utf8'));
+    const toySvg = (id) => { try { return fs.readFileSync(path.join(ROOT, 'public/wardrobe-v2/svg/toys', `${id}.svg`), 'utf8'); } catch { return null; } };
+    ({ errors: results.wardrobe, notes } = checkWardrobe(items, await import(pathToFileURL(path.join(ROOT, 'public/wardrobe-v2/render.js'))), toySvg));
   }
   let failed = 0;
   for (const [name, errors] of Object.entries(results)) {

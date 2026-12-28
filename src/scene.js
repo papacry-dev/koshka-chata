@@ -1,6 +1,7 @@
 // Picture for a chat message: this very cat, in the room, at this moment.
 // sceneSVG(pet, moment) is pure (same input → same string) and has no <text>: the server needs no fonts.
 import { catSVG, emotionFor } from '../public/cat-live.js';
+import { isDressed } from '../public/wardrobe-v2/render.js';
 
 export const W = 1280;
 export const H = 720;
@@ -263,6 +264,6 @@ export function stickerSVG(pet, moment = {}) {
   const emo = emotionFor({ ...cat, want: true }) ?? 'want';
   return catSVG(cat, 'want', 'st', moment.want === 'food' && emo === 'want' ? 'hungry' : emo)
     .replace(/<ellipse[^>]*aura\)"\/>/, '') // the old cat's glow is a square once cropped
-    .replace(/viewBox="[^"]*"/, cat.sleeping ? 'viewBox="-215 -330 430 430"' : 'viewBox="-170 -385 340 340"')
+    .replace(/viewBox="[^"]*"/, isDressed(cat.equipped) ? 'viewBox="-205 -360 410 410"' : cat.sleeping ? 'viewBox="-215 -330 430 430"' : 'viewBox="-170 -385 340 340"')
     .replace('<svg ', `<svg width="${STICKER}" height="${STICKER}" `);
 }
