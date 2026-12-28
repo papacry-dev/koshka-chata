@@ -474,6 +474,7 @@ function petTab() {
     ${act('litter', '🧹', 'Лоток', lim.litter, pet.clean < 30)}
   </div>
   <p class="muted center" style="margin:-4px 0 12px">${pet.sleeping ? '{Спящего|Спящую} не кормят и не зовут играть. Погладить можно — но может проснуться 😾' : 'У каждого свои лимиты в день — заботьтесь всем чатом 💛'}</p>
+  <button class="btn secondary block" style="margin-bottom:12px" data-a="gallery">🖼️ Галерея {котика|кошечки}</button>
   ${pet.health < 70 ? `<div class="heal-banner"><span>${pet.health < 35 ? '🤒 {Кот болеет|Кошка болеет}!' : '🤧 {Коту|Кошке} нездоровится'} Нужны лекарства от разных людей</span><button class="btn small" data-a="act" data-v="heal" ${lim.heal ? '' : 'disabled'}>💊 ${lim.heal}/${LIMITS.heal}</button></div>` : ''}
   <div class="card"><div class="needs">
     ${[['hunger', '🍗 Сытость'], ['mood', '😸 Настроение'], ['clean', '🚽 Лоток'], ['energy', '⚡ Энергия']].map(([k, l]) => `<div class="need"><div class="lbl"><span>${l}</span><span>${Math.round(pet[k])}</span></div>${bar(pet[k], needColor(pet[k]))}</div>`).join('')}
@@ -490,7 +491,6 @@ function petTab() {
     <p class="grow-note">🌱 Растёт каждые ${GROW_DAYS} дней — открываются новые игры, вещи и привычки</p>
   </div>
   <button class="btn secondary block" style="margin-bottom:12px" data-a="tab" data-v="games">🎮 Мини-игры с {котиком|кошечкой}</button>
-  <button class="btn secondary block" style="margin-bottom:12px" data-a="gallery">🖼️ Галерея {котика|кошечки}</button>
   ${favorites.length ? `<div class="card"><h3>💞 Кого больше всех любит ${esc(pet.name)}</h3><ul class="lb">${favorites.map((f, i) => `<li class="${f.user_id === S.me.user.id ? 'me' : ''}"><span class="pos">${['😻', '😺', '🐱'][i]}</span><span class="name">${esc(f.name)}</span><span class="sc">${f.affinity} 💗</span></li>`).join('')}</ul><p class="muted" style="margin:6px 0 0">Любовь растёт от заботы и откликов на «мяу». Любимчикам {кот|кошка} чаще приносит подарки</p></div>` : ''}
   ${habitsCard(pet)}
   ${historyCard()}

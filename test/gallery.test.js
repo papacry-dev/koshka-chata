@@ -63,6 +63,10 @@ test('pictures: one per stage reached, dated by the growth day, in the clothes w
   pet.equipped = {};
   game.savePet(pet);
   assert.deepEqual(game.gallery(CHAT, 1).photos[2].equipped, { neck: 'scarf' }, 'the picture keeps its clothes');
+  delete pet.counters.album[2];
+  pet.equipped = { head: 'bow' };
+  game.savePet(pet);
+  assert.deepEqual(game.gallery(CHAT, 1).photos[1].equipped, { head: 'bow' }, 'a stage the album missed wears today\'s clothes');
 });
 
 test('nobody has cared yet: no portraits, still the kitten picture', () => {

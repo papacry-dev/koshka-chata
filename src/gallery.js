@@ -69,8 +69,8 @@ export function installGallery(Game) {
           stage: s,
           at: stageAt(pet, s),
           title: g(pet.gender, `${STAGES[s].name} ${pet.name}`),
-          // a stage the album missed (cats older than the gallery) shows the cat as it is, or without clothes
-          equipped: album[s]?.equipped ?? (s === pet.stage ? pet.equipped : {}),
+          // a stage the album missed (cats older than the gallery) shows the cat in today's clothes, never bare
+          equipped: album[s]?.equipped ?? pet.equipped ?? {},
         });
       }
       return {
