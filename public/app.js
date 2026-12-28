@@ -573,13 +573,20 @@ setInterval(() => { const el = document.querySelector('.fair-clock'); if (el && 
 
 function fairScore(f) {
   const { rows, total } = fairPoints(f.preview);
-  const best = [...rows].sort((a, b) => (b.max - b.exact) - (a.max - a.exact))[0];
+  const mostLeft = Math.max(...rows.map(({ max, pts }) => max - pts));
   return `<div class="card fair-score">
     <div class="row between"><h3>⚡ Очки</h3><div class="fair-sum"><b>${total}</b> / 100</div></div>
-    <div class="fair-cats">${rows.map(({ k, max, pts }) => `<button class="fair-cat ${FAIR_CARDS[k].cls}" ${FAIR_CARDS[k].act}>
-      <span class="nm">${FAIR_CATEGORIES[k].emoji} ${FAIR_CATEGORIES[k].name}</span>
-      <span class="pts"><b>${pts}</b> / ${max}</span>${k === best.k && pts < max ? `<span class="tip">+${max - pts}</span>` : ''}<span class="meter"><i style="width:${Math.round(pts / max * 100)}%"></i></span>
-      <span class="go">${FAIR_CARDS[k].go} ›</span></button>`).join('')}</div></div>`;
+    ${rows.map(({ k, max, pts }) => {
+      const { cls, go, act } = FAIR_CARDS[k];
+      const { emoji, name } = FAIR_CATEGORIES[k];
+      const tip = mostLeft > 0 && max - pts === mostLeft ? `<span class="tip">до +${mostLeft}</span>` : '';
+      return `<button class="fair-cat ${cls}" ${act}>
+        <span class="ring" aria-hidden="true" style="--fill:${pts / max}turn">${emoji}</span>
+        <span class="info"><span class="nm">${name}</span><span class="go">${go} ›${tip}</span></span>
+        <span class="pts"><b>${pts}</b> / ${max}</span>
+      </button>`;
+    }).join('')}
+  </div>`;
 }
 
 /** Only the head: the still picture framed closer. */
