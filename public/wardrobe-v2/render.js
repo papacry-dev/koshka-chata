@@ -1296,3 +1296,28 @@ export function stitchSleeve(cut,side,limb,torso,set){
  const crease=(a,b)=>point(cuffX+a*dirY-b*dirX,cuffY-a*dirX-b*dirY)
  path('wdCrease','M'+crease(-r*.68,15)+' Q'+crease(0,10)+' '+crease(r*.48,16))
 }
+
+// A collar is drawn as a straight band. On the cat it wraps the neck: the band is
+// cut into vertical strips and each strip is sheared onto a cylinder, so the front
+// stays wide and the ends foreshorten and rise behind the cheeks. Strips share
+// their vertical edges, so there are no gaps. The art itself is reused by <use>.
+export const COLLAR_WRAP={half:53.4,strips:10,angle:58,lift:9}
+export function collarCurve(x,{half,angle,lift}=COLLAR_WRAP){
+ const max=angle*Math.PI/180,r=half/max,phi=Math.max(-max,Math.min(max,x/r))
+ return [r*Math.sin(phi),-lift*(1-Math.cos(phi))/(1-Math.cos(max))]
+}
+export function wrapCollar(art,ns='@wd-neck'){
+ if(!art)return ''
+ const {half,strips}=COLLAR_WRAP,round=t=>Math.round(1e4*t)/1e4
+ let clips='',body=''
+ for(let i=0;i<strips;i++){
+  const x0=-half+2*half*i/strips,x1=-half+2*half*(i+1)/strips
+  const [X0,Y0]=collarCurve(x0),[X1,Y1]=collarCurve(x1)
+  const a=(X1-X0)/(x1-x0),b=(Y1-Y0)/(x1-x0)
+  // The outer strips also take whatever art sticks out past the band.
+  const left=i?x0:x0-40,right=i===strips-1?x1+40:x1+.35
+  clips+='<clipPath id="'+ns+'-cut'+i+'"><rect x="'+round(left)+'" y="-60" width="'+round(right-left)+'" height="260"/></clipPath>'
+  body+='<g transform="matrix('+[a,b,0,1,X0-a*x0,Y0-b*x0].map(round).join(' ')+')"><g clip-path="url(#'+ns+'-cut'+i+')"><use href="#'+ns+'-art"/></g></g>'
+ }
+ return '<defs><g id="'+ns+'-art">'+art+'</g>'+clips+'</defs>'+body
+}

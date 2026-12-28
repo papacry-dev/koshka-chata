@@ -1,4 +1,4 @@
-import { visibleGear, piece, isDressed, gearScale, frontGear, tailoring, sleeve, stitchSleeve, v2Key } from './wardrobe-v2/render.js';
+import { visibleGear, piece, isDressed, gearScale, frontGear, tailoring, sleeve, stitchSleeve, v2Key, wrapCollar } from './wardrobe-v2/render.js';
 // The live cat has no dependency on the room or the DOM until mountCat().
 import { BREEDS, LOOK } from './shared.js';
 
@@ -293,8 +293,11 @@ function face(l,p,equipped) {
   }Q-87 -68 -39 -82L-43 -88Q-32 -89 -27 -86Q-37 -95 -21 -96Q-10 -96 -2 -89L-5 -94Q5 -92 10 -86Z`;
   const mirror = fn => [-1,1].map(s=>`<g transform="scale(${-s} 1)">${fn(s)}</g>`).join('');
   const whiskers = p.deep || p.pointed ? '#ffeeda' : '#664040';
+  // A V3 collar goes round the neck: behind the chin and cheeks, in front of the chest.
+  const fitted = v2Key(equipped.neck,'neck');
   return `<g data-part="head">
     ${mirror(s=>ear(l,p,s))}
+    ${fitted ? `<g data-part="neck">${wrapCollar(piece(equipped,'neck',l,p)) + piece(equipped,'chest',l,p)}</g>` : ''}
     <clipPath id="@face"><path d="${outline}"/></clipPath>
     <path d="${outline}" fill="url(#@head)" stroke="${p.ink}" stroke-width="3.6"/>
     <g clip-path="url(#@face)">
@@ -340,7 +343,7 @@ function face(l,p,equipped) {
       <g data-part="emoface">@EMOFACE@</g>
     </g>
     <g data-part="emohead">@EMOHEAD@</g>
-    <g data-part="neck">${(neckItem(equipped.neck) || piece(equipped,'neck',l,p)) + piece(equipped,'chest',l,p)}</g>
+    ${fitted ? '' : `<g data-part="neck">${neckItem(equipped.neck) + piece(equipped,'chest',l,p)}</g>`}
     ${headItem(equipped.head) || piece(equipped,'head',l,p)}
     <path class="cat-hit" d="${outline} M-100 -18L-100 -128L-24 -81H24L100 -128V-18Z" fill-rule="nonzero" fill="transparent"/>
   </g>`;
@@ -483,6 +486,8 @@ function accents(p) {
       `<path transform="translate(${x} ${y}) scale(${s})" d="M0 -16Q2 -2 13 0Q2 2 0 16Q-2 2 -13 0Q-2 -2 0 -16"/>`).join('')}</g>`;
 }
 
+// Head units: the middle of the collar art and how far below it the band sits under the chin.
+const COLLAR_Y = 78, NECK_DROP = 8;
 const weights = state => Object.fromEntries(POSES.map(key => [key, +(key === state)]));
 const pose = (x,y,a=0,sx=1,sy=sx) =>
   `translate(${number(x)} ${number(y)}) rotate(${number(a)}) scale(${number(sx)} ${number(sy)})`;
@@ -521,11 +526,11 @@ function draw(cat, weight, motion, set) {
   // Tuck the collar under the chin when lying down, so it stays on the rug.
   const tuck = sleep + eat;
   if (cat.fittedNeck) {
+    // The collar rides with the head (it hides behind the chin), so it never floats on the chest.
+    // Only its width follows the body, and lying down it slides up under the chin.
     const collarWidth = clamp((width*.82 + head*.18) / head,.78,1.21);
-    const band = (1-tuck)*collarWidth + tuck*Math.max(cat.equipped.chest ? .91 : .74,.84*collarWidth);
-    const drop = 1-tuck*(cat.equipped.chest ? .38 : .54);
-    const chin = 88-21*tuck;
-    tr('neck',pose(tilt*.65*(1-tuck)-hx*.23,chin-78*drop,-tilt*.64*(1-tuck),band,drop));
+    const band = collarWidth*(1-.12*tuck), squash = 1-.2*tuck;
+    tr('neck',pose(0,COLLAR_Y+NECK_DROP*(1-tuck)-squash*COLLAR_Y,0,band,squash));
   } else if (cat.wardrobe && cat.equipped.chest) tr('neck',pose(6*tuck,17*tuck,0,1-.09*tuck,1-.38*tuck));
   else tr('neck',pose(0,32*tuck,0,1-.3*tuck,1-.54*tuck));
   const closure = clamp(sleep + pet + litter + .46*sick + .15*sad + blink);
