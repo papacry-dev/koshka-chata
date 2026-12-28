@@ -5,7 +5,7 @@ import {
 } from './config.js';
 import {
   ITEMS, TRAITS, LIMITS, REWARDED_GAMES_PER_DAY, CARE_KINDS, BRANCHES, GAMES, FAIR_WEIGHTS,
-  sanitizeLook, randomLook, randomName, randomGender, isStockName, rollBreed, breedInfo, g, gameCoins, nextCoinStep,
+  sanitizeLook, randomLook, randomName, randomGender, isStockName, rollBreed, breedInfo, g, gameCoins, nextCoinStep, TRAIT_PERKS,
 } from '../public/shared.js';
 
 import { GameError, fail, clamp, pick, isPairId } from './util.js';
@@ -22,7 +22,7 @@ const JSON_FIELDS = ['look', 'counters', 'items', 'equipped', 'medals', 'prev_st
 const MUTABLE = ['status', 'name', 'look', 'hatched_at', 'gone_at', 'updated_at', 'hunger', 'mood', 'clean', 'energy',
   'health', 'sleep_until', 'xp', 'stage', 'branch', 'strength', 'agility', 'coins', 'counters', 'items', 'equipped',
   'medals', 'stat_month', 'mood_sum', 'clean_sum', 'stat_hours', 'prev_stats', 'alerted_sick',
-  'inv', 'toys', 'boosts', 'traits', 'offended_until', 'next_want_at', 'last_mischief', 'last_gift', 'last_nap_post', 'last_moved_at', 'gender', 'breed'];
+  'inv', 'toys', 'boosts', 'traits', 'offended_until', 'next_want_at', 'last_mischief', 'mischiefs', 'last_gift', 'last_nap_post', 'last_moved_at', 'gender', 'breed'];
 
 // Needs decay per hour (awake / asleep). clean = чистота лотка.
 const DECAY = {
@@ -184,6 +184,13 @@ export class Game {
   }
   has(pet, itemId) { return pet.items.includes(itemId); }
   trait(pet, t) { return pet.traits.includes(t); }
+  /** A tidy cat pays for a clean litter box. */
+  neatBonus(pet) {
+    if (!this.trait(pet, 'neat')) return false;
+    pet.coins += TRAIT_PERKS.neatCoins;
+    this.addXp(pet, TRAIT_PERKS.neatXp);
+    return true;
+  }
   boostActive(pet, id, t = Date.now()) { return (pet.boosts[id] || 0) > t; }
 
   /** How fast the litter box gets dirty (best tray × active filler). */
@@ -417,6 +424,7 @@ export class Game {
           }
           detail = id;
           msg = `${food.emoji} Ням! Мрр`;
+          if (this.trait(pet, 'glutton')) { pet.coins += TRAIT_PERKS.gluttonCoins; msg += ` +${TRAIT_PERKS.gluttonCoins} 🪙`; }
           break;
         }
         case 'play': {
@@ -456,6 +464,7 @@ export class Game {
           pet.clean = 100;
           pet.counters.wash = (pet.counters.wash || 0) + 1;
           msg = '🧹 Лоток сияет!';
+          if (this.neatBonus(pet)) msg += ` +${TRAIT_PERKS.neatCoins} 🪙`;
           break;
         case 'heal':
           if (pet.health >= 70) fail(this.say(pet, `${pet.name} здоров{|а}!`));
@@ -645,7 +654,7 @@ export class Game {
         const perf = Math.min(1, score / GAMES[s.game].par);
         const stat = GAMES[s.game].stat;
         const gain = +(3 * perf * (1 - pet[stat] / 110)).toFixed(2);
-        const coins = gameCoins(score, !!prev && score > prev.best);
+        const coins = Math.round(gameCoins(score, !!prev && score > prev.best) * (this.trait(pet, 'playful') ? TRAIT_PERKS.playfulGames : 1));
         const xp = Math.min(25, 3 + Math.floor(score / 40));
         pet[stat] = clamp(pet[stat] + gain);
         pet.mood = clamp(pet.mood + 8);

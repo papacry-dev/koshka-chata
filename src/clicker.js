@@ -53,6 +53,14 @@ export function installClicker(Game) {
       this.db.prepare(`INSERT INTO clicker_users (pet_id, chat_id, user_id, energy, energy_at, taps, golden_at, care) VALUES (?, ?, ?, 0, 0, 0, 0, ?)
         ON CONFLICT(pet_id, chat_id, user_id) DO UPDATE SET care = care + excluded.care`).run(pet.id, pet.chat_id, userId, CARE_PURRS);
     },
+    /** Everyone who taps this cat gets a little energy (over the cap is lost). */
+    boostTapEnergy(pet, add, now = Date.now()) {
+      const c = this.clickRow(pet.id, now);
+      const rows = this.db.prepare('SELECT * FROM clicker_users WHERE pet_id = ?').all(pet.id);
+      const set = this.db.prepare('UPDATE clicker_users SET energy = ?, energy_at = ? WHERE pet_id = ? AND chat_id = ? AND user_id = ?');
+      for (const u of rows) set.run(Math.min(energyMax(c), energyNow(c, u, now) + add), now, u.pet_id, u.chat_id, u.user_id);
+      return rows.length;
+    },
     clickPet(chatId) {
       const pet = this.getPet(chatId);
       if (pet?.status !== 'alive') fail('Котёнка ещё не приютили');
