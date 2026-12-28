@@ -46,6 +46,7 @@ export function installAge(Game) {
         let t = `${voice.variant(voice.GROWTH_HEAD, { name: pet.name, cm }, this.rnd)}\n«${voice.own('growth', pet, this.rnd)}»\n\nУже ${c.grown * GROW_DAYS} дн., теперь ${c.size} см.`;
         t += care >= 70 ? ' Отличный уход, растёт крепк{им|ой} 💪' : care >= 45 ? '' : ' Забота ускорит рост 🌱';
         if (pet.stage !== oldStage) {
+          this.albumShot(pet); // the gallery picture of this stage
           t += `\n\n🎉 Теперь {он|она} — ${STAGES[pet.stage].name.toLowerCase()}!`;
           if (pet.stage === 2 && !pet.branch) {
             pet.branch = this.pickBranch(pet);

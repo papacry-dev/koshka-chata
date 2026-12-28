@@ -1,0 +1,93 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { openDb } from '../src/db.js';
+import { Game } from '../src/game.js';
+import { config, DAY } from '../src/config.js';
+import { GROW_DAYS } from '../public/shared.js';
+
+const CHAT = -100777;
+function setup() {
+  const game = new Game(openDb(':memory:'), { notify: () => {}, edit: () => {}, react: () => {} });
+  game.upsertChat(CHAT, 'Тест');
+  for (const [id, first_name] of [[1, 'Аня'], [2, 'Дима'], [3, 'Лена']]) game.touchMember(CHAT, { id, first_name });
+  game.createPet(CHAT, 1, { random: true });
+  for (let i = 0; i < config.hatchWarmers; i++) game.warmEgg(CHAT, 1 + (i % 3));
+  const pet = game.getPet(CHAT);
+  assert.equal(pet.status, 'alive');
+  return { game, pet };
+}
+const log = (game, pet, user, kind, n, at = Date.now()) => {
+  for (let i = 0; i < n; i++) {
+    game.db.prepare(`INSERT INTO actions (pet_id, chat_id, user_id, kind, detail, day, month, created_at) VALUES (?, ?, ?, ?, NULL, 'd', 'm', ?)`)
+      .run(pet.id, CHAT, user, kind, at);
+  }
+};
+
+test('the gallery hangs the most caring person in the middle and the best at each kind of care beside', () => {
+  const { game, pet } = setup();
+  log(game, pet, 1, 'pet', 30); log(game, pet, 1, 'feed', 10);
+  log(game, pet, 2, 'feed', 25);
+  log(game, pet, 3, 'play', 12); log(game, pet, 3, 'litter', 2);
+  const gal = game.gallery(CHAT, 1);
+  const [heart, ...sides] = gal.portraits;
+  assert.equal(heart.name, 'Аня');
+  assert.equal(heart.award.kind, 'heart');
+  assert.deepEqual(sides.map((p) => [p.name, p.award.kind]), [['Дима', 'feed'], ['Лена', 'play']]);
+  assert.match(sides[0].award.line, /25/);
+  const anya = gal.people.find((p) => p.name === 'Аня');
+  assert.equal(anya.counts.pet, 30);
+  assert.ok(anya.awards.some((a) => a.kind === 'pet'), 'Аня гладит больше всех');
+  for (const p of gal.portraits) assert.doesNotMatch(p.award.title + p.award.line, /[{}|]/, 'no unexpanded gender forms');
+});
+
+test('«неделя» counts only the last seven days', () => {
+  const { game, pet } = setup();
+  log(game, pet, 2, 'feed', 50, Date.now() - 10 * DAY);
+  log(game, pet, 3, 'feed', 5);
+  assert.equal(game.gallery(CHAT, 1).portraits[0].name, 'Дима');
+  assert.equal(game.gallery(CHAT, 1, { period: 'week' }).portraits[0].name, 'Лена');
+});
+
+test('pictures: one per stage reached, dated by the growth day, in the clothes worn when the cat grew', () => {
+  const { game, pet } = setup();
+  const t0 = pet.hatched_at;
+  pet.equipped = { neck: 'scarf' };
+  game.grow(pet, t0 + 3 * GROW_DAYS * DAY + 1000); // three weeks: подросток, then взрослая
+  game.savePet(pet);
+  const gal = game.gallery(CHAT, 1);
+  assert.deepEqual(gal.photos.map((p) => p.stage), [1, 2, 3]);
+  assert.deepEqual(gal.photos.map((p) => p.at), [t0, t0 + GROW_DAYS * DAY, t0 + 3 * GROW_DAYS * DAY]);
+  assert.match(gal.photos[0].title, /^Котёнок /);
+  assert.ok(gal.photos[0].title.endsWith(pet.name));
+  assert.deepEqual(gal.photos[2].equipped, { neck: 'scarf' });
+  pet.equipped = {};
+  game.savePet(pet);
+  assert.deepEqual(game.gallery(CHAT, 1).photos[2].equipped, { neck: 'scarf' }, 'the picture keeps its clothes');
+});
+
+test('nobody has cared yet: no portraits, still the kitten picture', () => {
+  const game = new Game(openDb(':memory:'), { notify: () => {}, edit: () => {}, react: () => {} });
+  game.upsertChat(CHAT, 'Тест');
+  game.touchMember(CHAT, { id: 9, first_name: 'Ира' });
+  game.touchMember(CHAT, { id: 10, first_name: 'Оля' });
+  game.createPet(CHAT, 9, { random: true });
+  for (let i = 0; i < config.hatchWarmers; i++) game.warmEgg(CHAT, 9 + (i % 2));
+  const gal = game.gallery(CHAT, 9, { period: 'week' });
+  assert.equal(gal.photos.length, 1);
+  assert.ok(gal.portraits.length <= 1);
+});
+
+test('a portrait photo comes as a data: picture and is asked from Telegram once', async () => {
+  const { avatar } = await import('../src/avatar.js');
+  const calls = [];
+  const api = async (method, params) => {
+    calls.push(method);
+    if (method === 'getUserProfilePhotos') return { photos: [[{ file_id: 'small', width: 160 }, { file_id: 'big', width: 640 }]] };
+    return { file_path: `photos/${params.file_id}.jpg` };
+  };
+  const src = await avatar(4242, api, async (path) => Buffer.from(path));
+  assert.equal(src, `data:image/jpeg;base64,${Buffer.from('photos/small.jpg').toString('base64')}`);
+  assert.equal(await avatar(4242, api, async () => null), src);
+  assert.deepEqual(calls, ['getUserProfilePhotos', 'getFile']);
+  assert.equal(await avatar(4343, async () => ({ photos: [] })), null, 'no photo: the frame shows the first letter');
+});

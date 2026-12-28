@@ -16,6 +16,10 @@ import { askFeedback } from './src/feedback.js';
 import { sendLetters } from './src/broadcast.js';
 import { addWish, sortWishes, tellAdmins } from './src/wishes.js';
 import { purrStats } from './src/clicker.js';
+import { avatar } from './src/avatar.js';
+import { sceneSVG, petView } from './src/scene.js';
+import { renderPNG } from './src/picture.js';
+import crypto from 'node:crypto';
 
 const db = openDb();
 const telemetry = createTelemetry(db);
@@ -171,6 +175,18 @@ const devRoutes = {
   'GET /api/dev/log': async ({ user, q }) => { const c = await requireChat(q.chat, user); return { log: devLog.get(c) || [] }; },
 };
 
+// Gallery pictures shared to a chat: Telegram fetches the photo by URL, so it lives here a short while under a random name.
+const pics = new Map(); // token -> { png, at }
+const PIC_TTL = 60 * 60e3;
+function keepPic(png) {
+  const now = Date.now();
+  for (const [k, v] of pics) if (now - v.at > PIC_TTL || pics.size > 30) pics.delete(k);
+  const token = crypto.randomBytes(18).toString('base64url');
+  pics.set(token, { png, at: now });
+  return token;
+}
+const ruDate = (ts) => new Date(ts + config.tzOffset * 3600e3).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+
 const routes = {
   'GET /api/me': async ({ user, startParam, q }) => ({
     user: { id: user.id, name: user.first_name },
@@ -210,6 +226,35 @@ const routes = {
         reply_markup: { inline_keyboard: [[{ text: '📦 Открыть коробку', url: inviteLink(chat.invite) }]] },
       },
       allow_user_chats: true, allow_group_chats: false, allow_bot_chats: false, allow_channel_chats: false,
+    });
+    return { id: r.id };
+  },
+  'GET /api/gallery': async ({ user, q }) => game.gallery(await requireChat(q.chat, user), user.id, { period: q.period }),
+  // a portrait: only of someone from this chat
+  'GET /api/avatar': async ({ user, q }) => {
+    const c = await requireChat(q.chat, user);
+    const id = Number(q.user);
+    if (!Number.isSafeInteger(id) || !game.isMember(c, id)) fail('Такого человека нет в этом чате');
+    return { src: await avatar(id) };
+  },
+  'POST /api/gallery/share': async ({ user, body }) => {
+    const c = await requireChat(body.chat, user);
+    if (!config.publicUrl || !getBotUsername()) fail('Бот не запущен');
+    const photo = game.gallery(c, user.id).photos.find((p) => p.stage === Number(body.stage));
+    if (!photo) fail('Такой картины ещё нет');
+    const pet = game.getPet(c);
+    const view = { ...petView(pet), stage: photo.stage, equipped: photo.equipped, branch: photo.stage >= 2 ? pet.branch : null };
+    const png = await renderPNG(sceneSVG(view, { kind: 'growth' }));
+    if (!png) fail('Картина не нарисовалась, попробуй позже');
+    const url = `${config.publicUrl}/pic/${keepPic(png)}.png`;
+    const r = await tg('savePreparedInlineMessage', {
+      user_id: user.id,
+      result: {
+        type: 'photo', id: `gal${pet.id}s${photo.stage}`, photo_url: url, thumbnail_url: url, photo_width: 1280, photo_height: 720,
+        caption: `🖼 ${photo.title}, ${ruDate(photo.at)}\nИз галереи «Кошки чата» 🐾`,
+        reply_markup: { inline_keyboard: [[{ text: '🐈 Завести свою кошку', url: appLink(null) }]] },
+      },
+      allow_user_chats: true, allow_group_chats: true, allow_bot_chats: false, allow_channel_chats: true,
     });
     return { id: r.id };
   },
@@ -270,6 +315,13 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/healthz') {
       db.prepare('SELECT 1').get();
       return send(res, 200, { ok: true, uptime: Math.round(process.uptime()) });
+    }
+    const pic = /^\/pic\/([\w-]{24})\.png$/.exec(url.pathname);
+    if (pic) {
+      const hit = pics.get(pic[1]);
+      if (!hit) { res.writeHead(404); return res.end('Not found'); }
+      res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'public, max-age=3600' });
+      return res.end(hit.png);
     }
     if (url.pathname === '/api/client-error' && req.method === 'POST') {
       const raw = await readSmall(req, CLIENT_ERROR_LIMIT);

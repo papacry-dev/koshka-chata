@@ -15,6 +15,7 @@ import { installTravel } from './travel.js';
 import { installAge } from './age.js';
 import { installPairs } from './pairs.js';
 import { installClicker } from './clicker.js';
+import { installGallery } from './gallery.js';
 import { petView } from './scene.js';
 
 export { GameError };
@@ -1077,3 +1078,4 @@ installTravel(Game);
 installAge(Game);
 installPairs(Game);
 installClicker(Game);
+installGallery(Game);
