@@ -258,12 +258,16 @@ const routes = {
     const photo = game.portraitPhoto(heart.user_id) || await avatar(heart.user_id);
     const gif = await loveGIF(petView(pet), photo);
     if (!gif) fail('Картинка не нарисовалась, попробуй позже');
-    const caption = g(pet.gender, `💛 ${pet.name}: «${heart.name}, ты сердце моего дома!»\n\nКто больше всех заботится, тот висит в галерее в золотой раме 🖼`);
+    // the one who pressed the button is named first, as a link to them: they are showing it off
+    const html = (t) => String(t).replace(/[&<>]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]));
+    const who = [user.first_name, user.last_name].filter(Boolean).join(' ') || 'Кто-то';
+    const caption = g(pet.gender, `📣 <b><a href="tg://user?id=${user.id}">${html(who)}</a></b> хвастается галереей!\n\n💛 ${html(pet.name)}: «${html(heart.name)}, ты сердце моего дома!»\n\nКто больше всех заботится, тот висит в галерее в золотой раме 🖼`);
     if (!config.botToken) { game.galleryPosted(c); return { ok: true, dev: `data:image/gif;base64,${gif.toString('base64')}`, caption }; }
     const form = new FormData();
     form.append('chat_id', String(c));
     form.append('animation', new Blob([gif], { type: 'image/gif' }), 'heart.gif');
     form.append('caption', caption);
+    form.append('parse_mode', 'HTML');
     if (getBotUsername()) form.append('reply_markup', JSON.stringify({ inline_keyboard: [[{ text: '🖼 Открыть галерею', url: appLink(c) }]] }));
     await tg('sendAnimation', form);
     game.galleryPosted(c);

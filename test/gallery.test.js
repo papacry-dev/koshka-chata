@@ -125,14 +125,14 @@ test('only someone on the wall may put their own photo into the frame; it must b
   assert.equal(game.portraitPhoto(2), null, 'back to the Telegram photo');
 });
 
-test('«поделиться в группе»: the heart of the home, once in 3 hours, never for a kitten for two', () => {
+test('«поделиться в группе»: the heart of the home, any time (a double tap sends once), never for a kitten for two', () => {
   const { game, pet } = setup();
   log(game, pet, 2, 'feed', 9);
   const t = Date.now();
   assert.equal(game.galleryPostCheck(CHAT, t).heart.name, 'Дима');
   game.galleryPosted(CHAT, t);
-  assert.throws(() => game.galleryPostCheck(CHAT, t + 3600e3), /Снова можно через 120 мин/);
-  assert.ok(game.galleryPostCheck(CHAT, t + 3 * 3600e3 + 1));
+  assert.throws(() => game.galleryPostCheck(CHAT, t + 5e3), /отправляется/, 'a double tap sends once');
+  assert.ok(game.galleryPostCheck(CHAT, t + 60e3), 'no other limit');
   const { chat } = game.createPair({ id: 11, first_name: 'Маша' });
   assert.throws(() => game.galleryPostCheck(chat), /на двоих/);
 });
