@@ -8,6 +8,10 @@
 | `food` | `hunger` | `mood`, `health`, `energy`, `xp`, `pack`, `feast` применяются сами |
 | `toy` | `mood`, `uses` (0 вечная) | `agility`, `strength` |
 | `wear` | `slot`: `head`, `neck`, `face` | **нарисовать**: `case '<id>':` в `headItem`/`neckItem`/`faceItem` (`public/cat-live.js`) |
+
+Гардероб (960 вещей `w_<раздел>_<NN>_<цвет>`) не пишется в `ITEMS` руками: модель добавляется в
+`public/wear/<раздел>.js` (контракт в шапке файла), цены по номеру модели в `PRICES` (`public/wardrobe.js`).
+Посмотреть: `node scripts/wardrobe-preview.mjs <раздел>` → `shots/wardrobe-<раздел>.png`.
 | `tray` | `dirt` (меньше 1 пачкается реже) | |
 | `boost` | `days` | эффект писать самому: `this.boostActive(pet, '<id>')`; `dirtMult` знает только `silica` |
 | `home` | | эффект писать самому: `this.has(pet, '<id>')` в `applyDecay` или `mischief` |

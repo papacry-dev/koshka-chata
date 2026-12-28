@@ -526,6 +526,7 @@ export class Game {
   checkBuyable(pet, itemId, currency) {
     const item = ITEMS[itemId];
     if (!item || !item.price) fail('Это не продаётся');
+    if (item.draft && !config.dev) fail('Скоро в продаже'); // a wardrobe placeholder: its art will change
     if (currency === 'coins' && !item.price.coins) fail('Это покупается за звёзды ⭐');
     if (currency === 'stars' && !item.price.stars) fail('Это покупается за монетки');
     if (item.day && this.ageDays(pet) < item.day) fail(this.say(pet, `Появится, когда {котик|кошечка} подрастёт (с ${item.day}-го дня)`));
