@@ -13,6 +13,7 @@ import { createTelemetry } from './src/telemetry.js';
 import { adminStats, isAdmin } from './src/admin.js';
 import { createClientErrors, CLIENT_ERROR_LIMIT } from './src/client-error.js';
 import { askFeedback } from './src/feedback.js';
+import { sendLetters } from './src/broadcast.js';
 import { addWish, sortWishes, tellAdmins } from './src/wishes.js';
 
 const db = openDb();
@@ -38,6 +39,15 @@ telemetry.purge();
 setInterval(() => telemetry.purge(), 6 * 3600e3).unref();
 if (config.botToken && config.feedbackAsk) {
   setInterval(() => askFeedback(game).catch((err) => log.error('feedback_ask', { err })), 10 * 60e3).unref();
+}
+
+if (config.botToken) {
+  let sending = false; // one pass at a time: a long list must not start twice
+  setInterval(() => {
+    if (sending) return;
+    sending = true;
+    sendLetters(game).then((n) => n && log.info('letters_sent', { n })).catch((err) => log.error('letters', { err })).finally(() => { sending = false; });
+  }, 60e3).unref();
 }
 
 if (config.botToken) setInterval(() => tellAdmins(game).catch((err) => log.error('wishes_tell', { err })), 10 * 60e3).unref();
