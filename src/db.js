@@ -275,6 +275,7 @@ export function openDb(file = config.dbPath) {
   addColumn('purchases', 'pet_id', 'INTEGER'); // which cat the order is for: a payment never goes to another cat
   addColumn('chats', 'kind', "TEXT NOT NULL DEFAULT 'group'"); // group | pair («котёнок на двоих»)
   addColumn('chats', 'invite', 'TEXT');
+  addColumn('chats', 'house', 'TEXT'); // «дом»: a name the heart of the home gives; shown in the top instead of the group title
   // daily ration of the bot's own posts (game.takePost)
   addColumn('chats', 'post_day', "TEXT NOT NULL DEFAULT ''");
   addColumn('chats', 'post_n', 'INTEGER NOT NULL DEFAULT 0');

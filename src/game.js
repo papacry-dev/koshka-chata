@@ -120,11 +120,11 @@ export class Game {
     return !!this.db.prepare('SELECT 1 FROM members WHERE chat_id = ? AND user_id = ?').get(chatId, userId);
   }
   userChats(userId) {
-    return this.db.prepare(`SELECT c.chat_id, c.title, c.kind, p.name AS pet_name, p.look, p.status, p.stage, p.gender, p.breed
+    return this.db.prepare(`SELECT c.chat_id, c.title, c.kind, c.house, p.name AS pet_name, p.look, p.status, p.stage, p.gender, p.breed
       FROM members m JOIN chats c ON c.chat_id = m.chat_id
       LEFT JOIN pets p ON p.chat_id = c.chat_id AND p.status != 'gone'
       WHERE m.user_id = ? ORDER BY m.last_seen DESC`).all(userId)
-      .map((r) => ({ ...r, look: r.look ? JSON.parse(r.look) : null }));
+      .map((r) => ({ ...r, look: r.look ? JSON.parse(r.look) : null, canNameHouse: this.canNameHouse(r.chat_id, userId) }));
   }
   memberName(chatId, userId) {
     return this.db.prepare('SELECT name FROM members WHERE chat_id = ? AND user_id = ?').get(chatId, userId)?.name || 'Кто-то';
@@ -745,7 +745,7 @@ export class Game {
     const shown = [...ranking.slice(0, 10), ranking[idx - 1], ranking[idx], passer && ranking[passer.at]].filter(Boolean);
     const cats = this.weekCats(shown);
     const row = (r, i) => ({
-      rank: i + 1, chat_id: r.chat_id, cat: cats.get(r.chat_id).cat, pet: cats.get(r.chat_id).pet, score: r.score, players: r.players,
+      rank: i + 1, chat_id: r.chat_id, cat: cats.get(r.chat_id).cat, house: cats.get(r.chat_id).house, pet: cats.get(r.chat_id).pet, score: r.score, players: r.players,
       ...(r.chat_id === chatId ? { title: r.title } : {}),
     });
     return {
@@ -769,7 +769,7 @@ export class Game {
     for (const r of rows) {
       if (out.has(r.chat_id)) continue;
       const p = this.loadPet(r.chat_id);
-      out.set(r.chat_id, { name: p?.name || 'Без кошки', cat: p?.name || 'Без кошки', breed: p?.breed, pet: p && { look: p.look, stage: p.stage, gender: p.gender, status: p.status, branch: p.branch, equipped: p.equipped } });
+      out.set(r.chat_id, { name: p?.name || 'Без кошки', cat: p?.name || 'Без кошки', breed: p?.breed, house: this.getChat(r.chat_id)?.house || null, pet: p && { look: p.look, stage: p.stage, gender: p.gender, status: p.status, branch: p.branch, equipped: p.equipped } });
     }
     const tally = (key) => [...out.values()].reduce((m, c) => m.set(key(c), (m.get(key(c)) || 0) + 1), new Map());
     const names = tally((c) => c.name);
@@ -1003,8 +1003,8 @@ export class Game {
       .all(chatId).map((p) => ({ ...p, look: JSON.parse(p.look) }));
     const now = Date.now();
     const out = {
-      chat: chat && { id: chat.chat_id, title: chat.title, kind: chat.kind, invite: chat.kind === 'pair' ? chat.invite : null, members: chat.kind === 'pair' ? this.pairMembers(chatId).map((m) => m.name) : null },
-      me: { id: userId, limits: this.limitsLeft(chatId, userId) },
+      chat: chat && { id: chat.chat_id, title: chat.title, house: chat.house || null, kind: chat.kind, invite: chat.kind === 'pair' ? chat.invite : null, members: chat.kind === 'pair' ? this.pairMembers(chatId).map((m) => m.name) : null },
+      me: { id: userId, limits: this.limitsLeft(chatId, userId), canNameHouse: this.canNameHouse(chatId, userId) },
       pet: null, feed, memorial, now, stars: !!config.botToken || config.dev,
       departed: this.departedCats(chatId, userId),
     };

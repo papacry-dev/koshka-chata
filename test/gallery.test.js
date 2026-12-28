@@ -149,3 +149,18 @@ test('the GIF encoder writes a looping GIF that starts and ends right', async ()
   assert.equal(gif.at(-1), 0x3b);
   assert.ok(gif.includes(Buffer.from('NETSCAPE2.0')));
 });
+
+test('the heart of the home names the house: only them, no links; the top shows «из дома»', () => {
+  const { game, pet } = setup();
+  log(game, pet, 2, 'feed', 9);
+  assert.equal(game.canNameHouse(CHAT, 2), true);
+  assert.equal(game.canNameHouse(CHAT, 1), false);
+  assert.throws(() => game.setHouseName(CHAT, 1, 'Дом Ани'), /только сердце дома/);
+  assert.throws(() => game.setHouseName(CHAT, 2, 'смотри t.me/xxx'), /Без ссылок/);
+  assert.throws(() => game.setHouseName(CHAT, 2, 'А'), /от 2 до 24/);
+  assert.equal(game.setHouseName(CHAT, 2, '  Тёплая   лежанка ').house, 'Тёплая лежанка');
+  assert.equal(game.state(CHAT, 2).chat.house, 'Тёплая лежанка');
+  assert.equal(game.state(CHAT, 2).me.canNameHouse, true);
+  assert.equal(game.weekCats([{ chat_id: CHAT }]).get(CHAT).house, 'Тёплая лежанка');
+  assert.equal(game.setHouseName(CHAT, 2, '').house, null);
+});
