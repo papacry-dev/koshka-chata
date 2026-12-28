@@ -109,3 +109,18 @@ test('a kitten for two also gets three frames, the same person may hang twice', 
   const gal = game.gallery(chat, 11);
   assert.deepEqual(gal.portraits.map((p) => [p.award.kind, p.name]), [['heart', 'Маша'], ['feed', 'Дима'], ['pet', 'Маша']]);
 });
+
+test('only someone on the wall may put their own photo into the frame; it must be a small JPEG', () => {
+  const { game, pet } = setup();
+  log(game, pet, 2, 'feed', 5);
+  const jpeg = 'data:image/jpeg;base64,' + Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]).toString('base64');
+  assert.throws(() => game.setPortraitPhoto(CHAT, 3, jpeg), /когда ваш портрет появится/);
+  assert.throws(() => game.setPortraitPhoto(CHAT, 2, 'data:image/png;base64,AAAA'), /не подошло/);
+  assert.throws(() => game.setPortraitPhoto(CHAT, 2, 'data:image/jpeg;base64,' + Buffer.from('hello').toString('base64')), /не фото/);
+  assert.throws(() => game.setPortraitPhoto(CHAT, 2, 'data:image/jpeg;base64,' + 'A'.repeat(70000)), /не подошло/);
+  game.setPortraitPhoto(CHAT, 2, jpeg, 1000);
+  assert.equal(game.portraitPhoto(2), jpeg);
+  assert.throws(() => game.setPortraitPhoto(CHAT, 2, jpeg, 2000), /Подождите/);
+  game.setPortraitPhoto(CHAT, 2, null, 30000);
+  assert.equal(game.portraitPhoto(2), null, 'back to the Telegram photo');
+});

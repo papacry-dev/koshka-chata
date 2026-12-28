@@ -6,7 +6,7 @@ import { g } from './shared.js';
 const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
 const date = (ts) => { const d = new Date(ts); return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`; };
 const AVA_BG = ['#ff7aa8', '#6aa8ff', '#ffb444', '#9b7bff', '#4cc38a', '#ff8a5c'];
-const avatars = new Map(); // user_id -> Promise<data: URL | null> (shared by every opening)
+const avatars = new Map(); // user_id -> Promise<{ src, own }> (shared by every opening)
 const BASE = new URL('./museum/', import.meta.url).href;
 
 /** A neutral local stand-in: the first letter on a colour, or «?» for an empty frame. No made-up names or faces. */
@@ -39,7 +39,7 @@ export async function openGallery(ctx) {
   document.body.append(shell);
   document.body.classList.add('museum-open');
   const fit = shell.firstElementChild;
-  let museum = null, period = 'all', gone = false;
+  let museum = null, period = 'all', gone = false, ownPhoto = false;
   const close = () => {
     gone = true;
     museum?.destroy();
@@ -53,11 +53,12 @@ export async function openGallery(ctx) {
   async function face(p) {
     if (!p.user_id) return letter('?', '#6b3a3a');
     if (!avatars.has(p.user_id)) {
-      avatars.set(p.user_id, ctx.api(`/api/avatar?chat=${ctx.chat}&user=${p.user_id}`).then((r) => r.src || null).catch(() => null));
+      avatars.set(p.user_id, ctx.api(`/api/avatar?chat=${ctx.chat}&user=${p.user_id}`).catch(() => ({ src: null })));
     }
     // a slow photo must not hold the hall: after 2.5 s the letter stays
-    const src = await Promise.race([avatars.get(p.user_id), new Promise((t) => setTimeout(() => t(null), 2500))]);
-    return src || letter([...p.name][0] || '?', AVA_BG[Math.abs(p.user_id) % AVA_BG.length]);
+    const r = await Promise.race([avatars.get(p.user_id), new Promise((t) => setTimeout(() => t(null), 2500))]);
+    if (p.user_id === ctx.me) ownPhoto = !!r?.own;
+    return r?.src || letter([...p.name][0] || '?', AVA_BG[Math.abs(p.user_id) % AVA_BG.length]);
   }
 
   function speech(data) {
@@ -75,6 +76,32 @@ export async function openGallery(ctx) {
       } catch (e) { console.warn('gallery share failed, falling back', e); }
     }
     ctx.share(say(`🖼 ${ph.title}, ${date(ph.at)}. Смотрите, как {вырос|выросла}!`));
+  }
+
+  /** The person on the wall puts a photo from the phone into their frame: shrunk to a small JPEG here, checked on the server. */
+  function pickPhoto(index) {
+    const input = document.createElement('input');
+    input.type = 'file'; input.accept = 'image/*';
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      try {
+        const img = await new Promise((done, fail) => { const i = new Image(); i.onload = () => done(i); i.onerror = () => fail(new Error('Не получилось открыть фото')); i.src = URL.createObjectURL(file); });
+        const W = 240, H = 288, k = Math.max(W / img.naturalWidth, H / img.naturalHeight);
+        const c = document.createElement('canvas'); c.width = W; c.height = H;
+        const w = img.naturalWidth * k, h = img.naturalHeight * k;
+        c.getContext('2d').drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
+        URL.revokeObjectURL(img.src);
+        let image = c.toDataURL('image/jpeg', 0.82);
+        if (image.length > 58000) image = c.toDataURL('image/jpeg', 0.6);
+        await ctx.api('/api/portrait', { chat: ctx.chat, image });
+        avatars.delete(ctx.me);
+        ctx.toast('📷 Фото в рамке');
+        await show();
+        museum?.open(index);
+      } catch (e) { ctx.toast(e.message); }
+    };
+    input.click();
   }
 
   async function show() {
@@ -108,7 +135,8 @@ export async function openGallery(ctx) {
       catSVG, mountCat, assetBase: BASE, emptyButton: false,
       pet: { ...pet, want: null, sleeping: false, emotion: null }, // the cat stands in the clothes the players put on
       line: speech(data), onBack: close, exhibits,
-      extra: (i) => (i >= 3 && ages[i - 3] ? { text: '↗ Поделиться', onClick: () => sharePhoto(ages[i - 3]) } : null),
+      extra: (i) => (i >= 3 ? (ages[i - 3] ? { text: '↗ Поделиться', onClick: () => sharePhoto(ages[i - 3]) } : null)
+        : wall[i].user_id === ctx.me ? { text: ownPhoto ? '📷 Другое фото' : '📷 Своё фото', onClick: () => pickPhoto(i) } : null),
     });
     // «Всё время / Неделя» under the title, in the same 1080×2400 coordinates as the hall
     const seg = document.createElement('div');

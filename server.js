@@ -244,8 +244,11 @@ const routes = {
     const c = await requireChat(q.chat, user);
     const id = Number(q.user);
     if (!Number.isSafeInteger(id) || !game.isMember(c, id)) fail('Такого человека нет в этом чате');
-    return { src: await avatar(id) };
+    const own = game.portraitPhoto(id);
+    return { src: own || await avatar(id), own: !!own };
   },
+  // put one's own photo into one's frame (only when one hangs on the wall); image: null brings the Telegram photo back
+  'POST /api/portrait': async ({ user, body }) => game.setPortraitPhoto(await requireChat(body.chat, user), user.id, body.image ?? null),
   'POST /api/gallery/share': async ({ user, body }) => {
     const c = await requireChat(body.chat, user);
     if (!config.publicUrl || !getBotUsername()) fail('Бот не запущен');
