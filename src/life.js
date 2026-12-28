@@ -1,6 +1,6 @@
 // «Живая кошка»: желания с «мяу» в чате, сон, шалости, подарки, реакции на сообщения.
 import { tx } from './db.js';
-import { HOUR, DAY, dayKey, WANTS_PER_DAY, POTTY_DIRT } from './config.js';
+import { HOUR, DAY, dayKey, WANTS_PER_DAY, POTTY_DIRT, CHAT_REPLY_GAP, CHAT_REPLIES_PER_DAY, NAME_REACT_GAP } from './config.js';
 import { WANTS, ITEMS, g, WANT_COINS, TRAIT_PERKS } from '../public/shared.js';
 import { fail, clamp, pick } from './util.js';
 import * as voice from './voice.js';
@@ -66,7 +66,12 @@ export function installLife(Game) {
     openWant(chatId) {
       const w = this.db.prepare(`SELECT * FROM wants WHERE chat_id = ? AND status = 'open' ORDER BY id DESC LIMIT 1`).get(chatId);
       if (!w) return null;
-      return { ...w, responders: JSON.parse(w.responders) };
+      return { ...w, need: this.wantNeed(chatId, w.need), responders: JSON.parse(w.responders) };
+    },
+
+    /** A kitten for two has only two people: a «мяу» never waits for a third. */
+    wantNeed(chatId, need) {
+      return this.isPair(chatId) ? Math.min(need, 2) : need;
     },
 
     /** A «мяу» line this chat hasn't heard for two weeks (history = the wants table). */
@@ -122,11 +127,12 @@ export function installLife(Game) {
       if (!this.canPost(pet.chat_id, 'want', now)) return null;
       if (kind === 'litter') { pet.counters.litterAskDay = dayKey(now); this.savePet(pet); }
       const def = WANTS[kind];
-      const text = this.freshLine(pet, lines || voice.wantGroups(kind, pet), now);
+      const need = this.wantNeed(pet.chat_id, def.need);
+      const text = this.freshLine(pet, lines || voice.wantGroups(kind, pet, { pair: this.isPair(pet.chat_id) }), now);
       const info = this.db.prepare(`INSERT INTO wants (chat_id, pet_id, kind, text, need, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
-        .run(pet.chat_id, pet.id, kind, text, def.need, now, now + def.ttl * MIN);
+        .run(pet.chat_id, pet.id, kind, text, need, now, now + def.ttl * MIN);
       const id = Number(info.lastInsertRowid);
-      const w = { id, kind, text, need: def.need, responders: [] };
+      const w = { id, kind, text, need, responders: [] };
       this.notify(pet.chat_id, wantMessage(pet, w, 'open'), {
         kind: 'want',
         pet,
@@ -200,7 +206,7 @@ export function installLife(Game) {
     expireWants(now = Date.now()) {
       const rows = this.db.prepare(`SELECT * FROM wants WHERE status = 'open' AND expires_at < ?`).all(now);
       for (const row of rows) {
-        const w = { ...row, responders: JSON.parse(row.responders) };
+        const w = { ...row, need: this.wantNeed(row.chat_id, row.need), responders: JSON.parse(row.responders) };
         tx(this.db, () => {
           this.db.prepare(`UPDATE wants SET status = 'failed', closed_at = ? WHERE id = ?`).run(now, w.id);
           const pet = this.getPet(w.chat_id, now);
@@ -374,6 +380,18 @@ export function installLife(Game) {
       this.notify(chat.chat_id, `🎁 ${pet.name} {принёс|принесла} подарок! ${to.name}, это тебе: ${pick(GIFTS, this.rnd)}.\n«${voice.own('gift', pet, this.rnd)}»\n\nЭто знак большой любви 💞 (+10 🪙)${extra}`, { pet, moment: { kind: 'gift' } });
     },
 
+    /** May the cat answer someone in the chat now? One pause for every kind of answer, and a daily cap. Takes the slot. */
+    takeChatReply(pet, now = Date.now()) {
+      const c = pet.counters;
+      const today = dayKey(now);
+      if (c.replyDay !== today) { c.replyDay = today; c.replyN = 0; }
+      if (now - (c.chatReplyAt || 0) < CHAT_REPLY_GAP || c.replyN >= CHAT_REPLIES_PER_DAY) return false;
+      c.chatReplyAt = now;
+      c.replyN += 1;
+      this.savePet(pet);
+      return true;
+    },
+
     /** Group messages: «кис-кис», «мяу», the cat's name; chatter lifts her mood a little. */
     onChatMessage(chatId, msg = {}) {
       const chat = this.getChat(chatId);
@@ -394,8 +412,7 @@ export function installLife(Game) {
       const asleep = now < pet.sleep_until;
 
       if (/(^|[^а-яё])(к[иы]с[ь]?[\s,-]*к[иы]с|кс[\s-]*кс)/.test(text)) {
-        if (now - chat.last_kis < 10 * MIN) return;
-        this.db.prepare('UPDATE chats SET last_kis = ? WHERE chat_id = ?').run(now, chatId);
+        if (!this.takeChatReply(pet, now)) return;
         let t;
         if (asleep) t = `💤 ${pet.name} спит и только {повёл|повела} ухом`;
         else if (now < pet.offended_until) t = `😾 ${pet.name} услышал{|а}, но демонстративно отвернул{ся|ась}. Обижается.`;
@@ -410,17 +427,14 @@ export function installLife(Game) {
       }
       if (/^\s*м+я+у+/.test(text)) {
         const chance = this.trait(pet, 'chatty') ? 0.8 : 0.35;
-        if (now - chat.last_meow < 10 * MIN || asleep || this.rnd() > chance) return;
-        this.db.prepare('UPDATE chats SET last_meow = ? WHERE chat_id = ?').run(now, chatId);
+        if (asleep || this.rnd() > chance || !this.takeChatReply(pet, now)) return;
         const back = this.rnd() < 0.5 ? voice.own('meow', pet, this.rnd) : voice.variant(voice.MEOW_BACK, {}, this.rnd);
         this.notify(chatId, back, { replyTo: msg.message_id, moment: { kind: 'call' } });
         return;
       }
       // someone answered the cat's own message
       if (this.isReplyToCat(chatId, pet, msg.reply_to_message)) {
-        if (now - (pet.counters.replyAt || 0) < 10 * MIN) return;
-        pet.counters.replyAt = now;
-        this.savePet(pet);
+        if (!this.takeChatReply(pet, now)) return;
         const answer = asleep ? `💤 ${pet.name} спит и только {повёл|повела} ухом`
           : this.rnd() < 0.5 ? voice.own('reply', pet, this.rnd) : voice.variant(voice.REPLY, {}, this.rnd);
         this.notify(chatId, answer, { replyTo: msg.message_id, moment: { kind: asleep ? 'sleep' : 'call' } });
@@ -438,7 +452,7 @@ export function installLife(Game) {
         return;
       }
       const name = pet.name.toLowerCase();
-      if (name.length >= 3 && text.includes(name.slice(0, Math.max(3, name.length - 1))) && now - chat.last_react > 3 * MIN) {
+      if (name.length >= 3 && text.includes(name.slice(0, Math.max(3, name.length - 1))) && now - chat.last_react > NAME_REACT_GAP) {
         this.db.prepare('UPDATE chats SET last_react = ? WHERE chat_id = ?').run(now, chatId);
         this.react(chatId, msg.message_id, asleep ? '😴' : pick(['❤', '😍', '👀', '🥰'], this.rnd));
       }
