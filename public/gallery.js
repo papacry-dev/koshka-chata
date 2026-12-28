@@ -98,7 +98,7 @@ export async function openGallery(ctx) {
       })),
       ...ages.map((a, i) => (a
         ? { name: a.title.slice(0, a.title.length - pet.name.length).trim(), title: a.title.slice(0, a.title.length - pet.name.length).trim(),
-          note: `${pet.name} · ${date(a.at)} · ${a.stage === 1 ? 'первый день в чате' : 'день роста'}`,
+          note: `${pet.name} · ${date(a.at)}`, // one line: two lines push the heading out of the card
           snapshot: { stage: a.stage, equipped: a.equipped, branch: a.stage >= 2 ? pet.branch : null, emotion: null, want: null, sleeping: false } }
         : { name: 'Скоро', title: nextNames[i], note: say(`Картина появится, когда ${pet.name} подрастёт`), src: letter('?', '#c99a6b') })),
     ];

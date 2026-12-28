@@ -1,4 +1,4 @@
-/* Museum layer for «Кошка чата» (from Koshka_Museum.zip). No API calls or game state changes.
+/* Museum layer for «Кошка чата» (from Koshka_Museum.zip; sizes in cqh so it can fill a wider screen). No API calls or game state changes.
    Game additions: settings.extra(i) → {text, onClick} adds a button on the open exhibit; settings.emptyButton=false hides the eye. */
 (function(global){
 'use strict'
@@ -10,7 +10,9 @@ const ornament=svg('<g stroke="#efbe63" stroke-width="2.1"><path d="M4 18H113C14
 const eye=hidden=>svg('<path d="M5 50 Q48 -12 95 50 Q48 112 5 50Z" stroke="currentColor" stroke-width="7"/><circle cx="50" cy="50" r="14" fill="currentColor"/>'+(hidden?'<path d="M11 12 L89 88" stroke="currentColor" stroke-width="8"/>':''))
 const frameCrop=[[79,3,726,879],[928,82,769,724]]
 const pos=(n,x,y,w,h)=>{
- Object.assign(n.style,{left:(x-w/2)/10.8+'%',top:(y-h/2)/24+'%',width:w/10.8+'%',height:h/24+'%'})
+ // Centres follow the hall (x in % of the width), sizes follow its height (cqh): on a screen wider than 9:20 the walls
+ // stretch to the edges while frames, the cat and the buttons keep their shape.
+ Object.assign(n.style,{left:'calc('+x/10.8+'% - '+w/48+'cqh)',top:(y-h/2)/24+'%',width:w/24+'cqh',height:h/24+'%'})
  return n
 }
 const add=(parent,cls,tag='div',text)=>{
