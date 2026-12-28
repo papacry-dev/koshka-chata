@@ -19,6 +19,8 @@ import { purrStats } from './src/clicker.js';
 import { avatar } from './src/avatar.js';
 import { sceneSVG, petView } from './src/scene.js';
 import { renderPNG } from './src/picture.js';
+import { loveGIF } from './src/love-card.js';
+import { g } from './public/shared.js';
 import crypto from 'node:crypto';
 
 const db = openDb();
@@ -249,6 +251,24 @@ const routes = {
   },
   // put one's own photo into one's frame (only when one hangs on the wall); image: null brings the Telegram photo back
   'POST /api/portrait': async ({ user, body }) => game.setPortraitPhoto(await requireChat(body.chat, user), user.id, body.image ?? null),
+  // «Поделиться в группе»: the bot posts a short loop — the heart of the home and the cat nuzzling them
+  'POST /api/gallery/post': async ({ user, body }) => {
+    const c = await requireChat(body.chat, user);
+    const { pet, heart } = game.galleryPostCheck(c);
+    const photo = game.portraitPhoto(heart.user_id) || await avatar(heart.user_id);
+    const gif = await loveGIF(petView(pet), photo);
+    if (!gif) fail('Картинка не нарисовалась, попробуй позже');
+    const caption = g(pet.gender, `💛 ${pet.name}: «${heart.name}, ты сердце моего дома!»\n\nКто больше всех заботится, тот висит в галерее в золотой раме 🖼`);
+    if (!config.botToken) { game.galleryPosted(c); return { ok: true, dev: `data:image/gif;base64,${gif.toString('base64')}`, caption }; }
+    const form = new FormData();
+    form.append('chat_id', String(c));
+    form.append('animation', new Blob([gif], { type: 'image/gif' }), 'heart.gif');
+    form.append('caption', caption);
+    if (getBotUsername()) form.append('reply_markup', JSON.stringify({ inline_keyboard: [[{ text: '🖼 Открыть галерею', url: appLink(c) }]] }));
+    await tg('sendAnimation', form);
+    game.galleryPosted(c);
+    return { ok: true };
+  },
   'POST /api/gallery/share': async ({ user, body }) => {
     const c = await requireChat(body.chat, user);
     if (!config.publicUrl || !getBotUsername()) fail('Бот не запущен');
