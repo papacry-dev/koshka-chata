@@ -14,6 +14,7 @@ description: Порядок любого изменения игры «Кошк�
    git fetch origin && git switch -c my-change origin/main
    ```
 3. **Тест** сначала (рецепты в `docs/how-to/`), увидь красный, сделай изменение.
+   Меняешь вид экрана: порядок в `docs/how-to/screen-design.md`.
 4. **Проверки:** `npm test && npm run check`.
 5. **DEV-проверка.** В отдельном терминале или фоном: `PORT=8094 scripts/dev.sh`. Принять кошку и состарить:
    ```bash

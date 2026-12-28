@@ -131,7 +131,6 @@ input { font: inherit; }
 .hero h2 { margin: 0 0 4px; font-size: 22px; }
 .hero .big { font-size: 40px; font-weight: 900; line-height: 1; }
 .hero .muted { color: rgba(255,255,255,.85); }
-.hero.fair { background: linear-gradient(135deg, #ff9f43, #ff4d8d); box-shadow: 0 8px 24px rgba(255, 110, 80, .3); }
 
 .games { display: grid; gap: 12px; }
 .game-card { display: flex; align-items: center; gap: 14px; }
@@ -155,9 +154,66 @@ input { font: inherit; }
 .name-input:focus { border-color: var(--primary-2); }
 
 /* fair */
-.cat { margin-bottom: 10px; }
-.cat .lbl { display: flex; justify-content: space-between; font-size: 14px; font-weight: 700; margin-bottom: 4px; }
-.cat .desc { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.hero.fair, .fair-score, .vote, .prizes { font-family: ui-rounded, "SF Pro Rounded", "Avenir Next", -apple-system, system-ui, sans-serif; }
+.hero.fair { background: linear-gradient(145deg, #ff9838, #f5417f 75%); box-shadow: 0 5px 0 #c22f66, 0 12px 26px rgba(245, 65, 127, .3); }
+.hero.fair h2 { margin: 0; font-weight: 900; }
+.fair-live { display: inline-flex; align-items: center; gap: 6px; background: #fff; color: #d3225f; border-radius: 99px; padding: 4px 11px; font-size: 13px; font-weight: 900; text-transform: uppercase; }
+.fair-live::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: #ff2e55; animation: fairlive 1.2s infinite; }
+@keyframes fairlive { 50% { opacity: .25; transform: scale(.7); } }
+@media (prefers-reduced-motion: reduce) { .fair-live::before { animation: none; } }
+.fair-now { display: flex; align-items: center; gap: 14px; margin: 14px 0; }
+.fair-pic { flex-shrink: 0; width: 104px; height: 104px; border-radius: 26px; background: #fff3dc; box-shadow: 0 4px 0 #ffcf8f; overflow: hidden; }
+.fair-pic svg { display: block; width: 100%; height: 100%; }
+.fair-now .big { font-size: 32px; line-height: 1.1; }
+.fair-now .sub { font-size: 14px; font-weight: 800; }
+.fair-final { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 15px; font-weight: 900; }
+.fair-clock { display: flex; gap: 5px; }
+.fair-clock span { min-width: 43px; padding: 4px 3px 5px; border-radius: 12px; background: #8e1c4d; text-align: center; font-size: 10px; font-weight: 800; }
+.fair-clock b { display: block; font-size: 21px; line-height: 1.1; font-weight: 900; font-variant-numeric: tabular-nums; }
+.fair-track { position: relative; height: 14px; margin: 18px 30px 4px 0; border-radius: 99px; background: #8e1c4d; }
+.fair-track i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(#ffe873, #ffc021); }
+.fair-track em { position: absolute; top: 50%; width: 26px; height: 26px; margin: -13px 0 0 -22px; border-radius: 50%; background: #fff; font-size: 14px; line-height: 26px; text-align: center; font-style: normal; box-shadow: 0 2px 0 #ffcf8f; }
+.fair-track strong { position: absolute; right: -32px; top: 50%; font-size: 26px; line-height: 1; transform: translateY(-50%); }
+.fair-score { padding-block: 12px 6px; }
+.fair-score .row { margin-bottom: 8px; }
+.fair-score h3 { margin: 0; font-size: 20px; font-weight: 900; }
+.fair-sum, .fair-cat .pts { color: #68677c; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fair-sum b, .fair-cat .pts b { color: var(--text); font-weight: 900; line-height: 1; }
+.fair-sum b { font-size: 32px; }
+.fair-cat { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 6px 0; border-top: 1px solid var(--line); text-align: left; }
+.fair-cat:active { background: #fff2f5; }
+.fair-cat.pink { --accent: #f13a77; }
+.fair-cat.orange { --accent: #d36500; }
+.fair-cat.violet { --accent: #8958ed; }
+.fair-cat.blue { --accent: #0091ae; }
+.fair-cat .ring {
+  display: grid; place-items: center; flex: none; width: 42px; height: 42px; font-size: 23px; line-height: 1;
+  border: 4px solid transparent; border-radius: 50%;
+  background: linear-gradient(white, white) padding-box, conic-gradient(var(--accent) var(--fill), #edeaf1 var(--fill)) border-box;
+}
+.fair-cat .info { flex: 1; min-width: 0; }
+.fair-cat .nm { display: block; font-size: 16px; font-weight: 800; line-height: 1.2; }
+.fair-cat .go { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 7px; margin-top: 2px; color: #bc2459; font-size: 13px; font-weight: 700; line-height: 18px; }
+.fair-cat .tip { background: #ffda48; color: #583600; padding: 0 6px; border-radius: 9px; font-size: 12px; font-weight: 800; white-space: nowrap; }
+.fair-cat .pts { font-size: 14px; }
+.fair-cat .pts b { font-size: 21px; }
+@media (max-width: 359px) {
+  .fair-score { padding-inline: 12px; }
+  .fair-cat { gap: 8px; }
+  .fair-cat .ring { width: 36px; height: 36px; font-size: 20px; }
+  .fair-cat .nm { font-size: 15px; }
+  .fair-cat .go { font-size: 12px; column-gap: 4px; }
+  .fair-cat .pts { font-size: 13px; }
+  .fair-cat .pts b { font-size: 19px; }
+}
+.vote { position: relative; }
+.vote .vs { position: absolute; z-index: 1; left: 50%; top: 42%; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%; background: #f5417f; border: 3px solid #fff; color: #fff; font-size: 14px; font-weight: 900; line-height: 34px; text-align: center; pointer-events: none; }
+.prizes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+.prizes div { background: linear-gradient(#fff6d6, #ffe39a); border: 2px solid #efc04f; box-shadow: 0 4px 0 #efc04f; border-radius: 16px; padding: 8px 4px; display: flex; align-items: center; justify-content: center; gap: 4px; }
+.prizes span { font-size: 22px; }
+.prizes b { font-size: 17px; font-weight: 900; }
+.prize-row { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; font-size: 14px; }
+.prize-row b { white-space: nowrap; }
 .vote { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; } /* minmax: a wide picture must not push the 2nd cat out */
 .vote-card { background: #fffaf4; border: 3px solid var(--line); border-radius: 18px; padding: 8px 4px; display: flex; flex-direction: column; align-items: center; transition: transform .1s, border-color .1s; }
 .vote-card { min-width: 0; }

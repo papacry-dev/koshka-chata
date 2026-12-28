@@ -30,7 +30,7 @@ PORT=8094 scripts/dev.sh      # DEV без бота, свежая база во 
 | пожелания игроков: лимит, разбор, задание агенту, сообщение автору | `src/wishes.js` (`/feedback` и оценки в `src/feedback.js`) |
 | тапы, уровни, улучшения: сервер / экран | `src/clicker.js` / `public/clicker.js` |
 
-Глубже: [architecture](docs/architecture.md), [хостинг](docs/hosting.md), [кликер](docs/clicker.md), [how-to](docs/how-to/), [решения](docs/decisions/),
+Глубже: [architecture](docs/architecture.md), [хостинг](docs/hosting.md), [кликер](docs/clicker.md), [how-to](docs/how-to/), [как доработать экран](docs/how-to/screen-design.md), [решения](docs/decisions/),
 [найденные ошибки](docs/known-issues.md).
 
 ## Ловушки
