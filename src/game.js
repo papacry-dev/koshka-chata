@@ -15,6 +15,7 @@ import { installTravel } from './travel.js';
 import { installAge } from './age.js';
 import { installPairs } from './pairs.js';
 import { installClicker } from './clicker.js';
+import { installGallery } from './gallery.js';
 import { petView } from './scene.js';
 import { v3Item, v3OnSale, coveredSlots, fitsGender } from './wardrobe-v3.js';
 
@@ -1117,3 +1118,4 @@ installTravel(Game);
 installAge(Game);
 installPairs(Game);
 installClicker(Game);
+installGallery(Game);
