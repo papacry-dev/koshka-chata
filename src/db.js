@@ -234,6 +234,8 @@ export function openDb(file = config.dbPath) {
     );
 
     CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);
+    -- the photo a person put into their own frame in the gallery (instead of the Telegram one); one per person
+    CREATE TABLE IF NOT EXISTS portrait_photos (user_id INTEGER PRIMARY KEY, image TEXT NOT NULL, updated_at INTEGER NOT NULL);
     -- people who pressed Start in the bot's private chat: they get game news there
     CREATE TABLE IF NOT EXISTS subscribers (user_id INTEGER PRIMARY KEY, name TEXT, source TEXT, created_at INTEGER NOT NULL, active INTEGER NOT NULL DEFAULT 1);
 

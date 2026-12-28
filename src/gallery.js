@@ -18,6 +18,8 @@ const HEART = { kind: 'heart', emoji: '👑', title: 'Сердце дома', un
 const COUNTED = ['warm', ...AWARDS.map((a) => a.kind)];
 const PEOPLE_MAX = 12;
 const WALL = ['heart', 'feed', 'pet']; // centre, left, right
+const PHOTO_MAX = 60000; // characters of the data: URL; a request body is at most 64 KB
+const PHOTO_GAP = 15e3;
 
 /** When the cat reached a stage: stages follow the weekly growth days. */
 export const stageAt = (pet, stage) => pet.hatched_at + STAGES[stage].grow * GROW_DAYS * DAY;
@@ -72,6 +74,28 @@ export function installGallery(Game) {
         people: people.slice(0, PEOPLE_MAX).map((p) => ({ ...pick(p), counts: p.counts, total: p.total, awards: p.awards })),
         units: Object.fromEntries([HEART, ...AWARDS].map((a) => [a.kind, { emoji: a.emoji, unit: g(pet.gender, a.unit) }])),
       };
+    },
+
+    /** Only someone hanging on this chat's wall (all time or this week) may put their own photo into the frame. */
+    onWall(chatId, userId) {
+      return ['all', 'week'].some((period) => this.gallery(chatId, userId, { period }).portraits.some((p) => p.user_id === userId));
+    },
+    portraitPhoto(userId) {
+      return this.db.prepare('SELECT image FROM portrait_photos WHERE user_id = ?').get(userId)?.image || null;
+    },
+    /** image: a small JPEG as a data: URL (the app shrinks the photo before sending). null puts the Telegram photo back. */
+    setPortraitPhoto(chatId, userId, image, now = Date.now()) {
+      if (!this.onWall(chatId, userId)) fail('Своё фото можно поставить, когда ваш портрет появится на стене');
+      if (image == null) { this.db.prepare('DELETE FROM portrait_photos WHERE user_id = ?').run(userId); return { ok: true }; }
+      const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/.exec(String(image));
+      if (!m || image.length > PHOTO_MAX) fail('Фото не подошло: нужна картинка поменьше');
+      const bytes = Buffer.from(m[1], 'base64');
+      if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) fail('Это не фото');
+      const last = this.db.prepare('SELECT updated_at FROM portrait_photos WHERE user_id = ?').get(userId)?.updated_at;
+      if (last != null && now - last < PHOTO_GAP) fail('Подождите немного перед следующим фото');
+      this.db.prepare(`INSERT INTO portrait_photos (user_id, image, updated_at) VALUES (?, ?, ?)
+        ON CONFLICT(user_id) DO UPDATE SET image = excluded.image, updated_at = excluded.updated_at`).run(userId, image, now);
+      return { ok: true };
     },
 
     /** Remember how the cat looked on the day it reached a stage: the gallery shows that picture. */
