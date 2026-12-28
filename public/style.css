@@ -333,3 +333,12 @@ body.museum-open { overflow: hidden; }
 .cm .museum-seg button { flex: 1; border-radius: 99px; font: 700 calc(2.6 * .45cqh)/1 system-ui, sans-serif; color: #6b2533; white-space: nowrap; }
 .cm .layer > .label { font-size: calc(2.35 * .45cqh); } /* «Подросток», «Взрослая» fit the museum card */
 .cm .museum-seg button.on { background: #6b2533; color: #f6dfa4; }
+
+/* «назвать дом»: a small green blinking dot for the heart of the home */
+.house-dot { display: inline-block; width: 9px; height: 9px; margin: 0 6px 1px 0; border-radius: 50%; background: #2ec27e; vertical-align: middle; animation: housepulse 1.4s ease-in-out infinite; }
+@keyframes housepulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(46, 194, 126, .7); opacity: 1; } 50% { box-shadow: 0 0 0 6px rgba(46, 194, 126, 0); opacity: .55; } }
+.chat-title[data-a] { cursor: pointer; }
+.house-btn { display: block; width: 100%; margin: -4px 0 10px; padding: 9px 12px; border-radius: 14px; border: 2px dashed #9fe3c2; background: #effbf5; color: #13855f; font-weight: 800; text-align: left; }
+.house-btn.glow { animation: houseglow 1.6s ease-in-out infinite; }
+@keyframes houseglow { 50% { border-color: #2ec27e; box-shadow: 0 0 0 4px rgba(46, 194, 126, .18); } }
+@media (prefers-reduced-motion: reduce) { .house-dot, .house-btn.glow { animation: none; } }

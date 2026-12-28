@@ -77,6 +77,23 @@ export function installGallery(Game) {
       };
     },
 
+    /** The heart of the home (the centre of the wall, all time) may name the house; not for a kitten for two. */
+    canNameHouse(chatId, userId) {
+      if (!userId || this.isPair(chatId)) return false;
+      const pet = this.getPet(chatId);
+      if (!pet || pet.status !== 'alive') return false;
+      return this.gallery(chatId, userId).portraits[0]?.user_id === userId;
+    },
+    /** «Дом «…»»: 2–24 letters, no links or @names (it is shown to other chats in the top). '' or null removes it. */
+    setHouseName(chatId, userId, name) {
+      if (!this.canNameHouse(chatId, userId)) fail('Назвать дом может только сердце дома — тот, кто в центре галереи');
+      const clean = String(name ?? '').replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim();
+      if (clean && (clean.length < 2 || [...clean].length > 24)) fail('Название — от 2 до 24 букв');
+      if (/https?:|www\.|t\.me|@\w|\.(ru|com|org|me|io)\b/i.test(clean)) fail('Без ссылок и @имён');
+      this.db.prepare('UPDATE chats SET house = ? WHERE chat_id = ?').run(clean || null, chatId);
+      return { ok: true, house: clean || null };
+    },
+
     /** Only someone hanging on this chat's wall (all time or this week) may put their own photo into the frame. */
     onWall(chatId, userId) {
       return ['all', 'week'].some((period) => this.gallery(chatId, userId, { period }).portraits.some((p) => p.user_id === userId));

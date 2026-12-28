@@ -250,6 +250,7 @@ const routes = {
     return { src: own || await avatar(id), own: !!own };
   },
   // put one's own photo into one's frame (only when one hangs on the wall); image: null brings the Telegram photo back
+  'POST /api/house': async ({ user, body }) => { const c = await requireChat(body.chat, user); game.setHouseName(c, user.id, body.name); return game.state(c, user.id); },
   'POST /api/portrait': async ({ user, body }) => game.setPortraitPhoto(await requireChat(body.chat, user), user.id, body.image ?? null),
   // «Поделиться в группе»: the bot posts a short loop — the heart of the home and the cat nuzzling them
   'POST /api/gallery/post': async ({ user, body }) => {

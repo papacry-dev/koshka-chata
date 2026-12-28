@@ -268,7 +268,8 @@ function chatsScreen() {
     <p class="center muted" style="margin:0 0 18px">Общая кошка для вашей группы. Она мяукает в чат, когда ей что-то нужно — выхаживайте её вместе и соревнуйтесь с другими чатами!</p>
     <div class="section-title">Твои котики</div>${chats.map((c) => `<button class="chat-item" data-a="pickChat" data-v="${c.chat_id}">
       ${c.look ? catPic({ look: c.look, stage: c.stage, status: c.status, mood: 80 }, { size: 46, animate: false }) : '<span style="font-size:36px">🐾</span>'}
-      <div><b>${c.kind === 'pair' ? '💞 ' : ''}${esc(c.title)}</b><div class="muted">${c.pet_name ? esc(c.pet_name) : 'Пока без котика'}</div></div></button>`).join('')}
+      <div style="flex:1"><b>${c.kind === 'pair' ? '💞 ' : ''}${esc(c.title)}</b><div class="muted">${c.pet_name ? esc(c.pet_name) : 'Пока без котика'}${c.house ? ` · 🏠 дом «${esc(c.house)}»` : ''}</div></div>${c.canNameHouse && !c.house ? '<i class="house-dot"></i>' : ''}</button>
+      ${c.canNameHouse ? `<button class="house-btn${c.house ? '' : ' glow'}" data-a="nameHouse" data-v="${c.chat_id}">🏠 ${c.house ? 'Переименовать дом' : 'Назвать дом — вы сердце дома'}</button>` : ''}`).join('')}
     <button class="btn block" style="margin-top:12px" data-a="addToGroup">📦 Отправить коробку в другую группу</button>
     ${PAIRS ? `<button class="btn blue block" style="margin-top:10px" data-a="createPair">💞 Котёнок на двоих</button>
       <p class="muted center" style="margin:6px 0 0;font-size:13px">Растите котёнка вдвоём с кем-то особенным: он будет мяукать вам обоим в личку</p>` : ''}
@@ -334,7 +335,7 @@ function boxScreen() {
   S.boxLook ??= randomLook();
   const mem = S.state.memorial;
   return `<div class="screen">
-    <div class="topbar"><div class="chat-title"><b>${esc(S.state.chat?.title)}</b></div></div>
+    <div class="topbar"><div class="chat-title" data-a="switchChat"><span>⇄ </span><b>${esc(S.state.chat?.title)}</b></div></div>
     ${pairInviteCard()}
     <div class="card pet-stage box-stage">
       <div class="pet-wrap rustle" data-a="openBox">${catPic({ status: 'egg', look: S.boxLook }, { size: 220, warmers: 0 })}</div>
@@ -366,7 +367,7 @@ function eggScreen() {
   const invite = pairInviteCard();
   S.jump = false;
   return `<div class="screen">
-    <div class="topbar"><div class="chat-title"><b>${esc(S.state.chat?.title)}</b></div></div>
+    <div class="topbar"><div class="chat-title" data-a="switchChat"><span>⇄ </span><b>${esc(S.state.chat?.title)}</b></div></div>
     ${invite}
     <div class="card pet-stage">
       <div class="pet-wrap ${jump}" data-a="poke">${catPic({ ...pet, status: 'alive', stage: 1, mood: 70 }, { size: 210 })}</div>
@@ -391,7 +392,7 @@ function mainScreen() {
   const body = { pet: petTab, games: gamesTab, fair: fairTab, shop: shopTab }[S.tab]();
   const tabs = [['pet', '🐈', 'Кошка'], ['games', '🎮', 'Игры'], ['fair', '🏆', 'Выставка'], ['shop', '🛍️', 'Магазин']];
   return `<div class="screen${S.tab === 'pet' ? ' live-screen' : ''}">
-    <div class="topbar"><div class="chat-title"><span data-a="switchChat">⇄ </span><b>${esc(S.state.chat?.title)}</b></div><div class="row" style="gap:6px;align-items:center"><button class="wish-btn" data-a="wish">💡 Идея</button><button class="sound-btn" data-a="toggleSound" title="Звук">${sound.on ? '🔊' : '🔇'}</button><div class="coins">🪙 ${S.state.pet.coins}</div></div></div>
+    <div class="topbar"><div class="chat-title" data-a="switchChat"><span>⇄ </span>${S.state.me?.canNameHouse && !S.state.chat?.house ? '<i class="house-dot" title="Можно назвать дом"></i>' : ''}<b>${esc(S.state.chat?.title)}</b></div><div class="row" style="gap:6px;align-items:center"><button class="wish-btn" data-a="wish">💡 Идея</button><button class="sound-btn" data-a="toggleSound" title="Звук">${sound.on ? '🔊' : '🔇'}</button><div class="coins">🪙 ${S.state.pet.coins}</div></div></div>
     ${body}
   </div>
   <nav class="tabbar">${tabs.map(([k, e, t]) => `<button class="tab ${S.tab === k ? 'on' : ''}" data-a="tab" data-v="${k}"><span class="em">${e}</span>${t}</button>`).join('')}</nav>`;
@@ -538,7 +539,7 @@ function topRow(r) {
   const [name, tag] = r.cat.split(' · ');
   const pic = r.pet ? catPic({ ...r.pet, mood: 80, sleeping: false }, { size: 30, animate: false }) : '🐾';
   return `<li class="${r.chat_id === S.chat ? 'me' : ''}"><span class="pos">${['🥇', '🥈', '🥉'][r.rank - 1] || r.rank}</span><span class="lb-pic">${pic}</span>`
-    + `<span class="name">${esc(name)}${tag || r.title ? `<span class="lb-sub">${esc([tag, r.title].filter(Boolean).join(' · '))}</span>` : ''}</span><span class="muted">👥${r.players}</span><span class="sc">${r.score}</span></li>`;
+    + `<span class="name">${esc(name)}${tag || r.house || r.title ? `<span class="lb-sub">${esc([tag, r.house ? `из дома «${r.house}»` : r.title].filter(Boolean).join(' · '))}</span>` : ''}</span><span class="muted">👥${r.players}</span><span class="sc">${r.score}</span></li>`;
 }
 
 const MEDAL_ICON = { cup: '🏆', week2: '🥈', week3: '🥉', gold: '🥇', silver: '🥈', bronze: '🥉', beauty: '✨', fitness: '🐾', joy: '😸', friendship: '💞', people: '❤️' };
@@ -673,6 +674,23 @@ const handlers = {
   openChannel: () => { const u = `https://t.me/${S.me.bot}?start=sub`; haptic(); u.startsWith('https://t.me/') && tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u, '_blank'); },
   toggleSound: () => { sound.on = !sound.on; haptic(); render(); toast(sound.on ? '🔊 Звук включён' : '🔇 Без звука'); },
   switchChat: () => { S.chat = null; S.state = null; render(); },
+  // the heart of the home names the house: «Луна из дома «…»» in the top
+  nameHouse: (v) => {
+    const c = S.me.chats.find((x) => String(x.chat_id) === String(v));
+    if (!c) return;
+    openSheet(`<h3>🏠 Название дома</h3><p class="muted center" style="margin:-6px 0 10px">В топе кошек будет «${esc(c.pet_name || 'Кошка')} из дома «…»». Назвать может только сердце дома.</p>
+      <input class="name-input" id="houseName" maxlength="24" placeholder="Например: Тёплая лежанка" value="${esc(c.house || '')}">
+      <button class="btn block" style="margin-top:12px" data-x="ok">Сохранить</button>${c.house ? '<button class="btn secondary block" style="margin-top:8px" data-x="clear">Убрать название</button>' : ''}`, (el) => {
+      const inp = el.querySelector('#houseName'); setTimeout(() => inp.focus(), 50);
+      const save = (name) => guarded(async () => {
+        await api('/api/house', { chat: c.chat_id, name });
+        S.me = await api('/api/me');
+        closeSheet(); hapticN('success'); toast(name ? `🏠 Дом «${name}»` : 'Название убрано'); render();
+      });
+      el.querySelector('[data-x=ok]').onclick = () => save(inp.value.trim());
+      el.querySelector('[data-x=clear]')?.addEventListener('click', () => save(''));
+    });
+  },
   addToGroup: () => {
     const url = `https://t.me/${S.me.bot}?startgroup=cat`;
     if (!S.me.bot) return toast('Бот не запущен');
