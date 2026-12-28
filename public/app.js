@@ -543,44 +543,67 @@ function topRow(r) {
 
 const MEDAL_ICON = { cup: '🏆', week2: '🥈', week3: '🥉', gold: '🥇', silver: '🥈', bronze: '🥉', beauty: '✨', fitness: '🐾', joy: '😸', friendship: '💞', people: '❤️' };
 
-const FAIR_LOOK = {
-  beauty: { color: '#ff4d8d', from: 'голоса, уход, наряд' },
-  fitness: { color: '#ff9f43', from: 'мини-игры, здоровье' },
-  joy: { color: '#2ec27e', from: 'настроение за месяц' },
-  friendship: { color: '#7b5bff', from: 'сколько людей помогло' },
+// Every category is a button to the place where it grows.
+const FAIR_CARDS = {
+  beauty: { cls: 'pink', go: 'Нарядить', act: 'data-a="fairGo" data-v="shop:wear"' },
+  fitness: { cls: 'orange', go: 'Играть', act: 'data-a="fairGo" data-v="games"' },
+  joy: { cls: 'violet', go: 'Порадовать', act: 'data-a="fairGo" data-v="pet"' },
+  friendship: { cls: 'blue', go: 'Позвать своих', act: 'data-a="shareCare"' },
 };
+const pointsWord = (n) => (n % 10 === 1 && n % 100 !== 11 ? 'очко' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'очка' : 'очков');
 
-/** The ring is the total: an arc is as long as the category weighs and filled as far as its score. */
-function fairRing(scores) {
-  const R = 104, C = 2 * Math.PI * R, gap = 20;
-  let start = 0;
-  const arcs = Object.keys(FAIR_CATEGORIES).map((k) => {
-    const len = FAIR_WEIGHTS[k] * C - gap, at = start + gap / 2;
-    start += FAIR_WEIGHTS[k] * C;
-    const arc = (n, color) => `<circle cx="120" cy="120" r="${R}" stroke="${color}" stroke-dasharray="${n} ${C}" stroke-dashoffset="${-at}"/>`;
-    const filled = len * (scores?.[k] ?? 0) / 100;
-    return arc(len, '#f3ece4') + (filled > 0 ? arc(filled, FAIR_LOOK[k].color) : '');
-  }).join('');
-  return `<svg class="fair-ring" viewBox="0 0 240 240" fill="none" stroke-width="13" stroke-linecap="round" aria-hidden="true"><g transform="rotate(-90 120 120)">${arcs}</g></svg>`;
+/** Scores 0..100 become points out of the category's weight; whole numbers that add up to the rounded total. */
+function fairPoints(scores) {
+  const rows = Object.keys(FAIR_CATEGORIES).map((k) => {
+    const max = Math.round(FAIR_WEIGHTS[k] * 100), exact = scores[k] * FAIR_WEIGHTS[k];
+    return { k, max, exact, pts: Math.floor(exact) };
+  });
+  const total = Math.round(scores.total);
+  let rest = total - rows.reduce((a, r) => a + r.pts, 0);
+  for (const r of [...rows].sort((a, b) => (b.exact - b.pts) - (a.exact - a.pts))) if (rest > 0 && r.pts < r.max) { r.pts++; rest--; }
+  return { rows, total };
+}
+
+function clockCells(ms) {
+  const s = Math.max(0, Math.floor(ms / 1000)), two = (n) => String(n).padStart(2, '0');
+  return [[Math.floor(s / 86400), 'дн'], [two(Math.floor(s / 3600) % 24), 'час'], [two(Math.floor(s / 60) % 60), 'мин'], [two(s % 60), 'сек']]
+    .map(([n, t]) => `<span><b>${n}</b>${t}</span>`).join('');
+}
+setInterval(() => { const el = document.querySelector('.fair-clock'); if (el && !document.hidden) el.innerHTML = clockCells(Number(el.dataset.ends) - Date.now()); }, 1000);
+
+function fairScore(f) {
+  const { rows, total } = fairPoints(f.preview);
+  const best = [...rows].sort((a, b) => (b.max - b.exact) - (a.max - a.exact))[0];
+  return `<div class="card fair-score">
+    <div class="row between"><h3>⚡ Очки</h3><div class="fair-sum"><b>${total}</b> / 100</div></div>
+    <div class="fair-cats">${rows.map(({ k, max, pts }) => `<button class="fair-cat ${FAIR_CARDS[k].cls}" ${FAIR_CARDS[k].act}>
+      ${k === best.k && pts < max ? `<span class="tip">можно +${max - pts}</span>` : ''}
+      <span class="em">${FAIR_CATEGORIES[k].emoji}</span><span class="nm">${FAIR_CATEGORIES[k].name}</span>
+      <span class="pts"><b>${pts}</b>/${max}</span><span class="meter"><i style="width:${Math.round(pts / max * 100)}%"></i></span>
+      <span class="go">${FAIR_CARDS[k].go}</span></button>`).join('')}</div></div>`;
 }
 
 function fairTab() {
   const f = S.fair;
   if (!f) { loadFair(); return `<div class="card center muted">Загрузка выставки...</div>`; }
   const pet = S.state.pet;
-  const mIdx = Number(f.month.split('-')[1]) - 1;
+  const [year, month] = f.month.split('-').map(Number);
   const prevIdx = Number(f.prevMonth.split('-')[1]) - 1;
-  const place = f.place ? `${['🥇', '🥈', '🥉'][f.place - 1] || '🏅'} ${f.place} место <small>из ${f.participants}</small>` : `✅ Участвует <small>· всего ${f.participants}</small>`;
+  const monthMs = new Date(year, month, 0).getDate() * 86400000;
+  const gone = Math.min(100, Math.max(0, 100 - (f.endsAt - Date.now()) / monthMs * 100));
+  const gap = Math.max(1, Math.ceil(f.gapUp || 0));
+  const status = !f.registered ? `<div class="big">Ждём вас!</div><div class="sub">Соперников: ${f.participants}</div>`
+    : f.place ? `<div class="sub">Сейчас</div><div class="big">${f.place}-е из ${f.participants}</div><div class="sub">${f.place > 1 ? `Ещё ${gap} ${pointsWord(gap)}, и вы ${f.place - 1}-е` : f.participants > 1 ? 'Впереди всех! Держитесь 🔥' : 'Пока без соперников'}</div>`
+      : `<div class="big">В игре</div><div class="sub">Участников: ${f.participants}</div>`;
   return `
-  <div class="card fair-main">
-    <div class="row between"><h3>🏆 Выставка ${MONTHS_GEN[mIdx]}</h3><span class="badge gold">⏳ ${fmtLeft(f.endsAt - Date.now())}</span></div>
-    <div class="fair-stage">${fairRing(f.preview)}${catPic({ ...petData(pet), sleeping: false }, { size: f.preview ? 112 : 132, animate: false })}
-      ${f.preview ? `<div class="fair-total">⭐ ${f.preview.total}</div>` : ''}</div>
-    ${f.registered ? `<div class="fair-place">${place}</div>` : `<button class="btn block" data-a="fairRegister">📝 Записать на выставку</button><p class="muted center" style="margin:10px 0 0">Уже участвуют: ${f.participants}</p>`}
-    ${f.preview ? `<div class="fair-cats">${Object.entries(FAIR_CATEGORIES).map(([k, c]) => `<div class="fair-cat" style="--c:${FAIR_LOOK[k].color}">
-      <div class="top"><span>${c.emoji}</span><b>${f.preview[k]}</b><span class="w">${Math.round(FAIR_WEIGHTS[k] * 100)}%</span></div>
-      <div class="nm">${c.name}</div><div class="from">${FAIR_LOOK[k].from}</div></div>`).join('')}</div>` : ''}
+  <div class="hero fair">
+    <div class="row between"><h2>Выставка ${MONTHS_GEN[month - 1]}</h2><span class="fair-live">Идёт</span></div>
+    <div class="fair-now"><div class="fair-pic">${catPic({ ...petData(pet), sleeping: false }, { size: 74, animate: false })}</div><div>${status}</div></div>
+    <div class="fair-final"><span>До финала</span><div class="fair-clock" data-ends="${f.endsAt}">${clockCells(f.endsAt - Date.now())}</div></div>
+    <div class="fair-track"><i style="width:${gone}%"></i><em style="left:${gone}%">🐾</em><strong>🏆</strong></div>
+    ${f.registered ? '' : '<button class="btn secondary block" style="margin-top:16px" data-a="fairRegister">🏆 Участвовать</button>'}
   </div>
+  ${f.preview ? fairScore(f) : ''}
   <div class="card"><div class="row between" style="margin-bottom:10px"><h3 style="margin:0">❤️ Кто милее?</h3><span class="muted">голос = +1 🪙 · ${f.votesToday}/${f.votesMax}</span></div>
     ${voteBlock()}
   </div>
@@ -603,7 +626,7 @@ function voteBlock() {
   if (!p.pair && p.allVoted) return '<p class="center">Ты оценил(а) все пары кошек ✨ Новые появятся, когда на выставку запишутся ещё кошки.</p>';
   if (!p.pair) return `<p class="muted center">Пока мало участников из других чатов. Позовите друзей завести кошек! 🐈</p><button class="btn secondary block" data-a="shareFair">📣 Пригласить</button>`;
   if (S.fair.votesToday >= S.fair.votesMax) return '<p class="center">На сегодня голоса закончились — возвращайся завтра! 💤</p>';
-  return `<div class="vote">${p.pair.map((c) => `<button class="vote-card" data-a="vote" data-v="${c.chat_id}">${catPic({ ...c, status: 'alive', sleeping: false }, { size: 120, animate: false })}<span class="vn">${esc(c.name)}</span><span class="vc">${esc(breedInfo(c.breed).title)}${(c.medals || []).length ? ` · ${c.medals.map((m) => MEDAL_ICON[m.type] || '🏅').slice(-6).join('')}` : ''}</span></button>`).join('')}</div>`;
+  return `<div class="vote"><span class="vs">VS</span>${p.pair.map((c) => `<button class="vote-card" data-a="vote" data-v="${c.chat_id}">${catPic({ ...c, status: 'alive', sleeping: false }, { size: 120, animate: false })}<span class="vn">${esc(c.name)}</span><span class="vc">${esc(breedInfo(c.breed).title)}${(c.medals || []).length ? ` · ${c.medals.map((m) => MEDAL_ICON[m.type] || '🏅').slice(-6).join('')}` : ''}</span></button>`).join('')}</div>`;
 }
 
 function ownedInfo(pet, id, it) {
@@ -882,6 +905,8 @@ const handlers = {
   play: (game) => startGame(game),
   buy: (id) => guarded(async () => { const r = await api('/api/buy', { chat: S.chat, item: id }); S.state = r.state; hapticN('success'); toast(`Куплено: ${r.got} ✨`); render(); }),
   equip: (v) => guarded(async () => { const [id, on] = v.split('|'); S.state = { ...S.state, ...(await api('/api/equip', { chat: S.chat, item: id, on: on === '1' })) }; haptic(); render(); }),
+  fairGo: (v) => { const [tab, kind] = v.split(':'); if (kind) S.shopTab = kind; handlers.tab(tab); },
+  shareCare: () => share(g(S.state.pet.gender, `🐈 ${S.state.pet.name} на выставке! Зайди {его|её} погладить: чем больше нас, тем больше очков`)),
   fairRegister: () => guarded(async () => { S.fair = await api('/api/fair/register', { chat: S.chat }); hapticN('success'); toast('Записаны на выставку! 🏆'); render(); }),
   vote: (v, el) => guarded(async () => {
     el.classList.add('win'); haptic('medium');

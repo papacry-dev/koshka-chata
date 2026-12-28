@@ -856,7 +856,7 @@ export class Game {
     const entry = this.db.prepare('SELECT * FROM fair_entries WHERE month = ? AND chat_id = ?').get(month, chatId);
     const pet = this.getPet(chatId);
     const count = this.db.prepare('SELECT COUNT(*) n FROM fair_entries WHERE month = ?').get(month).n;
-    let preview = null, place = null;
+    let preview = null, place = null, gapUp = null;
     if (entry && pet?.status === 'alive') {
       preview = this.fairScores(pet, entry, month);
       const others = this.db.prepare('SELECT chat_id FROM fair_entries WHERE month = ?').all(month);
@@ -867,13 +867,15 @@ export class Game {
           const e = this.db.prepare('SELECT * FROM fair_entries WHERE month = ? AND chat_id = ?').get(month, o.chat_id);
           return p?.status === 'alive' ? this.fairScores(p, e, month).total : 0;
         });
-        place = totals.filter((t) => t > preview.total).length + 1;
+        const ahead = totals.filter((t) => t > preview.total);
+        place = ahead.length + 1;
+        if (ahead.length) gapUp = Math.round((Math.min(...ahead) - preview.total) * 10) / 10; // points to the next place up
       }
     }
     const prev = prevMonthKey();
     return {
       month, endsAt: monthEndsAt(), registered: !!entry, participants: count,
-      preview, place,
+      preview, place, gapUp,
       votesToday: this.db.prepare('SELECT COUNT(*) n FROM fair_votes WHERE user_id = ? AND day = ?').get(userId, dayKey()).n,
       votesMax: 30,
       myLast: this.db.prepare('SELECT * FROM fair_results WHERE month = ? AND chat_id = ?').get(prev, chatId) || null,
