@@ -12,7 +12,7 @@ const heart = (x, y, s, o) => `<path transform="translate(${x.toFixed(1)} ${y.to
   d="M0 -6C6 -15 18 -7 9 3Q6 7 0 11Q-6 7 -9 3C-18 -7 -6 -15 0 -6Z" fill="#ff5c86" stroke="#c63660" stroke-width="1.4"/>`;
 
 /** One frame (0 … FRAMES-1) as SVG. photo: a data: image of the person or null (a neutral figure then). */
-export function loveFrameSVG(pet, photo, i) {
+export function loveFrameSVG(pet, photo, i, { crown = true } = {}) {
   const t = i / FRAMES, wave = Math.sin(t * Math.PI * 2);
   const purr = i >= 5 && i <= 10; // eyes closed for a moment: the nuzzle
   const lean = 6 + 6 * Math.max(0, wave);
@@ -39,18 +39,18 @@ export function loveFrameSVG(pet, photo, i) {
   <ellipse cx="102" cy="135" rx="62" ry="76" fill="#2d3a2d"/>
   ${face}
   <ellipse cx="102" cy="135" rx="62" ry="76" fill="none" stroke="#b8862a" stroke-width="3"/>
-  <g transform="translate(140 46) rotate(12)"><circle r="17" fill="#8e1629" stroke="#ffcf58" stroke-width="3"/>
-    <path d="M-10 -4L-5 1L0 -8L5 1L10 -4L7 7H-7Z" fill="#ffcb37" stroke="#fff3a8" stroke-width="1"/></g>
+  ${crown ? `<g transform="translate(140 46) rotate(12)"><circle r="17" fill="#8e1629" stroke="#ffcf58" stroke-width="3"/>
+    <path d="M-10 -4L-5 1L0 -8L5 1L10 -4L7 7H-7Z" fill="#ffcb37" stroke="#fff3a8" stroke-width="1"/></g>` : ''}
   ${hearts}
   <g transform="rotate(${(-4 * Math.max(0, wave)).toFixed(2)} 250 320)">${cat}</g>
 </svg>`;
 }
 
 /** The whole loop as a GIF, or null without the renderer. */
-export async function loveGIF(pet, photo) {
+export async function loveGIF(pet, photo, opts = {}) {
   const frames = [];
   for (let i = 0; i < FRAMES; i++) {
-    const img = await renderRGBA(loveFrameSVG(pet, photo, i));
+    const img = await renderRGBA(loveFrameSVG(pet, photo, i, opts));
     if (!img) return null;
     frames.push(img.pixels);
   }

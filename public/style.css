@@ -332,9 +332,4 @@ body.museum-open { overflow: hidden; }
   background: rgba(255, 246, 230, .92); box-shadow: 0 calc(1 * .45cqh) calc(2 * .45cqh) #2e0107a1; z-index: 3; }
 .cm .museum-seg button { flex: 1; border-radius: 99px; font: 700 calc(2.6 * .45cqh)/1 system-ui, sans-serif; color: #6b2533; white-space: nowrap; }
 .cm .layer > .label { font-size: calc(2.35 * .45cqh); } /* «Подросток», «Взрослая» fit the museum card */
-.cm .museum-post { position: absolute; left: calc(91.3% - 5.1cqh); top: 7.6%; width: 10.2cqh; height: 6.2cqh; z-index: 3;
-  display: flex; flex-direction: column; align-items: center; gap: .2cqh; color: #ffe7a3; }
-.cm .museum-post span { width: 4.6cqh; height: 4.6cqh; border-radius: 50%; display: grid; place-items: center; font-size: 2.3cqh;
-  background: linear-gradient(#fffae7, #ffe5ab); border: .14cqh solid #ffd98a; box-shadow: 0 .3cqh 0 #b6692b, 0 .6cqh .9cqh #23050588; }
-.cm .museum-post small { font: 700 1.05cqh/1 Georgia, serif; text-shadow: 0 .15cqh 0 #932b07; white-space: nowrap; }
 .cm .museum-seg button.on { background: #6b2533; color: #f6dfa4; }
