@@ -13,6 +13,7 @@ import { createTelemetry } from './src/telemetry.js';
 import { adminStats, isAdmin } from './src/admin.js';
 import { createClientErrors, CLIENT_ERROR_LIMIT } from './src/client-error.js';
 import { askFeedback } from './src/feedback.js';
+import { purrStats } from './src/clicker.js';
 import { addWish, sortWishes, tellAdmins } from './src/wishes.js';
 
 const db = openDb();
@@ -35,6 +36,10 @@ if (config.dev && !config.botToken) {
 }
 game = telemetry.instrument(new Game(db, io));
 telemetry.purge();
+// totals only (no chats or people): the author sets the tap level scale from them
+const logPurrs = () => { try { log.info('purr_stats', purrStats(db)); } catch (err) { log.error('purr_stats', { err }); } };
+logPurrs();
+setInterval(logPurrs, 6 * 3600e3).unref();
 setInterval(() => telemetry.purge(), 6 * 3600e3).unref();
 if (config.botToken && config.feedbackAsk) {
   setInterval(() => askFeedback(game).catch((err) => log.error('feedback_ask', { err })), 10 * 60e3).unref();
