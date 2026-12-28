@@ -543,31 +543,57 @@ function topRow(r) {
 
 const MEDAL_ICON = { cup: '🏆', week2: '🥈', week3: '🥉', gold: '🥇', silver: '🥈', bronze: '🥉', beauty: '✨', fitness: '🐾', joy: '😸', friendship: '💞', people: '❤️' };
 
+const FAIR_LOOK = {
+  beauty: { color: '#ff4d8d', from: 'голоса, уход, наряд' },
+  fitness: { color: '#ff9f43', from: 'мини-игры, здоровье' },
+  joy: { color: '#2ec27e', from: 'настроение за месяц' },
+  friendship: { color: '#7b5bff', from: 'сколько людей помогло' },
+};
+
+/** The ring is the total: an arc is as long as the category weighs and filled as far as its score. */
+function fairRing(scores) {
+  const R = 104, C = 2 * Math.PI * R, gap = 20;
+  let start = 0;
+  const arcs = Object.keys(FAIR_CATEGORIES).map((k) => {
+    const len = FAIR_WEIGHTS[k] * C - gap, at = start + gap / 2;
+    start += FAIR_WEIGHTS[k] * C;
+    const arc = (n, color) => `<circle cx="120" cy="120" r="${R}" stroke="${color}" stroke-dasharray="${n} ${C}" stroke-dashoffset="${-at}"/>`;
+    const filled = len * (scores?.[k] ?? 0) / 100;
+    return arc(len, '#f3ece4') + (filled > 0 ? arc(filled, FAIR_LOOK[k].color) : '');
+  }).join('');
+  return `<svg class="fair-ring" viewBox="0 0 240 240" fill="none" stroke-width="13" stroke-linecap="round" aria-hidden="true"><g transform="rotate(-90 120 120)">${arcs}</g></svg>`;
+}
+
 function fairTab() {
   const f = S.fair;
   if (!f) { loadFair(); return `<div class="card center muted">Загрузка выставки...</div>`; }
   const pet = S.state.pet;
   const mIdx = Number(f.month.split('-')[1]) - 1;
   const prevIdx = Number(f.prevMonth.split('-')[1]) - 1;
-  const cats = Object.entries(FAIR_CATEGORIES);
+  const place = f.place ? `${['🥇', '🥈', '🥉'][f.place - 1] || '🏅'} ${f.place} место <small>из ${f.participants}</small>` : `✅ Участвует <small>· всего ${f.participants}</small>`;
   return `
-  <div class="hero fair"><h2>🏆 Кошачья выставка ${MONTHS_GEN[mIdx]}</h2>
-    <div class="muted">Итоги через ${fmtLeft(f.endsAt - Date.now())} · участников: ${f.participants}</div>
-    ${f.registered ? `<div style="margin-top:10px;font-weight:800">✅ ${esc(pet.name)} участвует${f.place ? ` · сейчас ${f.place} место` : ''}</div>` : `<button class="btn secondary block" style="margin-top:12px" data-a="fairRegister">📝 Заявка на выставку · ${esc(pet.name)}</button>`}
+  <div class="card fair-main">
+    <div class="row between"><h3>🏆 Выставка ${MONTHS_GEN[mIdx]}</h3><span class="badge gold">⏳ ${fmtLeft(f.endsAt - Date.now())}</span></div>
+    <div class="fair-stage">${fairRing(f.preview)}${catPic({ ...petData(pet), sleeping: false }, { size: f.preview ? 112 : 132, animate: false })}
+      ${f.preview ? `<div class="fair-total">⭐ ${f.preview.total}</div>` : ''}</div>
+    ${f.registered ? `<div class="fair-place">${place}</div>` : `<button class="btn block" data-a="fairRegister">📝 Записать на выставку</button><p class="muted center" style="margin:10px 0 0">Уже участвуют: ${f.participants}</p>`}
+    ${f.preview ? `<div class="fair-cats">${Object.entries(FAIR_CATEGORIES).map(([k, c]) => `<div class="fair-cat" style="--c:${FAIR_LOOK[k].color}">
+      <div class="top"><span>${c.emoji}</span><b>${f.preview[k]}</b><span class="w">${Math.round(FAIR_WEIGHTS[k] * 100)}%</span></div>
+      <div class="nm">${c.name}</div><div class="from">${FAIR_LOOK[k].from}</div></div>`).join('')}</div>` : ''}
   </div>
-  ${f.preview ? `<div class="card"><h3>📋 Оценки жюри (сейчас)</h3>${cats.map(([k, c]) => `<div class="cat"><div class="lbl"><span>${c.emoji} ${c.name} <span class="muted">×${FAIR_WEIGHTS[k] * 100}%</span></span><span>${f.preview[k]}</span></div>${bar(f.preview[k], 'linear-gradient(90deg,#ff9f43,#ff4d8d)')}<div class="desc">${c.desc}</div></div>`).join('')}
-    <div class="row between" style="margin-top:8px;font-weight:900;font-size:18px"><span>⭐ Итоговый балл</span><span>${f.preview.total}</span></div></div>` : ''}
-  <div class="card"><h3>❤️ Кто милее?</h3>
-    <p class="muted" style="margin:-4px 0 10px">Выбирай кошек других чатов — это и есть народная оценка внешнего вида. +1 🪙 в копилку за голос. Сегодня: ${f.votesToday}/${f.votesMax}</p>
+  <div class="card"><div class="row between" style="margin-bottom:10px"><h3 style="margin:0">❤️ Кто милее?</h3><span class="muted">голос = +1 🪙 · ${f.votesToday}/${f.votesMax}</span></div>
     ${voteBlock()}
   </div>
-  ${f.podium.length ? `<div class="card"><h3>🏅 Победители выставки ${MONTHS_GEN[prevIdx]}</h3>
+  ${f.podium.length ? `<div class="card"><h3>🏅 Победители ${MONTHS_GEN[prevIdx]}</h3>
     <div class="podium">${[1, 0, 2].map((i) => f.podium[i]).map((r, j) => r ? `<div class="p">${catPic({ look: r.look, stage: 3, mood: 90 }, { size: 74, animate: false })}<b>${esc(r.pet_name)}</b><span class="muted">${r.total}</span><div class="step" style="height:${[46, 64, 34][j]}px;background:${['#c0c0c0', '#ffc300', '#cd7f32'][j]}">${[2, 1, 3][j]}</div></div>` : '<div></div>').join('')}</div>
-    ${f.myLast ? `<p style="margin:12px 0 0;font-weight:700">Ваш результат: ${f.myLast.rank} место · ${f.myLast.total} баллов</p>${JSON.parse(f.myLast.awards || '[]').map((a) => `<span class="medal">${esc(a.label)}</span>`).join(' ')}` : ''}
+    ${f.myLast ? `<p style="margin:12px 0 0;font-weight:700">Вы: ${f.myLast.rank} место · ${f.myLast.total}</p>${JSON.parse(f.myLast.awards || '[]').map((a) => `<span class="medal">${esc(a.label)}</span>`).join(' ')}` : ''}
   </div>` : ''}
-  <div class="card"><h3>📖 Как проходит выставка</h3>
-    <p class="muted" style="margin:0">Весь месяц: записывайтесь и голосуйте в «Кто милее?». 1-го числа следующего месяца жюри подводит итоги по 4 категориям.<br><br>
-    🥇🥈🥉 Топ-3 по итоговому баллу — медали и 1000/600/400 🪙<br>✨🐾😸💞 Лучший в каждой категории — свой титул и 250 🪙<br>❤️ «Народный любимец» — лидер голосования<br>Каждый участник получает 50 🪙. Медали навсегда остаются у кошки.</p></div>`;
+  <div class="card"><div class="row between" style="margin-bottom:10px"><h3 style="margin:0">🎁 Призы, 🪙</h3><span class="muted">итоги 1-го числа</span></div>
+    <div class="prizes">${[['🥇', 1000], ['🥈', 600], ['🥉', 400]].map(([e, n]) => `<div><span>${e}</span><b>${n}</b></div>`).join('')}</div>
+    <div class="prize-row"><span>✨ 🐾 😸 💞 Лучшие в категории</span><b>по 250</b></div>
+    <div class="prize-row"><span>❤️ Народный любимец</span><b>250</b></div>
+    <div class="prize-row"><span>🐈 Каждому участнику</span><b>50</b></div>
+    <p class="muted" style="margin:8px 0 0">Медали остаются у {кота|кошки} навсегда</p></div>`;
 }
 
 function voteBlock() {

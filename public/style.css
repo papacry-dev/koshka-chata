@@ -131,7 +131,6 @@ input { font: inherit; }
 .hero h2 { margin: 0 0 4px; font-size: 22px; }
 .hero .big { font-size: 40px; font-weight: 900; line-height: 1; }
 .hero .muted { color: rgba(255,255,255,.85); }
-.hero.fair { background: linear-gradient(135deg, #ff9f43, #ff4d8d); box-shadow: 0 8px 24px rgba(255, 110, 80, .3); }
 
 .games { display: grid; gap: 12px; }
 .game-card { display: flex; align-items: center; gap: 14px; }
@@ -155,9 +154,26 @@ input { font: inherit; }
 .name-input:focus { border-color: var(--primary-2); }
 
 /* fair */
-.cat { margin-bottom: 10px; }
-.cat .lbl { display: flex; justify-content: space-between; font-size: 14px; font-weight: 700; margin-bottom: 4px; }
-.cat .desc { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.fair-main h3 { margin: 0; }
+.fair-main .badge { white-space: nowrap; }
+.fair-stage { position: relative; width: 232px; height: 232px; margin: 12px auto; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.fair-ring { position: absolute; inset: 0; width: 100%; height: 100%; }
+.fair-total { font-size: 28px; font-weight: 900; line-height: 1.1; white-space: nowrap; }
+.fair-place { text-align: center; font-size: 20px; font-weight: 900; }
+.fair-place small { font-size: 14px; font-weight: 700; color: var(--muted); }
+.fair-cats { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-top: 14px; }
+.fair-cat { border-radius: 14px; padding: 9px 11px; background: color-mix(in srgb, var(--c) 11%, #fff); border-left: 5px solid var(--c); }
+.fair-cat .top { display: flex; align-items: baseline; gap: 6px; }
+.fair-cat .top b { font-size: 21px; font-weight: 900; }
+.fair-cat .w { margin-left: auto; font-size: 12px; font-weight: 700; color: #6d6f85; }
+.fair-cat .nm { font-size: 14px; font-weight: 800; }
+.fair-cat .from { font-size: 11px; color: #6d6f85; }
+.prizes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 6px; }
+.prizes div { background: #fff7e0; border-radius: 14px; padding: 8px 4px; display: flex; align-items: center; justify-content: center; gap: 4px; }
+.prizes span { font-size: 22px; }
+.prizes b { font-size: 17px; font-weight: 900; }
+.prize-row { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; font-size: 14px; }
+.prize-row b { white-space: nowrap; }
 .vote { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; } /* minmax: a wide picture must not push the 2nd cat out */
 .vote-card { background: #fffaf4; border: 3px solid var(--line); border-radius: 18px; padding: 8px 4px; display: flex; flex-direction: column; align-items: center; transition: transform .1s, border-color .1s; }
 .vote-card { min-width: 0; }
