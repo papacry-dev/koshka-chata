@@ -859,7 +859,7 @@ async function startGame(game) {
         openSheet(`<h3>${g.emoji} ${g.name}</h3>
           <div class="result-big">${r.score}</div>
           <p class="center" style="margin:0;font-weight:700">${r.newRecord ? '🎉 Новый рекорд недели!' : `Рекорд недели: ${r.best}`}</p>
-          ${rw ? `<div class="rewards"><span>+${rw.coins} 🪙</span><span>+${rw.xp} опыта</span><span>+${rw.gain} ${rw.stat === 'strength' ? '💪 силы' : '🐾 ловкости'}</span><span>+${rw.mood} 😸</span></div>` : (S.state.pet.status === 'egg' ? '<p class="muted center">Очки пошли в турнир чатов. Монеты и опыт начнутся, когда котёнка приютят 🐾</p>' : '<p class="muted center">Награды на сегодня собраны, но очки в турнир засчитаны</p>')}
+          ${rw ? `<div class="rewards"><span>+${rw.coins} 🪙</span><span>+${rw.xp} опыта</span><span>+${rw.gain} ${rw.stat === 'strength' ? '💪 силы' : '🐾 ловкости'}</span><span>+${rw.mood} 😸</span></div>${rw.next ? `<p class="muted center" style="margin:4px 0 0">${rw.coins ? 'Больше монет' : 'Монеты'} с ${rw.next} очков</p>` : ''}` : (S.state.pet.status === 'egg' ? '<p class="muted center">Очки пошли в турнир чатов. Монеты и опыт начнутся, когда котёнка приютят 🐾</p>' : '<p class="muted center">Награды на сегодня собраны, но очки в турнир засчитаны</p>')}
           ${r.chatRank ? `<p class="center">Ваш чат: <b>${r.chatRank} место</b> из ${r.chats}</p>` : ''}
           <div class="row"><button class="btn secondary" style="flex:1" data-x="share">📣 Похвастаться</button><button class="btn" style="flex:1" data-x="again">🔁 Ещё раз</button></div>`,
         (el) => {

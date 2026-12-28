@@ -246,6 +246,19 @@ export const WANTS = {
     texts: ['Мяу! Я поймал{|а} муху! Где аплодисменты? (нужно трое)', '{Принёс|Принесла} вам носок. Это подарок. Хвалите!', 'Я сегодня сходил{|а} в лоток с первого раза. Жду оваций 👏'] },
 };
 
+// Монеты каждому, кто откликнулся на «мяу»
+export const WANT_COINS = 10;
+
+// Монеты за мини-игру ступеньками: слабая игра ничего не даёт; побитый свой рекорд недели +10 (если дошёл до первой ступеньки)
+export const GAME_COIN_STEPS = [{ score: 200, coins: 5 }, { score: 400, coins: 10 }, { score: 600, coins: 20 }, { score: 800, coins: 30 }];
+export const GAME_RECORD_BONUS = 10;
+export function gameCoins(score, record = false) {
+  const step = GAME_COIN_STEPS.findLast((x) => score >= x.score);
+  return step ? step.coins + (record ? GAME_RECORD_BONUS : 0) : 0;
+}
+/** The next step's score, or null at the top. */
+export const nextCoinStep = (score) => GAME_COIN_STEPS.find((x) => score < x.score)?.score ?? null;
+
 // Мини-игры открываются с возрастом. par — результат «на отлично», max — потолок (античит), minSec — меньше нельзя
 export const GAMES = {
   catch:  { name: 'Рыбный дождь', emoji: '🐟', stat: 'agility', day: 0, par: 600, max: 1500, minSec: 20, desc: 'Лови рыбок, уворачивайся от огурцов. 30 секунд.' },

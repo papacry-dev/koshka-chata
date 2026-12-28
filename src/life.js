@@ -1,7 +1,7 @@
 // «Живая кошка»: желания с «мяу» в чате, сон, шалости, подарки, реакции на сообщения.
 import { tx } from './db.js';
 import { HOUR, DAY, dayKey, WANTS_PER_DAY, POTTY_DIRT } from './config.js';
-import { WANTS, ITEMS, g } from '../public/shared.js';
+import { WANTS, ITEMS, g, WANT_COINS } from '../public/shared.js';
 import { fail, clamp, pick } from './util.js';
 import * as voice from './voice.js';
 
@@ -159,7 +159,7 @@ export function installLife(Game) {
         const aloof = this.trait(pet, 'aloof') ? 2 : 1;
         // every responder gets a share of love
         this.addAffinity(chatId, userId, first ? 8 : 5);
-        pet.coins += 5;
+        pet.coins += WANT_COINS;
         this.addXp(pet, 5);
         if (w.kind === 'cuddle' || w.kind === 'praise') pet.mood = clamp(pet.mood + 5 * aloof);
         this.logAction(pet, userId, `want`, w.kind);
@@ -193,7 +193,7 @@ export function installLife(Game) {
           this.editWant(w, wantMessage(pet, w, status, done ? this.regularThanks(pet, w.responders) : ''), done ? { button: 'Открыть игру', pet, moment } : { buttons: [{ text: WANTS[w.kind].button, data: `w:${w.id}` }], button: 'Открыть игру', pet, moment }, stickerButtons(pet, w, status));
         }
         const left = w.need - w.responders.length;
-        return { done, left, said: g(pet.gender, `🐈 ${pet.name}: ${w.text}`), toast: done ? `${WANTS[w.kind].emoji} Спасибо! +5 🪙 в копилку` : `Записано! Нужно ещё ${left}` };
+        return { done, left, said: g(pet.gender, `🐈 ${pet.name}: ${w.text}`), toast: done ? `${WANTS[w.kind].emoji} Спасибо! +${WANT_COINS} 🪙 в копилку` : `Записано! Нужно ещё ${left}` };
       });
     },
 

@@ -5,7 +5,7 @@ import {
 } from './config.js';
 import {
   ITEMS, TRAITS, LIMITS, REWARDED_GAMES_PER_DAY, CARE_KINDS, BRANCHES, GAMES, FAIR_WEIGHTS,
-  sanitizeLook, randomLook, randomName, randomGender, isStockName, rollBreed, breedInfo, g,
+  sanitizeLook, randomLook, randomName, randomGender, isStockName, rollBreed, breedInfo, g, gameCoins, nextCoinStep,
 } from '../public/shared.js';
 
 import { GameError, fail, clamp, pick, isPairId } from './util.js';
@@ -645,7 +645,7 @@ export class Game {
         const perf = Math.min(1, score / GAMES[s.game].par);
         const stat = GAMES[s.game].stat;
         const gain = +(3 * perf * (1 - pet[stat] / 110)).toFixed(2);
-        const coins = Math.min(40, Math.floor(score / 15));
+        const coins = gameCoins(score, !!prev && score > prev.best);
         const xp = Math.min(25, 3 + Math.floor(score / 40));
         pet[stat] = clamp(pet[stat] + gain);
         pet.mood = clamp(pet.mood + 8);
@@ -656,7 +656,7 @@ export class Game {
         this.addXp(pet, xp);
         this.savePet(pet);
         this.creditCare(pet, userId);
-        rewards = { coins, xp, stat, gain, mood: 8 };
+        rewards = { coins, xp, stat, gain, mood: 8, next: nextCoinStep(score) };
       }
       if (pet) this.logAction(pet, userId, 'game', `${s.game}:${score}`);
 
