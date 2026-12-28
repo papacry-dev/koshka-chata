@@ -79,7 +79,7 @@ test('the collar follows the head in the frames between poses too', t => {
     querySelectorAll() { return parts; }
     replaceChildren() { parts = []; }
   }();
-  const pet = { breed: 'british', stage: 3, equipped: { neck: 'collars_03_02', chest: 'jewelry_05_02' } };
+  const pet = { breed: 'british', stage: 3, equipped: { neck: 'collars_03_02', chest: 'jewelry_05_02', back: 'backs_01_01' } };
   const actor = mountCat(host, pet, { onStroke() {}, onError: assert.fail, prefix: 'm' });
   let time = 0;
   const neck = () => parts.find(p => p.dataset.part === 'neck').getAttribute('transform');
@@ -90,7 +90,34 @@ test('the collar follows the head in the frames between poses too', t => {
       frames.delete(id);
       fn(time += 40);
       checkNeck(neck(), pose + ' frame ' + i);
+      const tf = key => nums(parts.find(p => p.dataset.part === key).getAttribute('transform'));
+      const [bx, , , bsx] = tf('wdBack'), [dx, , , span] = tf('body');
+      assert.ok(bx - 17 * bsx <= dx + 86 * span + 6, pose + ' frame ' + i + ': the bag does not slide past the rump');
     }
   }
   actor.destroy();
+});
+
+// A back item hangs on the flank while sitting. Lying down or eating it rests on the
+// back, over the body, and does not slide past the rump onto the tail.
+const attr = (svg, part) => nums(new RegExp(`data-part="${part}"[^>]*transform="([^"]+)"`).exec(svg)[1]);
+function checkBack(back, body, where) {
+  const at = ([x, y, a, sx, sy], [u, v]) => {
+    const r = a * Math.PI / 180;
+    return [x + sx * u * Math.cos(r) - sy * v * Math.sin(r), y + sx * u * Math.sin(r) + sy * v * Math.cos(r)];
+  };
+  // The art of a back item spans x -136…-17 and y -124…-18 before wdBack (see piece()).
+  const [right] = at(back, [-17, -71]), [mid, midY] = at(back, [-77, -71]);
+  const [rump] = at(body, [86, -40]), [, top] = at(body, [0, -141]);
+  assert.ok(right <= rump + 6, `${where}: the bag ends ${Math.round(right - rump)} past the rump`);
+  assert.ok(mid > body[0] - 20, `${where}: the bag stays on the back, not in front of the face`);
+  assert.ok(midY > top - 45 && midY < 0, `${where}: the bag sits on the back, not above it`);
+}
+test('lying down or eating, a back item rests on the back and not on the tail', () => {
+  for (const breed of Object.keys(BREEDS)) for (const stage of [1, 2, 3, 4]) for (const branch of ['', 'sport', 'sweet'])
+    for (const id of ['backs_01_01', 'backs_14_03', 'backs_22_01'])
+      for (const equipped of [{ back: id }, { back: id, body: 'clothes_08_02' }]) for (const pose of ['eat', 'sleep']) {
+        const svg = catSVG({ breed, stage, branch, gender: 'f', equipped }, pose, 'b');
+        checkBack(attr(svg, 'wdBack'), attr(svg, 'body'), [breed, stage, branch, id, equipped.body || '', pose].join(' '));
+      }
 });

@@ -488,6 +488,8 @@ function accents(p) {
 
 // Head units: the middle of the collar art and how far below it the band sits under the chin.
 const COLLAR_Y = 78, NECK_DROP = 8;
+// Where a back item rests when the cat lies down or eats (body units, see draw()).
+const BACK_REST = { x: 100, y: -49, shrink: .15 };
 const weights = state => Object.fromEntries(POSES.map(key => [key, +(key === state)]));
 const pose = (x,y,a=0,sx=1,sy=sx) =>
   `translate(${number(x)} ${number(y)}) rotate(${number(a)}) scale(${number(sx)} ${number(sy)})`;
@@ -590,7 +592,10 @@ function draw(cat, weight, motion, set) {
       turn:number(turn), low, sleep,
     };
     const side=Math.min(span,1.235);
-    tr('wdBack',pose(dx-5+149*side*low,dy+(-49*low-9*sleep)*height,turn,side,bodyScale));
+    // Lying down, the bag moves from the flank onto the back: right of the head,
+    // over the body and never past the rump. See BACK_REST.
+    const rest=side*(1-BACK_REST.shrink*low);
+    tr('wdBack',pose(dx-5+BACK_REST.x*side*low,dy+(BACK_REST.y*low-9*sleep)*height,turn,rest,bodyScale*(1-BACK_REST.shrink*low)));
     tr('wdPack',pose(dx,dy,turn,side,bodyScale));
     show('wdPack',low<.44);
     tr('wdLeash',pose(dx,dy,turn,Math.min(span,1.22),bodyScale));
