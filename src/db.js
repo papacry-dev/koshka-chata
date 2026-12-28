@@ -184,7 +184,7 @@ export function openDb(file = config.dbPath) {
       user_id INTEGER NOT NULL,
       item TEXT NOT NULL,
       stars INTEGER NOT NULL,
-      status TEXT NOT NULL DEFAULT 'pending', -- pending | paid
+      status TEXT NOT NULL DEFAULT 'pending', -- pending | paid | review (paid, nothing granted: refund)
       charge_id TEXT,
       created_at INTEGER NOT NULL,
       paid_at INTEGER
@@ -269,6 +269,7 @@ export function openDb(file = config.dbPath) {
   addColumn('pets', 'breed', "TEXT NOT NULL DEFAULT ''");
   addColumn('pets', 'mischiefs', 'INTEGER NOT NULL DEFAULT 0'); // for the naughty perk: every third one finds something
   addColumn('wants', 'messages', "TEXT NOT NULL DEFAULT '[]'");
+  addColumn('purchases', 'pet_id', 'INTEGER'); // which cat the order is for: a payment never goes to another cat
   addColumn('chats', 'kind', "TEXT NOT NULL DEFAULT 'group'"); // group | pair («котёнок на двоих»)
   addColumn('chats', 'invite', 'TEXT');
   // daily ration of the bot's own posts (game.takePost)

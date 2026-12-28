@@ -16,6 +16,10 @@ import { installAge } from './age.js';
 import { installPairs } from './pairs.js';
 import { installClicker } from './clicker.js';
 import { petView } from './scene.js';
+import { v3Item, v3OnSale, coveredSlots, fitsGender } from './wardrobe-v3.js';
+
+/** Old shop items, then the V3 wardrobe (its ids never clash with ITEMS). */
+const itemOf = (id) => (Object.hasOwn(ITEMS, id) ? ITEMS[id] : v3Item(id));
 
 export { GameError };
 const JSON_FIELDS = ['look', 'counters', 'items', 'equipped', 'medals', 'prev_stats', 'inv', 'toys', 'boosts', 'traits'];
@@ -429,9 +433,10 @@ export class Game {
         }
         case 'play': {
           const id = opts.toy || 'paper';
-          const toy = ITEMS[id];
+          const toy = itemOf(id);
           if (!toy || toy.kind !== 'toy') fail('Неизвестная игрушка');
           if (id !== 'paper' && !pet.toys[id]) fail('Этой игрушки нет — загляните в магазин');
+          if (toy.originPack === 'wardrobe-v2') pet.counters.activeToy = id; // the floor shows it at the paws, also after a restart
           if (pet.energy < 12) fail(this.say(pet, `${pet.name} устал{|а} и хочет спать`));
           pet.mood = clamp(pet.mood + toy.mood);
           pet.energy = clamp(pet.energy - 8);
@@ -507,7 +512,7 @@ export class Game {
   // ------------------------------------------------------------------ shop
   /** Put a bought item into the cat's stuff. Returns a short description. */
   grant(pet, itemId) {
-    const item = ITEMS[itemId];
+    const item = itemOf(itemId);
     switch (item.kind) {
       case 'food': pet.inv[itemId] = (pet.inv[itemId] || 0) + (item.pack || 1); return `${item.emoji} ${item.name} ×${item.pack || 1}`;
       case 'toy':
@@ -524,8 +529,13 @@ export class Game {
 
   /** Can this item be bought right now (permanent things only once)? */
   checkBuyable(pet, itemId, currency) {
-    const item = ITEMS[itemId];
+    const item = itemOf(itemId);
     if (!item || !item.price) fail('Это не продаётся');
+    if (item.originPack === 'wardrobe-v2') {
+      if (!v3OnSale()) fail('Скоро в продаже');
+      if (!fitsGender(item, pet)) fail(item.gender === 'm' ? 'Эта вещь только для котов' : 'Эта вещь только для кошек');
+      if (item.kind === 'wear' && item.slot !== 'body' && coveredSlots(pet.equipped).includes(item.slot)) fail('Костюм закрывает это место — сначала снимите костюм');
+    }
     if (item.draft && !config.dev) fail('Скоро в продаже'); // a wardrobe placeholder: its art will change
     if (currency === 'coins' && !item.price.coins) fail('Это покупается за звёзды ⭐');
     if (currency === 'stars' && !item.price.stars) fail('Это покупается за монетки');
@@ -552,13 +562,32 @@ export class Game {
   equip(chatId, userId, itemId, on) {
     const pet = this.getPet(chatId);
     if (!pet || pet.status !== 'alive') fail('Нет кошки');
-    const item = ITEMS[itemId];
+    const item = itemOf(itemId);
     if (!item || item.kind !== 'wear') fail('Нет такого наряда');
     if (!pet.items.includes(itemId)) fail('Сначала купите');
+    if (on && item.originPack === 'wardrobe-v2') {
+      if (!fitsGender(item, pet)) fail(item.gender === 'm' ? 'Эта вещь только для котов' : 'Эта вещь только для кошек');
+      if (item.slot !== 'body' && coveredSlots(pet.equipped).includes(item.slot)) fail('Костюм закрывает это место — сначала снимите костюм');
+    }
     if (on) pet.equipped[item.slot] = itemId;
     else if (pet.equipped[item.slot] === itemId) delete pet.equipped[item.slot];
     this.savePet(pet);
     return { ok: true };
+  }
+
+  /** The toy the cat plays with (kept on the server, so it survives a restart). null = the free paper ball. */
+  setToy(chatId, userId, toyId) {
+    const pet = this.getPet(chatId);
+    if (!pet || pet.status !== 'alive') fail('Нет кошки');
+    if (toyId == null || toyId === 'paper') delete pet.counters.activeToy;
+    else {
+      const item = itemOf(toyId);
+      if (!item || item.kind !== 'toy') fail('Неизвестная игрушка');
+      if (!(pet.toys[toyId] === -1 || pet.toys[toyId] > 0)) fail('Этой игрушки нет — загляните в магазин');
+      pet.counters.activeToy = toyId;
+    }
+    this.savePet(pet);
+    return { ok: true, activeToy: pet.counters.activeToy || null };
   }
 
   // ------------------------------------------------------------------ Telegram Stars
@@ -569,8 +598,8 @@ export class Game {
     if (!pet || pet.status === 'gone') fail('Нет кошки');
     const item = this.checkBuyable(pet, itemId, 'stars');
     const id = `p${crypto.randomBytes(9).toString('hex')}`;
-    this.db.prepare('INSERT INTO purchases (id, chat_id, user_id, item, stars, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(id, chatId, userId, itemId, item.price.stars, Date.now());
+    this.db.prepare('INSERT INTO purchases (id, chat_id, user_id, item, stars, created_at, pet_id) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(id, chatId, userId, itemId, item.price.stars, Date.now(), pet.id);
     return {
       id, amount: item.price.stars,
       title: `${item.name}`.slice(0, 32),
@@ -594,8 +623,19 @@ export class Game {
     return tx(this.db, () => {
       const p = this.db.prepare('SELECT * FROM purchases WHERE id = ?').get(payload);
       if (!p) { console.error('payment for unknown purchase', payload, chargeId); return null; }
-      if (p.status === 'paid') return { already: true };
-      if (p.user_id !== userId || p.stars !== amount) console.error('payment mismatch', payload, userId, amount);
+      if (p.status === 'paid' || p.status === 'review') return { already: true };
+      // Money arrived but the order does not match (payer, amount) or its cat is gone / another cat lives here now:
+      // keep the payment tied to this order for a refund, grant nothing to anyone.
+      const review = (why) => {
+        console.error('payment needs review', payload, why);
+        this.db.prepare(`UPDATE purchases SET status = 'review', charge_id = ?, paid_at = ? WHERE id = ?`).run(chargeId, Date.now(), payload);
+        return { review: why };
+      };
+      if (p.user_id !== userId || p.stars !== amount) return review('mismatch');
+      if (!p.item.startsWith('reveal:')) {
+        const cat = this.loadPet(p.chat_id);
+        if (!cat || cat.status === 'gone' || (p.pet_id != null && cat.id !== p.pet_id)) return review('pet');
+      }
       this.db.prepare(`UPDATE purchases SET status = 'paid', charge_id = ?, paid_at = ? WHERE id = ?`).run(chargeId, Date.now(), payload);
       if (p.item.startsWith('reveal:')) {
         this.db.prepare('INSERT OR IGNORE INTO pet_reveals (user_id, move_id, created_at) VALUES (?, ?, ?)').run(p.user_id, Number(p.item.slice(7)), Date.now());
@@ -977,7 +1017,7 @@ export class Game {
         xp: pet.xp, age: this.ageInfo(pet, now),
         strength: pet.strength, agility: pet.agility, coins: pet.coins,
         items: pet.items, equipped: pet.equipped, medals: pet.medals,
-        inv: pet.inv, toys: pet.toys, traits: pet.traits,
+        inv: pet.inv, toys: pet.toys, traits: pet.traits, activeToy: pet.counters.activeToy || null,
         boosts: Object.fromEntries(Object.entries(pet.boosts).filter(([, v]) => v > now)),
         dirt: this.dirtMult(pet, now),
         created_at: pet.created_at, hatched_at: pet.hatched_at,

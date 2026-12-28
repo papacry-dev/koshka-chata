@@ -6,6 +6,7 @@ import { catSfx, sound } from './sfx.js';
 import {
   LOOK, LOOK_LABELS, randomLook, randomName, randomGender, g, MOVE, ITEMS, SHOP_TABS, RARITY, TRAITS, WANTS, LIMITS, STAGES, HABITS, BRANCHES, GAMES, GROW_DAYS, breedInfo, FAIR_CATEGORIES, FAIR_WEIGHTS, REWARDED_GAMES_PER_DAY,
 } from './shared.js';
+import { V3_TOYS } from './wardrobe-v2/toys.js';
 import { SECTIONS, SECTION_MODELS, SLOT_FRAMES, PRICES, COLORS_PER_MODEL, WARDROBE, wardrobeId, wardrobeSVG } from './wardrobe.js';
 
 const tg = window.Telegram?.WebApp;
@@ -95,14 +96,21 @@ function poke() {
   w.classList.remove('poke'); void w.offsetWidth; w.classList.add('poke');
 }
 
+let clearWardrobePreview;
 function openSheet(html, bind) {
+  clearWardrobePreview?.();
+  clearWardrobePreview = undefined;
   const sheet = document.getElementById('sheet');
   sheet.querySelector('.sheet-body').innerHTML = g(S.state?.pet?.gender, html);
   sheet.classList.remove('hidden');
   sheet.querySelector('.sheet-bg').onclick = closeSheet;
   bind?.(sheet.querySelector('.sheet-body'));
 }
-function closeSheet() { document.getElementById('sheet').classList.add('hidden'); }
+function closeSheet() {
+  clearWardrobePreview?.();
+  clearWardrobePreview = undefined;
+  document.getElementById('sheet').classList.add('hidden');
+}
 
 const petData = (p) => ({ ...p, sleeping: p.sleeping, want: p.want?.kind || null });
 const bar = (v, color) => `<div class="bar"><i style="width:${Math.max(2, Math.round(v))}%;background:${color}"></i></div>`;
@@ -177,7 +185,8 @@ function startRoom(host, pet) {
       },
     });
     if (room.pending) {
-      room.controller.update(S.state.pet, room.pending);
+      room.controller.update(S.state.pet, room.pending, room.pendingItem);
+      room.pendingItem = undefined;
       room.pending = null;
     }
     host.classList.add('ready');
@@ -189,7 +198,7 @@ function showStaticCat(host, pet) {
   host.innerHTML = `<button class="pet-wrap" data-a="poke" aria-label="Коснуться питомца">${petSVG(petData(pet), { size: 210, animate: false })}</button>`;
 }
 
-function render(reaction) {
+function render(reaction, playedItem) {
   const keep = {};
   document.querySelectorAll('[data-keep]').forEach((el) => { keep[el.dataset.keep] = el.scrollLeft; });
   const y = window.scrollY;
@@ -210,8 +219,8 @@ function render(reaction) {
     }
     try {
       if (liveRoom.failed) showStaticCat(liveRoom.host, st.pet);
-      else if (liveRoom.controller) liveRoom.controller.update(st.pet, reaction);
-      else if (reaction) liveRoom.pending = reaction;
+      else if (liveRoom.controller) liveRoom.controller.update(st.pet, reaction, playedItem);
+      else if (reaction) { liveRoom.pending = reaction; liveRoom.pendingItem = playedItem; }
     } catch (error) { liveRoom.fallback(error); }
   } else {
     liveRoom?.controller?.destroy();
@@ -595,6 +604,7 @@ function shopTab() {
   <div class="shop-tabs" data-keep="shoptabs">${SHOP_TABS.map((t) => `<button class="chip ${t.kind === kind ? 'on' : ''}" data-a="shopTab" data-v="${t.kind}">${t.name}</button>`).join('')}</div>
   ${kind === 'wear' ? wardrobeChips() : ''}
   <p class="muted" style="margin:0 4px 6px">${hints[kind]}</p>
+  ${DEV && qs.has('wardrobe') && pet.status === 'alive' ? '<button class="btn secondary block" data-a="previewWardrobe">Примерочная · 960 вещей и 50 игрушек</button>' : ''}
   ${wearing ? wardrobeSection(pet) : `<p class="grow-note" style="margin:0 4px 10px">🌱 Подрастёт — появятся новые вещи</p>
   <div class="shop2">${list.map(([id, it]) => {
     const r = RARITY[it.rarity];
@@ -706,6 +716,27 @@ async function loadPair() {
 
 // ------------------------------------------------------------------ handlers
 const handlers = {
+  previewWardrobe: () => guarded(async () => {
+    if (!DEV || !qs.has('wardrobe') || S.state?.pet?.status !== 'alive') return;
+    const pet = S.state.pet;
+    const { mountWardrobePreview } = await import('./wardrobe-v2/shop.js');
+    if (S.state?.pet !== pet || S.tab !== 'shop') return;
+    // DEV: buying, wearing and toys go through the usual game API (the server checks gender, covers, price, test mode)
+    const after = (st) => { S.state = st; render(); return petData(S.state.pet); };
+    const actions = {
+      buy: async (item, currency) => {
+        if (currency === 'coins') return after((await api('/api/buy', { chat: S.chat, item })).state);
+        const r = await api('/api/stars/invoice', { chat: S.chat, item });
+        if (!r.devPaid) throw new Error('Оплата звёздами здесь выключена');
+        return after(r.state);
+      },
+      equip: async (item, on) => after(await api('/api/equip', { chat: S.chat, item, on })),
+      toy: async (toy) => after(await api('/api/toy', { chat: S.chat, toy })),
+      devToys: async () => after(await api('/api/dev/v3toys', { chat: S.chat })),
+    };
+    openSheet('<div data-wd-preview></div>', el => { clearWardrobePreview = mountWardrobePreview(el.firstElementChild, petData(pet), closeSheet, actions); });
+    document.querySelector('#sheet .sheet-body').scrollTop = 0;
+  }),
   pickChat: (v) => guarded(async () => { S.chat = Number(v); S.ctor = null; S.boxLook = null; S.tour = S.fair = S.pair = null; S.tab = 'pet'; await loadState(); }),
   openChannel: () => { const u = `https://t.me/${S.me.bot}?start=sub`; haptic(); u.startsWith('https://t.me/') && tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u, '_blank'); },
   toggleSound: () => { sound.on = !sound.on; haptic(); render(); toast(sound.on ? '🔊 Звук включён' : '🔇 Без звука'); },
@@ -883,8 +914,14 @@ const handlers = {
       const free = kind === 'feed' ? 'kibble' : 'paper';
       const own = (id) => id === free || (kind === 'feed' ? pet.inv[id] > 0 : !!pet.toys[id]);
       const list = Object.entries(ITEMS).filter(([id, it]) => it.kind === k && own(id));
+      // V3 toys (toy_01…toy_50): the one the cat played with last comes first
+      if (kind === 'play') {
+        const v3 = Object.entries(V3_TOYS).filter(([id]) => own(id)).map(([id, t]) => [id, { ...t, icon: `./wardrobe-v2/svg/toys/${id}.svg` }]);
+        v3.sort(([a], [b]) => (b === pet.activeToy) - (a === pet.activeToy));
+        list.unshift(...v3);
+      }
       const cnt = (id) => (id === free ? '∞' : kind === 'feed' ? `×${pet.inv[id]}` : pet.toys[id] === -1 ? '∞' : `${pet.toys[id]} игр`);
-      openSheet(`<h3>${kind === 'feed' ? `Что съест ${esc(pet.name)}?` : `С чем поиграет ${esc(pet.name)}?`}</h3>${list.map(([id, it]) => `<button class="food" data-it="${id}"><span class="em">${it.emoji}</span><div style="flex:1"><b>${it.name}</b><div class="muted">${esc(it.desc || '')}</div></div><span class="muted">${cnt(id)}</span></button>`).join('')}
+      openSheet(`<h3>${kind === 'feed' ? `Что съест ${esc(pet.name)}?` : `С чем поиграет ${esc(pet.name)}?`}</h3>${list.map(([id, it]) => `<button class="food" data-it="${id}"><span class="em">${it.icon ? `<img src="${it.icon}" alt="" width="30" height="30" onerror="this.replaceWith('${it.emoji}')">` : it.emoji}</span><div style="flex:1"><b>${it.name}</b><div class="muted">${esc(it.desc || '')}</div></div><span class="muted">${cnt(id)}</span></button>`).join('')}
         <button class="btn secondary block" data-shop="1" style="margin-top:6px">🛍️ ${kind === 'feed' ? 'Деликатесы' : 'Игрушки'} в магазине</button>
         <p class="muted center">Осталось сегодня: ${S.state.me.limits[kind]}/${LIMITS[kind]}</p>`,
         (el) => {
@@ -930,7 +967,7 @@ async function doAct(kind, item) {
   await guarded(async () => {
     const r = await api('/api/act', { chat: S.chat, kind, food: kind === 'feed' ? item : undefined, toy: kind === 'play' ? item : undefined });
     S.state = r.state;
-    render(kind);
+    render(kind, kind === 'play' ? item : undefined);
     hapticN('success');
     catSfx[kind]?.(S.state.pet);
     poke();
