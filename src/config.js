@@ -31,6 +31,11 @@ export const config = {
 /** Daily ration of the bot's own posts into one chat (the cat mustn't flood the group). */
 export const POSTS_PER_DAY = 4;
 export const WANTS_PER_DAY = 3; // «мяу»: breakfast, a game or cuddles, dinner
+// The cat answering people in the chat («кис-кис», «мяу», a reply to her) is not in the 4 a day,
+// but one person chatting about her must not get a ping every few minutes.
+export const CHAT_REPLY_GAP = 30 * 60 * 1000; // one pause for all her answers in a chat
+export const CHAT_REPLIES_PER_DAY = 6;
+export const NAME_REACT_GAP = 30 * 60 * 1000; // a ❤ on a message that mentions her name
 export const EXTRA_PER_DAY = 1; // a prank, a gift, an «I'm hungry» alert, a new habit…
 
 /** The litter tray isn't dirtied by the hour: the cat visits it ~3 times a day, each visit takes this much. */
