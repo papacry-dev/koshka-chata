@@ -577,11 +577,13 @@ function fairScore(f) {
   return `<div class="card fair-score">
     <div class="row between"><h3>⚡ Очки</h3><div class="fair-sum"><b>${total}</b> / 100</div></div>
     <div class="fair-cats">${rows.map(({ k, max, pts }) => `<button class="fair-cat ${FAIR_CARDS[k].cls}" ${FAIR_CARDS[k].act}>
-      ${k === best.k && pts < max ? `<span class="tip">можно +${max - pts}</span>` : ''}
-      <span class="em">${FAIR_CATEGORIES[k].emoji}</span><span class="nm">${FAIR_CATEGORIES[k].name}</span>
-      <span class="pts"><b>${pts}</b>/${max}</span><span class="meter"><i style="width:${Math.round(pts / max * 100)}%"></i></span>
-      <span class="go">${FAIR_CARDS[k].go}</span></button>`).join('')}</div></div>`;
+      <span class="nm">${FAIR_CATEGORIES[k].emoji} ${FAIR_CATEGORIES[k].name}</span>
+      <span class="pts"><b>${pts}</b> / ${max}</span>${k === best.k && pts < max ? `<span class="tip">+${max - pts}</span>` : ''}<span class="meter"><i style="width:${Math.round(pts / max * 100)}%"></i></span>
+      <span class="go">${FAIR_CARDS[k].go} ›</span></button>`).join('')}</div></div>`;
 }
+
+/** Only the head: the still picture framed closer. */
+const catFace = (pet) => catPic({ ...petData(pet), sleeping: false }, { animate: false }).replace(/viewBox="-200 -340 400 370"/, 'viewBox="-125 -350 250 250"');
 
 function fairTab() {
   const f = S.fair;
@@ -598,7 +600,7 @@ function fairTab() {
   return `
   <div class="hero fair">
     <div class="row between"><h2>Выставка ${MONTHS_GEN[month - 1]}</h2><span class="fair-live">Идёт</span></div>
-    <div class="fair-now"><div class="fair-pic">${catPic({ ...petData(pet), sleeping: false }, { size: 74, animate: false })}</div><div>${status}</div></div>
+    <div class="fair-now"><div class="fair-pic">${catFace(pet)}</div><div>${status}</div></div>
     <div class="fair-final"><span>До финала</span><div class="fair-clock" data-ends="${f.endsAt}">${clockCells(f.endsAt - Date.now())}</div></div>
     <div class="fair-track"><i style="width:${gone}%"></i><em style="left:${gone}%">🐾</em><strong>🏆</strong></div>
     ${f.registered ? '' : '<button class="btn secondary block" style="margin-top:16px" data-a="fairRegister">🏆 Участвовать</button>'}
