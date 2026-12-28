@@ -13,8 +13,8 @@ import { createTelemetry } from './src/telemetry.js';
 import { adminStats, isAdmin } from './src/admin.js';
 import { createClientErrors, CLIENT_ERROR_LIMIT } from './src/client-error.js';
 import { askFeedback } from './src/feedback.js';
-import { purrStats } from './src/clicker.js';
 import { addWish, sortWishes, tellAdmins } from './src/wishes.js';
+import { purrStats } from './src/clicker.js';
 
 const db = openDb();
 const telemetry = createTelemetry(db);
