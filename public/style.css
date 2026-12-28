@@ -238,6 +238,24 @@ input { font: inherit; }
 .item2 .own { color: var(--green); font-size: 12px; font-weight: 700; }
 .item2 .free { font-size: 12px; font-weight: 800; color: var(--muted); white-space: nowrap; }
 .btn.star { background: linear-gradient(135deg, #ffc83d, #ff9f1c); box-shadow: 0 4px 0 #d17a00; white-space: nowrap; }
+.shop-tabs.wsec { padding-top: 0; }
+.shop-tabs.wsec .chip { padding: 6px 10px; font-size: 12px; white-space: nowrap; }
+.wgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.wcard { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; background: #fff; border: 2px solid var(--line);
+  border-bottom: 5px solid var(--rc); border-radius: 16px; padding: 6px 4px 8px; font: inherit; color: inherit; font-size: 12px; text-align: center; }
+.wcard b { font-size: 12px; line-height: 1.15; min-height: 2.3em; display: flex; align-items: center; }
+.wthumb { width: 100%; height: 72px; display: block; }
+.wthumb.small { width: 56px; height: 48px; flex-shrink: 0; }
+.wprice { font-weight: 800; font-size: 12px; color: var(--text); }
+.wdraft { position: absolute; top: 4px; left: 4px; font-size: 9px; font-style: normal; font-weight: 800; color: #fff; background: #b0a3b8; border-radius: 6px; padding: 1px 4px; }
+.wdetail { display: flex; flex-direction: column; gap: 8px; }
+.wdetail > .btn { align-self: flex-start; }
+.wdetail h3 { margin: 2px 4px 0; }
+.wdetail .rar { margin: 0 4px; color: var(--rc); font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .03em; }
+.wcolors { display: flex; gap: 10px; justify-content: center; padding: 4px 0; }
+.wswatch { width: 46px; height: 46px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 2px var(--line); color: #fff; font-weight: 900; font-size: 18px;
+  background: radial-gradient(circle at 70% 72%, var(--d) 0 18%, transparent 19%), linear-gradient(160deg, var(--a), var(--b) 45%, var(--c)); text-shadow: 0 1px 2px #0008; }
+.wswatch.on { box-shadow: 0 0 0 3px var(--primary-2); transform: scale(1.08); }
 
 /* kitten picker, journey */
 .kittens { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
