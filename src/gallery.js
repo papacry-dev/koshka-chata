@@ -99,16 +99,17 @@ export function installGallery(Game) {
       return { ok: true };
     },
 
-    /** «Поделиться в группе»: who is the heart of the home, and may the chat get one more such post now? */
-    galleryPostCheck(chatId, now = Date.now()) {
+    /** «Поделиться в группе» from an open portrait: who hangs in that frame (heart · feed · pet), and is it not a double tap? */
+    galleryPostCheck(chatId, now = Date.now(), { kind = 'heart', period = 'all' } = {}) {
       if (this.isPair(chatId)) fail('У котёнка на двоих нет группы — поделитесь картиной');
       const pet = this.getPet(chatId);
       if (!pet || pet.status !== 'alive') fail('Нет кошки');
       const left = (pet.counters.galleryPostAt || 0) + POST_GAP - now;
       if (left > 0) fail('Уже отправляется, секунду');
-      const heart = this.gallery(chatId, null).portraits[0];
-      if (!heart?.user_id) fail('На стене пока никого нет');
-      return { pet, heart };
+      if (!WALL.includes(kind)) fail('Нет такого портрета');
+      const portrait = this.gallery(chatId, null, { period }).portraits.find((p) => p.award.kind === kind);
+      if (!portrait?.user_id) fail('В этой раме пока никого нет');
+      return { pet, portrait, heart: portrait };
     },
     galleryPosted(chatId, now = Date.now()) {
       const pet = this.getPet(chatId);

@@ -133,6 +133,9 @@ test('«поделиться в группе»: the heart of the home, any time 
   game.galleryPosted(CHAT, t);
   assert.throws(() => game.galleryPostCheck(CHAT, t + 5e3), /отправляется/, 'a double tap sends once');
   assert.ok(game.galleryPostCheck(CHAT, t + 60e3), 'no other limit');
+  log(game, pet, 3, 'pet', 4);
+  assert.equal(game.galleryPostCheck(CHAT, t + 120e3, { kind: 'pet' }).portrait.name, 'Лена', 'the open portrait is posted');
+  assert.throws(() => game.galleryPostCheck(CHAT, t + 180e3, { kind: 'heart', period: 'week' }) && game.galleryPostCheck(CHAT, t + 180e3, { kind: 'play' }), /Нет такого портрета/);
   const { chat } = game.createPair({ id: 11, first_name: 'Маша' });
   assert.throws(() => game.galleryPostCheck(chat), /на двоих/);
 });

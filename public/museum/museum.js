@@ -1,5 +1,5 @@
 /* Museum layer for «Кошка чата» (from Koshka_Museum.zip; sizes in cqh so it can fill a wider screen). No API calls or game state changes.
-   Game additions: settings.extra(i) → {text, onClick} adds a button on the open exhibit; settings.emptyButton=false hides the eye. */
+   Game additions: settings.extra(i) → [{text, onClick}] adds buttons on the open exhibit; settings.emptyButton=false hides the eye. */
 (function(global){
 'use strict'
 let nextId=0
@@ -142,7 +142,7 @@ function mount(host,settings={}){
  const artwork=add(focus,'stand')
  const label=pos(add(focus,'label'),540,1658,668,196)
  label.setAttribute('aria-live','polite')
- const extra=pos(button(focus,'return extra','',()=>{}),540,1838,460,104)
+ const extra=pos(add(focus,'extras'),540,1838,760,104)
  extra.hidden=true
  const done=pos(button(focus,'return','Вернуться к экспозиции',()=>close()),540,1971,542,144)
  if(!proof)done.textContent='К экспозиции'
@@ -182,9 +182,10 @@ function mount(host,settings={}){
     add(label,'','strong',it.title||it.name)
     add(label,'','small',it.note)
   }
-  const more=!proof&&settings.extra?.(curr)
-  extra.hidden=!more
-  if(more){extra.textContent=more.text;setTitle(extra,more.text);extra.onclick=more.onClick}
+  const more=proof?[]:[].concat(settings.extra?.(curr)||[])
+  extra.replaceChildren()
+  extra.hidden=!more.length
+  for(const m of more){const b=button(extra,'return extra',m.text,m.onClick);b.textContent=m.text}
   setTitle(focus,(it.title||it.name)+' · '+(curr+1)+' из 6')
   if(wasClosed&&!proof)closeBtn.focus({preventScroll:true})
   pause()

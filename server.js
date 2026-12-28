@@ -254,14 +254,15 @@ const routes = {
   // «Поделиться в группе»: the bot posts a short loop — the heart of the home and the cat nuzzling them
   'POST /api/gallery/post': async ({ user, body }) => {
     const c = await requireChat(body.chat, user);
-    const { pet, heart } = game.galleryPostCheck(c);
+    const kind = String(body.kind || 'heart');
+    const { pet, portrait: heart } = game.galleryPostCheck(c, Date.now(), { kind, period: body.period === 'week' ? 'week' : 'all' });
     const photo = game.portraitPhoto(heart.user_id) || await avatar(heart.user_id);
-    const gif = await loveGIF(petView(pet), photo);
+    const gif = await loveGIF(petView(pet), photo, { crown: kind === 'heart' });
     if (!gif) fail('Картинка не нарисовалась, попробуй позже');
     // the one who pressed the button is named first, as a link to them: they are showing it off
     const html = (t) => String(t).replace(/[&<>]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]));
     const who = [user.first_name, user.last_name].filter(Boolean).join(' ') || 'Кто-то';
-    const caption = g(pet.gender, `📣 <b><a href="tg://user?id=${user.id}">${html(who)}</a></b> хвастается галереей!\n\n💛 ${html(pet.name)}: «${html(heart.name)}, ты сердце моего дома!»\n\nКто больше всех заботится, тот висит в галерее в золотой раме 🖼`);
+    const caption = g(pet.gender, `📣 <b><a href="tg://user?id=${user.id}">${html(who)}</a></b> хвастается галереей!\n\n💛 ${html(pet.name)}: «${html(heart.name)}${{ heart: ', ты сердце моего дома!', feed: ' кормит меня вкуснее всех!', pet: ' гладит меня лучше всех!' }[kind]}»\n\nКто больше всех заботится, тот висит в галерее в золотой раме 🖼`);
     if (!config.botToken) { game.galleryPosted(c); return { ok: true, dev: `data:image/gif;base64,${gif.toString('base64')}`, caption }; }
     const form = new FormData();
     form.append('chat_id', String(c));
