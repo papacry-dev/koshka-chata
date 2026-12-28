@@ -7,7 +7,6 @@ import {
   LOOK, LOOK_LABELS, randomLook, randomName, randomGender, g, MOVE, ITEMS, SHOP_TABS, RARITY, TRAITS, WANTS, LIMITS, STAGES, HABITS, BRANCHES, GAMES, GROW_DAYS, breedInfo, FAIR_CATEGORIES, FAIR_WEIGHTS, REWARDED_GAMES_PER_DAY,
 } from './shared.js';
 import { V3_TOYS } from './wardrobe-v2/toys.js';
-import { SECTIONS, SECTION_MODELS, SLOT_FRAMES, PRICES, COLORS_PER_MODEL, WARDROBE, wardrobeId, wardrobeSVG } from './wardrobe.js';
 
 const tg = window.Telegram?.WebApp;
 const qs = new URLSearchParams(location.search);
@@ -16,7 +15,7 @@ const PAIRS = true; // «котёнок на двоих»: дом-пара по 
 const initData = tg?.initData || '';
 const $app = document.getElementById('app');
 
-const S = { me: null, chat: null, state: null, tab: 'pet', shopTab: 'food', wSec: 'classic', wModel: null, wColor: 1, tour: null, fair: null, pair: null, ctor: null, busy: false };
+const S = { me: null, chat: null, state: null, tab: 'pet', shopTab: 'food', tour: null, fair: null, pair: null, ctor: null, busy: false };
 
 // ------------------------------------------------------------------ helpers
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -233,7 +232,6 @@ function render(reaction, playedItem) {
   window.scrollTo(0, y);
   bind();
   clicker.sync();
-  if (S.tab === 'shop' && S.shopTab === 'wear') fitThumbs();
 }
 
 // event delegation: data-a="action" data-v="value"
@@ -590,7 +588,6 @@ function ownedInfo(pet, id, it) {
 function shopTab() {
   const pet = S.state.pet;
   const kind = S.shopTab;
-  const wearing = kind === 'wear' && S.wSec !== 'classic';
   const list = Object.entries(ITEMS).filter(([, it]) => (it.kind === kind && !it.section) || (kind === 'tray' && it.kind === 'boost'));
   const hints = {
     food: 'Деликатесы поднимают настроение и здоровье — а {кот запоминает, кто его|кошка запоминает, кто её} угостил',
@@ -600,12 +597,11 @@ function shopTab() {
     wear: 'Наряд даёт баллы в категории «Красота» на выставке',
   };
   return `
-  <div class="card pet-stage"><div class="pet-wrap">${catPic(tryOn(petData(pet)), { size: 150 })}</div></div>
+  <div class="card pet-stage"><div class="pet-wrap">${catPic(petData(pet), { size: 150 })}</div></div>
   <div class="shop-tabs" data-keep="shoptabs">${SHOP_TABS.map((t) => `<button class="chip ${t.kind === kind ? 'on' : ''}" data-a="shopTab" data-v="${t.kind}">${t.name}</button>`).join('')}</div>
-  ${kind === 'wear' ? wardrobeChips() : ''}
   <p class="muted" style="margin:0 4px 6px">${hints[kind]}</p>
-  ${DEV && qs.has('wardrobe') && pet.status === 'alive' ? '<button class="btn secondary block" data-a="previewWardrobe">Примерочная · 960 вещей и 50 игрушек</button>' : ''}
-  ${wearing ? wardrobeSection(pet) : `<p class="grow-note" style="margin:0 4px 10px">🌱 Подрастёт — появятся новые вещи</p>
+  ${kind === 'wear' && pet.status === 'alive' ? '<button class="btn block big-cta" style="margin-bottom:10px" data-a="previewWardrobe">👗 Гардероб · 960 вещей</button>' : ''}
+  <p class="grow-note" style="margin:0 4px 10px">🌱 Подрастёт — появятся новые вещи</p>
   <div class="shop2">${list.map(([id, it]) => {
     const r = RARITY[it.rarity];
     const info = ownedInfo(pet, id, it);
@@ -617,7 +613,7 @@ function shopTab() {
     else btn = buyButton(pet, id, it, permanentOwned);
     return `<div class="item2 ${lockedDays > 0 ? 'locked' : ''}" style="--rc:${r.color}"><span class="em">${it.emoji}</span><div class="nfo"><b>${it.name}${it.pack ? ` ×${it.pack}` : ''}</b>
       <div class="rar">${r.name}</div><div class="muted">${esc(it.desc || '')}</div>${info ? `<div class="own">${info}</div>` : ''}</div>${btn}</div>`;
-  }).join('')}</div>`}
+  }).join('')}</div>
   <p class="muted center" style="margin-top:14px">🪙 Монетки общие для чата: за мини-игры, отклики на «мяу», турниры и выставку.<br>⭐ Покупки за звёзды — подарок {коту|кошке} от тебя, весь чат увидит 💛</p>`;
 }
 
@@ -627,82 +623,6 @@ function buyButton(pet, id, it, owned) {
   if (owned) return '<span class="free">✅ Есть</span>';
   if (it.price.coins) return `<button class="btn small" data-a="buy" data-v="${id}" ${pet.coins < it.price.coins ? 'disabled' : ''}>🪙 ${it.price.coins}</button>`;
   return `<button class="btn small star" data-a="buyStars" data-v="${id}" ${S.state.stars ? '' : 'disabled'}>⭐ ${it.price.stars}</button>`;
-}
-
-// ---------- wardrobe: section chips → model cards → 5 colours tried on the cat ----------
-/** Placeholders (draft) are only shown in DEV: their art will change under the same id. */
-const wardrobeModels = (section) => SECTION_MODELS[section]
-  .map((m, i) => ({ m, n: i + 1 }))
-  .filter(({ m, n }) => WARDROBE[wardrobeId(section, n, 1)] && (DEV || !m.draft));
-const wardrobeSlot = () => SECTIONS[S.wSec]?.slot;
-const priceLabel = (p) => (p.coins ? `🪙 ${p.coins}` : `⭐ ${p.stars}`);
-
-/** The shop preview wears the colour being looked at. */
-function tryOn(pet) {
-  const slot = wardrobeSlot();
-  if (S.tab !== 'shop' || S.shopTab !== 'wear' || !slot || S.wModel == null) return pet;
-  return { ...pet, equipped: { ...pet.equipped, [slot]: wardrobeId(S.wSec, S.wModel, S.wColor) } };
-}
-
-function wardrobeChips() {
-  const chips = [['classic', '✨', 'Классика'], ...Object.entries(SECTIONS).map(([k, s]) => [k, s.emoji, s.name])];
-  return `<div class="shop-tabs wsec" data-keep="wsec">${chips.map(([k, e, n]) => `<button class="chip ${k === S.wSec ? 'on' : ''}" data-a="wSec" data-v="${k}">${e} ${n}</button>`).join('')}</div>`;
-}
-
-function wardrobeThumb(id, cls = 'wthumb') {
-  const it = WARDROBE[id];
-  return `<svg class="${cls}" viewBox="${SLOT_FRAMES[it.slot]}" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><g>${wardrobeSVG(id, `t-${id}-`)}</g></svg>`;
-}
-
-function wardrobeSection(pet) {
-  const section = S.wSec;
-  const models = wardrobeModels(section);
-  if (!models.length) return '<p class="center muted" style="margin:24px 0">✂️ Скоро здесь появятся наряды</p>';
-  const ids = (n) => Array.from({ length: COLORS_PER_MODEL }, (_, k) => wardrobeId(section, n, k + 1)).filter((id) => WARDROBE[id]);
-  if (S.wModel == null || !models.some(({ n }) => n === S.wModel)) {
-    return `<div class="wgrid">${models.map(({ m, n }) => {
-      const all = ids(n);
-      const owned = all.filter((id) => pet.items.includes(id));
-      const on = all.find((id) => pet.equipped[wardrobeSlot()] === id);
-      const shown = on || owned[0] || all[0];
-      const it = WARDROBE[shown];
-      return `<button class="wcard" style="--rc:${RARITY[it.rarity].color}" data-a="wModel" data-v="${n}">
-        ${wardrobeThumb(shown)}<b>${esc(m.name)}</b>
-        <span class="wprice">${on ? '👗 надето' : owned.length ? `✅ ${owned.length}/${all.length}` : priceLabel(PRICES[n - 1])}</span>${m.draft ? '<i class="wdraft">черновик</i>' : ''}</button>`;
-    }).join('')}</div>`;
-  }
-  const n = S.wModel;
-  const all = ids(n);
-  const id = WARDROBE[wardrobeId(section, n, S.wColor)] ? wardrobeId(section, n, S.wColor) : all[0];
-  const it = WARDROBE[id];
-  const model = SECTION_MODELS[section][n - 1];
-  const r = RARITY[it.rarity];
-  return `<div class="wdetail" style="--rc:${r.color}">
-    <button class="btn secondary small" data-a="wModel" data-v="">← Все модели</button>
-    <h3>${esc(model.name)}</h3><div class="rar">${r.name} · ${priceLabel(it.price)}</div>
-    <div class="wcolors">${all.map((cid) => {
-      const c = model.colors[WARDROBE[cid].color - 1];
-      return `<button class="wswatch ${cid === id ? 'on' : ''}" data-a="wColor" data-v="${WARDROBE[cid].color}" aria-label="${esc(c.name[model.gender])}"
-        style="--a:${c.light};--b:${c.base};--c:${c.dark};--d:${c.accent}">${pet.items.includes(cid) ? '✓' : ''}</button>`;
-    }).join('')}</div>
-    <div class="item2" style="--rc:${r.color}">${wardrobeThumb(id, 'wthumb small')}<div class="nfo"><b>${esc(it.name)}</b>
-      <div class="muted">${pet.equipped[it.slot] === id ? 'надето' : pet.items.includes(id) ? 'есть в гардеробе' : 'примерка: так будет на {коте|кошке}'}</div></div>
-      ${buyButton(pet, id, it, pet.items.includes(id))}</div>
-    ${it.slot === 'body' ? '<p class="muted center">Одежда и костюмы надеваются по одному</p>' : ''}
-  </div>`;
-}
-
-/** Shop cards show the thing alone: fit the picture to what was drawn. */
-function fitThumbs() {
-  for (const svg of document.querySelectorAll('svg.wthumb')) {
-    try {
-      const b = svg.firstElementChild.getBBox();
-      if (b.width && b.height) {
-        const pad = Math.max(b.width, b.height) * .08;
-        svg.setAttribute('viewBox', `${b.x - pad} ${b.y - pad} ${b.width + 2 * pad} ${b.height + 2 * pad}`);
-      }
-    } catch {}
-  }
 }
 
 // ------------------------------------------------------------------ data loaders
@@ -717,22 +637,29 @@ async function loadPair() {
 // ------------------------------------------------------------------ handlers
 const handlers = {
   previewWardrobe: () => guarded(async () => {
-    if (!DEV || !qs.has('wardrobe') || S.state?.pet?.status !== 'alive') return;
+    if (S.state?.pet?.status !== 'alive') return;
     const pet = S.state.pet;
     const { mountWardrobePreview } = await import('./wardrobe-v2/shop.js');
     if (S.state?.pet !== pet || S.tab !== 'shop') return;
-    // DEV: buying, wearing and toys go through the usual game API (the server checks gender, covers, price, test mode)
+    // Buying, wearing and toys go through the usual game API: the server checks gender, covers, price and ownership
     const after = (st) => { S.state = st; render(); return petData(S.state.pet); };
     const actions = {
       buy: async (item, currency) => {
         if (currency === 'coins') return after((await api('/api/buy', { chat: S.chat, item })).state);
         const r = await api('/api/stars/invoice', { chat: S.chat, item });
-        if (!r.devPaid) throw new Error('Оплата звёздами здесь выключена');
-        return after(r.state);
+        if (r.devPaid) return after(r.state);
+        if (!tg?.openInvoice) throw new Error('Оплата доступна только в Telegram');
+        const status = await new Promise((done) => tg.openInvoice(r.link, done));
+        if (status !== 'paid') throw new Error(status === 'failed' ? 'Оплата не прошла' : 'Покупка отменена');
+        hapticN('success');
+        await new Promise((t) => setTimeout(t, 1200)); // the bot grants the thing when Telegram reports the payment
+        S.state = await api(`/api/state?chat=${S.chat}`);
+        render();
+        return petData(S.state.pet);
       },
       equip: async (item, on) => after(await api('/api/equip', { chat: S.chat, item, on })),
       toy: async (toy) => after(await api('/api/toy', { chat: S.chat, toy })),
-      devToys: async () => after(await api('/api/dev/v3toys', { chat: S.chat })),
+      ...(DEV ? { devToys: async () => after(await api('/api/dev/v3toys', { chat: S.chat })) } : { devLooks: false }),
     };
     openSheet('<div data-wd-preview></div>', el => { clearWardrobePreview = mountWardrobePreview(el.firstElementChild, petData(pet), closeSheet, actions); });
     document.querySelector('#sheet .sheet-body').scrollTop = 0;
@@ -759,18 +686,6 @@ const handlers = {
     if (clicker.tap(event) && taps % 10 === 0 && !pet.sleeping) liveRoom?.controller?.update(pet, 'pet');
   },
   shopTab: (v) => { S.shopTab = v; haptic(); render(); },
-  wSec: (v) => { S.wSec = v; S.wModel = null; S.wColor = 1; haptic(); render(); },
-  wModel: (v) => {
-    S.wModel = v ? Number(v) : null;
-    if (S.wModel) { // start from the colour already worn or owned
-      const ids = Array.from({ length: COLORS_PER_MODEL }, (_, k) => wardrobeId(S.wSec, S.wModel, k + 1));
-      const pet = S.state.pet;
-      const mine = ids.find((id) => pet.equipped[wardrobeSlot()] === id) || ids.find((id) => pet.items.includes(id));
-      S.wColor = mine ? WARDROBE[mine].color : 1;
-    }
-    haptic(); render(); if (S.wModel) document.querySelector('.pet-stage')?.scrollIntoView({ block: 'start' });
-  },
-  wColor: (v) => { S.wColor = Number(v); haptic(); render(); },
   createPair: () => guarded(async () => {
     askDm();
     const r = await api('/api/pair/create', {});

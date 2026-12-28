@@ -1,7 +1,6 @@
 import { visibleGear, piece, isDressed, gearScale, frontGear, tailoring, sleeve, stitchSleeve, v2Key } from './wardrobe-v2/render.js';
 // The live cat has no dependency on the room or the DOM until mountCat().
 import { BREEDS, LOOK } from './shared.js';
-import { wardrobeSVG } from './wardrobe.js';
 
 export const REACTIONS = {
   feed: { pose: 'eat', duration: 2350 },
@@ -440,7 +439,7 @@ function headItem(item) {
       <path d="M0 -35L10 -21L0 -10L-10 -21Z" fill="url(#@knot)"/>
       <g fill="#ffef99"><circle cy="-58" r="6"/><circle cx="-52" cy="-50" r="6"/><circle cx="52" cy="-50" r="6"/></g>
       <path d="M-32 -19h1M32 -19h1" stroke="#48bfd1" stroke-width="9"/></g>`;
-    default: return wardrobeSVG(item, '@wh');
+    default: return ''; // V3 hats: piece() in public/wardrobe-v2/render.js
   }
 }
 
@@ -454,7 +453,7 @@ function faceItem(item) {
       <path d="M28 22Q52 53 25 76" stroke-width="3.5" stroke-dasharray="3 5"/>
       <circle r="36" stroke="#763d2a" stroke-width="8"/><circle r="36" stroke-width="5" fill="#a4e7ff" fill-opacity=".12"/>
       <path d="M-30 -15Q-20 -33 0 -34" stroke="#fff5b8" stroke-width="3"/></g>`;
-    default: return wardrobeSVG(item, '@wf');
+    default: return '';
   }
 }
 
@@ -471,16 +470,8 @@ function neckItem(item) {
       <path d="M0 0Q-43 -32 -38 -8V11Q-38 26 0 4Q38 26 38 11V-8Q43 -32 0 0Z" fill="#433957"/>
       <path d="M-26 -5L-9 1L-26 5M26 -5L9 1L26 5" fill="#796c90" stroke="none"/>
       <rect x="-9" y="-8" width="18" height="19" rx="5" fill="#635777"/></g>`;
-    default: return wardrobeSVG(item, '@wn');
+    default: return '';
   }
-}
-
-/**
- * Wardrobe slots outside the head. Each is always present (the animation writes its transform),
- * empty when nothing is worn. Coordinates: body space, see public/wear/clothes.js.
- */
-function wear(slot, equipped) {
-  return `<g data-part="wear-${slot}">${wardrobeSVG(equipped[slot], '@w' + slot[0] + slot[1])}</g>`;
 }
 
 function accents(p) {
@@ -601,10 +592,6 @@ function draw(cat, weight, motion, set) {
   }
   tr('bib',pose(hx*.27,0,tilt*.27,width,bodyScale));
   show('bib',!cat.cut && sleep+eat<.67);
-  // PR #23 wardrobe (public/wear/*): the body slots move with the torso, a pendant sways with the bib
-  for (const slot of ['back','body','leash']) tr('wear-'+slot,pose(dx,dy,turn,span,bodyScale));
-  tr('wear-chest',pose(hx*.27,0,tilt*.27,width,bodyScale));
-  show('wear-chest',sleep+eat<.67);
   for (const s of [-1,1]) {
     const limb=s<0 ? left : right;
     const {x,y,angle,sx,sy,px,py,wave}=limb;
@@ -735,12 +722,10 @@ export function catSVG(pet, state = poseFor(pet), prefix = 'live', emo = pet.emo
     <g transform="scale(${number(gearScale(cat))})">
       ${accents(p)}
       <ellipse data-part="shadow" cy="-2" rx="110" ry="19" fill="url(#@shadow)"/>
-      ${wear('back', equipped)}
       ${front ? '' : tail(l,p)}
       ${torso(l,p)}${cat.wardrobe ? '<g data-part="wdBack">'+piece(equipped,'back')+'</g>' : ''}
       ${cut ? bib(p)+frontGear(equipped,'coat')+sleeve(cut,-1,'shoulder')+sleeve(cut,1,'shoulder') : ''}
       ${ask ? '' : leg(l,p,-1,cut)}${leg(l,p,1,cut)}${cut ? '' : bib(p)}
-      ${wear('body', equipped)}${wear('leash', equipped)}${wear('chest', equipped)}
       ${cat.wardrobe ? frontGear(equipped,cut?'hook':'all') : ''}${face(l,p,equipped)}
       ${ask ? leg(l,p,-1,cut) : ''}
       ${front ? tail(l,p) : ''}

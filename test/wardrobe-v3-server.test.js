@@ -71,16 +71,45 @@ test('a costume hides the hat but keeps it: taking the costume off brings the ha
   assert.equal(pet.equipped.head, 'hats_01_01');
 }));
 
-test('outside DEV the V3 catalogue is not sold, but a thing already given can still be worn', () => {
+test('WARDROBE_V3=0 stops V3 sales outside DEV, but a thing already given can still be worn', () => {
   const { game } = withDev(true, () => setup());
-  withDev(false, () => {
-    assert.throws(() => game.buy(CHAT, 1, 'clothes_01_01'), /Скоро в продаже/);
-    assert.throws(() => game.createPurchase(CHAT, 1, 'clothes_05_01'), /Скоро в продаже/);
-    const pet = game.getPet(CHAT);
-    pet.items.push('clothes_01_01'); game.savePet(pet);
-    game.equip(CHAT, 1, 'clothes_01_01', true);
-    assert.equal(game.getPet(CHAT).equipped.body, 'clothes_01_01');
-  });
+  process.env.WARDROBE_V3 = '0';
+  try {
+    withDev(false, () => {
+      assert.throws(() => game.buy(CHAT, 1, 'clothes_01_01'), /Скоро в продаже/);
+      assert.throws(() => game.createPurchase(CHAT, 1, 'clothes_05_01'), /Скоро в продаже/);
+      const pet = game.getPet(CHAT);
+      pet.items.push('clothes_01_01'); game.savePet(pet);
+      game.equip(CHAT, 1, 'clothes_01_01', true);
+      assert.equal(game.getPet(CHAT).equipped.body, 'clothes_01_01');
+    });
+  } finally { delete process.env.WARDROBE_V3; }
+  withDev(false, () => { game.buy(CHAT, 1, 'clothes_02_01'); assert.equal(game.getPet(CHAT).equipped.body, 'clothes_02_01', 'on sale for everyone by default'); });
+});
+
+test('things bought in the old wardrobe become the same V3 things once, fitting the cat', async () => {
+  const { fromOldWardrobe } = await import('../src/wardrobe-v3.js');
+  assert.equal(fromOldWardrobe('w_hats_03_2', 'f'), 'hats_03_02');
+  assert.equal(fromOldWardrobe('w_clothes_01_2', 'm'), 'clothes_01_02');
+  assert.notEqual(fromOldWardrobe('w_clothes_01_2', 'f'), 'clothes_01_02', 'that colour is for toms only');
+  assert.equal(V3_ITEMS[fromOldWardrobe('w_clothes_01_2', 'f')].gender, 'any');
+  assert.equal(fromOldWardrobe('bow', 'f'), null);
+  const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path');
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wd3-')), 'game.db');
+  const first = openDb(file);
+  first.exec(`DELETE FROM kv WHERE k = 'wardrobe_v3_ids'`);
+  const { game } = setup({ db: first });
+  const pet = game.getPet(CHAT);
+  pet.items = ['bow', 'w_clothes_01_2', 'w_hats_03_2']; pet.equipped = { body: 'w_clothes_01_2', head: 'bow' };
+  game.savePet(pet);
+  first.prepare(`INSERT INTO purchases (id, chat_id, user_id, item, stars, created_at) VALUES ('pold', ?, 1, 'w_clothes_05_1', 5, 0)`).run(CHAT);
+  first.close();
+  const db = openDb(file);
+  const moved = new Game(db, { notify: () => {}, edit: () => {}, react: () => {} }).getPet(CHAT);
+  const shirt = fromOldWardrobe('w_clothes_01_2', 'f');
+  assert.deepEqual(moved.items, ['bow', shirt, 'hats_03_02']);
+  assert.deepEqual(moved.equipped, { body: shirt, head: 'bow' });
+  assert.equal(db.prepare(`SELECT item FROM purchases WHERE id = 'pold'`).get().item, 'clothes_05_01');
 });
 
 test('Stars: a repeated payment event, a wrong amount or payer, and another cat in the chat never grant twice or to the wrong cat', () => withDev(true, () => {

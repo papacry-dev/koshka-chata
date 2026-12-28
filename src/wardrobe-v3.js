@@ -12,8 +12,24 @@ export function v3Item(id) {
   return typeof id === 'string' && ID.test(id) && Object.hasOwn(V3_ITEMS, id) ? V3_ITEMS[id] : null;
 }
 
-/** Can V3 things be sold right now? The server config decides, never the client: DEV, or WARDROBE_V3=1 after the owner publishes. */
-export const v3OnSale = () => config.dev || process.env.WARDROBE_V3 === '1';
+/** Is the V3 wardrobe on sale? Published by the owner on 2026-12-29. WARDROBE_V3=0 stops sales; things already given stay. */
+export const v3OnSale = () => config.dev || process.env.WARDROBE_V3 !== '0';
+
+/**
+ * The PR #23 wardrobe (w_<section>_<NN>_<colour>) had the same 8 sections × 24 models × 5 colours and the same price
+ * per model. Its things become the V3 thing of the same section and model: the same colour if it fits the cat,
+ * else the nearest colour that does. Returns null for anything else.
+ */
+export function fromOldWardrobe(id, gender) {
+  const m = /^w_([a-z]+)_(\d\d)_([1-5])$/.exec(String(id));
+  if (!m) return null;
+  const order = [0, 1, -1, 2, -2, 3, -3, 4, -4].map((d) => Number(m[3]) + d).filter((c) => c >= 1 && c <= 5);
+  for (const c of order) {
+    const item = v3Item(`${m[1]}_${m[2]}_0${c}`);
+    if (item && (item.gender === 'any' || item.gender === gender)) return `${m[1]}_${m[2]}_0${c}`;
+  }
+  return null;
+}
 
 /** A costume hides some slots (covers). Returns the slot names the equipped body hides. */
 export function coveredSlots(equipped = {}) {

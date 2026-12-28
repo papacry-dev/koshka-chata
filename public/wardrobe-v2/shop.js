@@ -24,7 +24,7 @@ export function mountWardrobePreview(target,own,close,actions={}){
  let eq={...pet.equipped},under=null,section='hats',picked=null,toy=null;
  const label=add('div','','name'),hero=add('div','','hero'),grid=add('div','','grid'),colors=add('div','','colors');
  const top=add('div','','top'),quit=add('button','Готово','close'),reset=add('button','Сбросить');
- const coin=add('select'),tabs=add('select'),filters=add('div','','choices'),note=add('div','Примерка видна только вам. Списаний нет.','note');
+ const coin=add('select'),tabs=add('select'),filters=add('div','','choices'),note=add('div','Примерка видна только вам.','note');
  label.setAttribute('aria-live','polite');
  tabs.setAttribute('aria-label','Раздел');coin.setAttribute('aria-label','Валюта');
  for(const [id,name] of Object.entries(categories))tabs.add(new Option(name,id));
@@ -103,7 +103,7 @@ export function mountWardrobePreview(target,own,close,actions={}){
    const x=picked,owned=has(x),row=add('div','','row');
    if(preset){deal.append(add('b','Это образ из галереи: здесь только примерка. Вернитесь к своему питомцу, чтобы купить.'));return}
    if(x.slot==='toy'){
-     if(!owned){deal.append(add('b',x.name+' · цена ещё не утверждена'),add('span','В DEV игрушки выдаёт кнопка «Все игрушки».'))}
+     if(!owned){deal.append(add('b',x.name),add('span',actions.devToys?'В DEV игрушки выдаёт кнопка «Все игрушки».':'Скоро в магазине'))}
      else{
        const on=pet.activeToy===x.id,b=add('button',on?'Играет с ней':'Играть с этой игрушкой',on?'':'buy');
        b.disabled=on;b.onclick=()=>run(()=>actions.toy(x.id),'Игрушка выбрана');
@@ -146,7 +146,7 @@ export function mountWardrobePreview(target,own,close,actions={}){
    }catch(e){if(!stopped){note.textContent=e?.message||'Не получилось';offer()}}
  }
  function choose(x){
-   if(x.slot==='toy'){toy=x;note.textContent='Игрушка появится рядом с лапами. Списаний нет.'}
+   if(x.slot==='toy'){toy=x;note.textContent='Игрушка появится рядом с лапами.'}
    else{
      let message='';
      if(x.slot==='body'&&x.section==='costumes'&&!String(eq.body||'').startsWith('costumes_'))under=eq.body;
@@ -159,7 +159,7 @@ export function mountWardrobePreview(target,own,close,actions={}){
      eq=next;
      const effective=visibleGear(eq);
      if(Object.keys(eq).some(k=>!effective[k]))message='Костюм временно закрывает часть аксессуаров.';
-     note.textContent=message||'Примерка видна только вам. Списаний нет.';
+     note.textContent=message||'Примерка видна только вам.';
    }
    picked=x;paint();
  }

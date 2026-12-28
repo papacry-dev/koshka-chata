@@ -9,9 +9,9 @@
 | `toy` | `mood`, `uses` (0 вечная) | `agility`, `strength` |
 | `wear` | `slot`: `head`, `neck`, `face` | **нарисовать**: `case '<id>':` в `headItem`/`neckItem`/`faceItem` (`public/cat-live.js`) |
 
-Гардероб (960 вещей `w_<раздел>_<NN>_<цвет>`) не пишется в `ITEMS` руками: модель добавляется в
-`public/wear/<раздел>.js` (контракт в шапке файла), цены по номеру модели в `PRICES` (`public/wardrobe.js`).
-Посмотреть: `node scripts/wardrobe-preview.mjs <раздел>` → `shots/wardrobe-<раздел>.png`.
+Гардероб V3 (960 вещей `<раздел>_<NN>_0<цвет>` и 50 игрушек `toy_NN`) не пишется в `ITEMS`: таблица для сервера
+`src/wardrobe-v3-items.json` (`src/wardrobe-v3.js`), рисунок `public/wardrobe-v2/render.js`, примерочная `public/wardrobe-v2/shop.js`.
+Продажу выключает `WARDROBE_V3=0`, выданные вещи при этом остаются.
 | `tray` | `dirt` (меньше 1 пачкается реже) | |
 | `boost` | `days` | эффект писать самому: `this.boostActive(pet, '<id>')`; `dirtMult` знает только `silica` |
 | `home` | | эффект писать самому: `this.has(pet, '<id>')` в `applyDecay` или `mischief` |
