@@ -1,5 +1,4 @@
 // Shared game definitions — imported by both the server and the Mini App.
-import { WARDROBE } from './wardrobe.js';
 
 // ---------- Внешность кошки ----------
 export const LOOK = {
@@ -182,8 +181,6 @@ export const ITEMS = {
   tophat:  { day: 10, kind: 'wear', slot: 'head', rarity: 'rare', name: 'Цилиндр', emoji: '🎩', price: { stars: 9 } },
   monocle: { day: 20, kind: 'wear', slot: 'face', rarity: 'epic', name: 'Монокль', emoji: '🧐', price: { stars: 19 } },
   crown:   { day: 30, kind: 'wear', slot: 'head', rarity: 'legendary', name: 'Корона', emoji: '👑', price: { stars: 55 } },
-  // Гардероб: 960 вещей w_<раздел>_<NN>_<цвет>, рисунки в public/wear/ (public/wardrobe.js)
-  ...WARDROBE,
 };
 export const SHOP_TABS = [
   { kind: 'food', name: '🍗 Еда' }, { kind: 'toy', name: '🧶 Игрушки' }, { kind: 'tray', name: '🚽 Лоток' },

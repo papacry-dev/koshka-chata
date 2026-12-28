@@ -172,6 +172,15 @@ const devRoutes = {
     if (pet) { pet.coins += 300; game.savePet(pet); }
     return game.state(c, user.id);
   },
+  // V3 toys for the test cat: all 50, permanent, so the toy choice can be checked in DEV
+  'POST /api/dev/v3toys': async ({ user, body }) => {
+    const c = await requireChat(body.chat, user);
+    const pet = game.getPet(c);
+    if (!pet || pet.status !== 'alive') throw new GameError('Сначала приютите котёнка');
+    for (let i = 1; i <= 50; i++) game.grant(pet, `toy_${String(i).padStart(2, '0')}`);
+    game.savePet(pet);
+    return game.state(c, user.id);
+  },
   'GET /api/dev/log': async ({ user, q }) => { const c = await requireChat(q.chat, user); return { log: devLog.get(c) || [] }; },
 };
 
@@ -289,6 +298,7 @@ const routes = {
     const link = await tg('createInvoiceLink', { title: p.title, description: p.description, payload: p.id, currency: 'XTR', prices: [{ label: p.title, amount: p.amount }] });
     return { link };
   },
+  'POST /api/toy': async ({ user, body }) => { const c = await requireChat(body.chat, user); game.setToy(c, user.id, body.toy ?? null); return game.state(c, user.id); },
   'POST /api/equip': async ({ user, body }) => { const c = await requireChat(body.chat, user); game.equip(c, user.id, body.item, !!body.on); return game.state(c, user.id); },
   'POST /api/game/start': async ({ user, body }) => game.startGame(await requireChat(body.chat, user), user.id, body.game),
   'POST /api/game/finish': async ({ user, body }) => game.finishGame(user.id, String(body.sid || ''), body.score),

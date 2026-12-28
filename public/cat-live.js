@@ -1,6 +1,6 @@
+import { visibleGear, piece, isDressed, gearScale, frontGear, tailoring, sleeve, stitchSleeve, v2Key } from './wardrobe-v2/render.js';
 // The live cat has no dependency on the room or the DOM until mountCat().
 import { BREEDS, LOOK } from './shared.js';
-import { wardrobeSVG } from './wardrobe.js';
 
 export const REACTIONS = {
   feed: { pose: 'eat', duration: 2350 },
@@ -54,14 +54,15 @@ function model(pet) {
   }
   const stage = [1, 2, 3, 4].includes(pet.stage) ? pet.stage : 3;
   const big = Number.isFinite(pet.big) && pet.big > 0 ? pet.big : breed?.big || 1;
-  const { branch, equipped = {} } = pet;
+  const { branch } = pet;
+  const equipped = visibleGear(pet.equipped || {});
   const scale = [0, .9, .96, 1.025, 1.09][stage] * big;
   const head = [0, 1.1, 1.03, .97, .94][stage];
   const height = [0, .92, 1, 1.09, 1.13][stage] * (branch === 'sport' ? 1.07 : 1);
   const width = [0, .94, .96, 1.04, 1.14][stage] *
     (branch === 'sweet' ? 1.22 : branch === 'sport' ? .89 : 1);
   const p = { ...palette(l), bare: pet.breed === 'sphynx', branch, wise: stage === 4 };
-  return { l, p, equipped, scale, head, height, width };
+  return { l, p, equipped, scale, head, height, width, wardrobe: isDressed(equipped), cut: tailoring(equipped.body,width), fittedNeck: !!v2Key(equipped.neck,'neck') };
 }
 
 function mix(a,b,t) {
@@ -324,7 +325,7 @@ function face(l,p,equipped) {
         <path d="M-79 35l3 -5M-70 36l3 -5" stroke="#ffd6bc" opacity=".7" stroke-width="2.4"/>`)}
       ${eye(0,p)}${eye(1,p)}
       ${muzzle(l,p)}
-      ${faceItem(equipped.face)}
+      ${faceItem(equipped.face) || piece(equipped,'face',l,p)}
       ${mirror(()=>`<path d="M-48 37Q-92 25 -137 35Q-95 28 -48 40Z M-46 43Q-89 39 -132 53Q-91 42 -46 46Z M-45 49Q-87 52 -115 72Q-80 54 -45 51Z" fill="${whiskers}" opacity=".89"/>`)}
       ${p.branch === 'dandy' ? mirror(()=>`<path d="M-51 42Q-119 31 -113 56C-110 70 -89 57 -102 51" fill="none" stroke="${whiskers}" stroke-width="3"/>`) : ''}
       <g data-part="tear" transform="translate(-71 29)">
@@ -339,8 +340,8 @@ function face(l,p,equipped) {
       <g data-part="emoface">@EMOFACE@</g>
     </g>
     <g data-part="emohead">@EMOHEAD@</g>
-    <g data-part="neck">${neckItem(equipped.neck)}</g>
-    ${headItem(equipped.head)}
+    <g data-part="neck">${(neckItem(equipped.neck) || piece(equipped,'neck',l,p)) + piece(equipped,'chest',l,p)}</g>
+    ${headItem(equipped.head) || piece(equipped,'head',l,p)}
     <path class="cat-hit" d="${outline} M-100 -18L-100 -128L-24 -81H24L100 -128V-18Z" fill-rule="nonzero" fill="transparent"/>
   </g>`;
 }
@@ -377,15 +378,17 @@ function bib(p) {
   </g>`;
 }
 
-function leg(l,p,s) {
+function leg(l,p,s,cut) {
   const spot = p.tortie || p.pie;
   const toe = p.tortie && s < 0 ? 'url(#@spot)' : 'url(#@paw)';
   return `<g data-part="leg${s}">
+    ${cut ? sleeve(cut,s) : ''}
     <g transform="scale(${s} 1)">
-      <path d="M-16 -73Q-21 -35 -15 -14Q-6 -1 14 -12Q25 -45 11 -77" fill="url(#@leg)" stroke="${p.ink}" stroke-width="3"/>
+      ${cut ? '' : `      <path d="M-16 -73Q-21 -35 -15 -14Q-6 -1 14 -12Q25 -45 11 -77" fill="url(#@leg)" stroke="${p.ink}" stroke-width="3"/>
       ${spot ? `<path d="M-16 -52Q-5 -57 -2 -43L3 -45Q3 -31 -13 -34L-16 -32Z" fill="${s < 0 ? p.tufts : 'url(#@spot)'}"/>` : ''}
       ${l.pattern === 'tabby' || l.pattern === 'spots' ? `<path d="M-16 -53Q1 -58 12 -47L-17 -43M-16 -33Q4 -42 11 -32L-15 -26" fill="${p.mark}"/>` : ''}
       ${p.bare ? '' : `${wisps(9,-32,151,.51,p.tufts)}`}
+      `}
       <g data-part="paw${s}">
         <path d="M-19 -15C-16 -32 14 -32 20 -16Q27 2 1 2Q-24 3 -19 -15Z" fill="${toe}" stroke="${p.ink}" stroke-width="3"/>
         <path d="M-15 -13Q-11 -23 2 -23" fill="none" stroke="${p.tufts}" opacity=".52" stroke-width="3.5"/>
@@ -396,6 +399,7 @@ function leg(l,p,s) {
         </g>
       </g>
     </g>
+    ${cut ? sleeve(cut,s,true) : ''}
   </g>`;
 }
 
@@ -435,7 +439,7 @@ function headItem(item) {
       <path d="M0 -35L10 -21L0 -10L-10 -21Z" fill="url(#@knot)"/>
       <g fill="#ffef99"><circle cy="-58" r="6"/><circle cx="-52" cy="-50" r="6"/><circle cx="52" cy="-50" r="6"/></g>
       <path d="M-32 -19h1M32 -19h1" stroke="#48bfd1" stroke-width="9"/></g>`;
-    default: return wardrobeSVG(item, '@wh');
+    default: return ''; // V3 hats: piece() in public/wardrobe-v2/render.js
   }
 }
 
@@ -449,7 +453,7 @@ function faceItem(item) {
       <path d="M28 22Q52 53 25 76" stroke-width="3.5" stroke-dasharray="3 5"/>
       <circle r="36" stroke="#763d2a" stroke-width="8"/><circle r="36" stroke-width="5" fill="#a4e7ff" fill-opacity=".12"/>
       <path d="M-30 -15Q-20 -33 0 -34" stroke="#fff5b8" stroke-width="3"/></g>`;
-    default: return wardrobeSVG(item, '@wf');
+    default: return '';
   }
 }
 
@@ -466,16 +470,8 @@ function neckItem(item) {
       <path d="M0 0Q-43 -32 -38 -8V11Q-38 26 0 4Q38 26 38 11V-8Q43 -32 0 0Z" fill="#433957"/>
       <path d="M-26 -5L-9 1L-26 5M26 -5L9 1L26 5" fill="#796c90" stroke="none"/>
       <rect x="-9" y="-8" width="18" height="19" rx="5" fill="#635777"/></g>`;
-    default: return wardrobeSVG(item, '@wn');
+    default: return '';
   }
-}
-
-/**
- * Wardrobe slots outside the head. Each is always present (the animation writes its transform),
- * empty when nothing is worn. Coordinates: body space, see public/wear/clothes.js.
- */
-function wear(slot, equipped) {
-  return `<g data-part="wear-${slot}">${wardrobeSVG(equipped[slot], '@w' + slot[0] + slot[1])}</g>`;
 }
 
 function accents(p) {
@@ -523,7 +519,15 @@ function draw(cat, weight, motion, set) {
   show('tear',sad>.5);
   show('fever',sick>.5);
   // Tuck the collar under the chin when lying down, so it stays on the rug.
-  tr('neck',pose(0,32*(sleep+eat),0,1-.3*(sleep+eat),1-.54*(sleep+eat)));
+  const tuck = sleep + eat;
+  if (cat.fittedNeck) {
+    const collarWidth = clamp((width*.82 + head*.18) / head,.78,1.21);
+    const band = (1-tuck)*collarWidth + tuck*Math.max(cat.equipped.chest ? .91 : .74,.84*collarWidth);
+    const drop = 1-tuck*(cat.equipped.chest ? .38 : .54);
+    const chin = 88-21*tuck;
+    tr('neck',pose(tilt*.65*(1-tuck)-hx*.23,chin-78*drop,-tilt*.64*(1-tuck),band,drop));
+  } else if (cat.wardrobe && cat.equipped.chest) tr('neck',pose(6*tuck,17*tuck,0,1-.09*tuck,1-.38*tuck));
+  else tr('neck',pose(0,32*tuck,0,1-.3*tuck,1-.54*tuck));
   const closure = clamp(sleep + pet + litter + .46*sick + .15*sad + blink);
   const shut = closure > .86;
   for (let i=0;i<2;i++) {
@@ -543,29 +547,63 @@ function draw(cat, weight, motion, set) {
   }
   show('mouth',open > .08);
   tr('mouth',pose(0,9,0,1,open));
-  const bodyScale = height*(1-.32*sleep-.31*eat-.16*play+.075*(happy+litter)-breath*.024);
-  const bodyPose = pose(32*sleep+9*play+pet*8*rub,0,-7*sleep+play*5-6*eat,width*(1+sleep*.36+eat*.13+.012*breath),bodyScale);
-  tr('body',bodyPose);
-  tr('bib',pose(hx*.27,0,tilt*.27,width,bodyScale));
-  show('bib',sleep+eat<.67);
-  // wardrobe on the body moves with the torso; a pendant on the chest sways with the bib
-  for (const slot of ['back','body','leash']) tr('wear-'+slot,bodyPose);
-  tr('wear-chest',pose(hx*.27,0,tilt*.27,width,bodyScale));
-  show('wear-chest',sleep+eat<.67);
-  for (const s of [-1,1]) {
+  // The paw, the shirt and the body all use this frame's native leg coordinates.
+  // Keep the untouched leg scale for every breed, including kittens and sleeping cats.
+  function foreleg(s) {
     const wave = s < 0 ? litter + want*.68 + happy*(.48+.11*sway) : 0;
-    // asking: the paw goes up high, next to the face, so the cat clearly begs
-    const ask = s < 0 ? want : 0;
-    const bat = s > 0 ? play : 0;
+    const ask = s < 0 ? want : 0, bat = s > 0 ? play : 0;
     const x = s*24*width - 24*sleep + bat*(54+reach*25) - 31*wave - 12*eat - 14*ask;
     const y = -4*sleep - (43+9*bob)*wave - (31-reach*32)*bat - (52+5*bob)*ask;
-    tr('leg'+s,pose(x,y,29*wave-bat*41+18*ask,1+sleep*.12,height*(1-.4*sleep-.17*eat)));
-    tr('paw'+s,pose(0,0,0,1+.16*wave,(1+.45*wave+.15*bat)/height));
+    return {
+      x:number(x), y:number(y), angle:number(29*wave-bat*41+18*ask),
+      sx:number(1+sleep*.12), sy:number(height*(1-.4*sleep-.17*eat)),
+      px:number(1+.16*wave), py:number((1+.45*wave+.15*bat)/height),
+      lift:s<0 ? Math.min(1,wave+.32*ask) : 0, wave, ask, bat, reach,
+    };
+  }
+  const left=foreleg(-1), right=foreleg(1);
+  // Remove translations shared with feeding and sleep before transferring load.
+  const liftUp=cat.cut ? Math.max(0, -left.y-4*sleep)/81 : 0;
+  const reachOut=cat.cut ? Math.max(0, right.x-24*width+24*sleep+12*eat-54*play)/25 : 0;
+  const reachUp=cat.cut ? Math.max(0, -right.y-4*sleep)/31 : 0;
+  const lean=cat.cut ? play : 0;
+  const impulse=liftUp + .46*reachUp;
+  const dy=-1.75*impulse;
+  const dx=32*sleep+9*play+pet*8*rub - 6.6*liftUp + 6.5*reachOut - 2*reachUp;
+  const turn=-7*sleep+play*5-6*eat + 3.1*liftUp + 1.8*reachOut - 4.4*reachUp;
+  const span=width*(1+sleep*.36+eat*.13+.012*breath+.023*lean+.022*liftUp);
+  const bodyScale=height*(1-.32*sleep-.31*eat-.16*play+.075*(happy+litter)-breath*.024
+    +.057*liftUp+.039*reachUp-.017*reachOut);
+  tr('body',pose(dx,dy,turn,span,bodyScale));
+  let jersey;
+  if (cat.wardrobe) {
+    const low=sleep+eat, coatScale=bodyScale*(1+.18*sleep);
+    tr('wdBody',pose(dx,dy,turn,span,coatScale));
+    // Round once in the same way as SVG pose() before placing the shoulder stitches.
+    if (cat.cut) jersey = {
+      dx:number(dx), dy:number(dy), width:number(span), scale:number(coatScale),
+      turn:number(turn), low, sleep,
+    };
+    const side=Math.min(span,1.235);
+    tr('wdBack',pose(dx-5+149*side*low,dy+(-49*low-9*sleep)*height,turn,side,bodyScale));
+    tr('wdPack',pose(dx,dy,turn,side,bodyScale));
+    show('wdPack',low<.44);
+    tr('wdLeash',pose(dx,dy,turn,Math.min(span,1.22),bodyScale));
+  }
+  tr('bib',pose(hx*.27,0,tilt*.27,width,bodyScale));
+  show('bib',!cat.cut && sleep+eat<.67);
+  for (const s of [-1,1]) {
+    const limb=s<0 ? left : right;
+    const {x,y,angle,sx,sy,px,py,wave}=limb;
+    tr('leg'+s,pose(x,y,angle,sx,sy));
+    tr('paw'+s,pose(0,0,0,px,py));
     show('pads'+s,wave>.32);
+    if (cat.cut) stitchSleeve(cat.cut,s,limb,jersey,set);
   }
   tr('target',pose(hx*.25,0,0,width*(1+.5*sleep),bodyScale));
   tr('shadow',pose(5+sleep*15,0,0,width*(1+.46*sleep),1));
-  tr('tail',pose(0,0,0,Math.min(1,1.02/scale),1));
+  const curlLow = cat.wardrobe && (cat.equipped.body || cat.equipped.back) ? sleep : 0;
+  tr('tail',pose(10*curlLow,0,0,Math.min(1,1.02/scale)*(1-.12*curlLow),1-.20*curlLow));
   // Progressively later phases towards the tip produce a travelling flick.
   const tempo = t*2.25;
   const lower = 4*sin(tempo);
@@ -577,7 +615,10 @@ function draw(cat, weight, motion, set) {
   const curled = l.tail === 'short' ? [55,-63, 87,-69, 114,-48, 101,-31, 95,-25, 84,-20, 76,-21] : [66,-63, 139,-85, 148,-20, 94,-10,
     64,0, 40,-6, 23+lower,-13];
   const stub = [48,-31, 69,-21, 79,-25, 85,-37, 90,-42, 99+lower,-48, 95+mid,-58];
-  const path = up.map((n,i) => number(lerp(l.tail === 'short' ? stub[i] : n,curled[i],sleep)));
+  // Curl against the hip below the shirt instead of covering the whole of the fabric.
+  const lowerCurl = l.tail === 'short' ? [72,-39, 94,-40, 112,-34, 103,-22, 94,-12, 82,-16, 73,-18] :
+    [82,-38, 128,-47, 146,-19, 103,-11, 75,-4, 46,-9, 26+lower,-13];
+  const path = up.map((n,i) => number(lerp(l.tail === 'short' ? stub[i] : n,lerp(curled[i],lowerCurl[i],curlLow),sleep)));
   set('spine','d',`M${path.slice(0,2).join(' ')}C${path.slice(2,8).join(' ')}C${path.slice(8).join(' ')}`);
 }
 
@@ -662,7 +703,7 @@ export const EMOTIONS = {
 /** emo: one of EMOTIONS, drawn over the pose; may also come as pet.emotion. */
 export function catSVG(pet, state = poseFor(pet), prefix = 'live', emo = pet.emotion ?? null) {
   const cat = model(pet);
-  const { l, p, equipped, scale } = cat;
+  const { l, p, equipped, scale, cut } = cat;
   const E = emo ? EMOTIONS[emo] : null;
   if (E) state = E.base;
   const attrs = {};
@@ -678,16 +719,15 @@ export function catSVG(pet, state = poseFor(pet), prefix = 'live', emo = pet.emo
       <radialGradient id="@aura"><stop offset=".4" stop-color="#ffda55" stop-opacity=".8"/>
       <stop offset="1" stop-color="#ffeb77" stop-opacity="0"/></radialGradient>
     </defs>
-    <g transform="scale(${number(scale)})">
+    <g transform="scale(${number(gearScale(cat))})">
       ${accents(p)}
       <ellipse data-part="shadow" cy="-2" rx="110" ry="19" fill="url(#@shadow)"/>
-      ${wear('back', equipped)}
       ${front ? '' : tail(l,p)}
-      ${torso(l,p)}
-      ${ask ? '' : leg(l,p,-1)}${leg(l,p,1)}${bib(p)}
-      ${wear('body', equipped)}${wear('leash', equipped)}${wear('chest', equipped)}
-      ${face(l,p,equipped)}
-      ${ask ? leg(l,p,-1) : ''}
+      ${torso(l,p)}${cat.wardrobe ? '<g data-part="wdBack">'+piece(equipped,'back')+'</g>' : ''}
+      ${cut ? bib(p)+frontGear(equipped,'coat')+sleeve(cut,-1,'shoulder')+sleeve(cut,1,'shoulder') : ''}
+      ${ask ? '' : leg(l,p,-1,cut)}${leg(l,p,1,cut)}${cut ? '' : bib(p)}
+      ${cat.wardrobe ? frontGear(equipped,cut?'hook':'all') : ''}${face(l,p,equipped)}
+      ${ask ? leg(l,p,-1,cut) : ''}
       ${front ? tail(l,p) : ''}
       <ellipse class="cat-hit" data-part="target" fill="transparent" cy="-60" rx="73" ry="66"/>
     </g>
@@ -723,7 +763,7 @@ export function mountCat(host, pet, { onStroke, onError, prefix }) { // several 
     } else draw(cat, weight, motion, set);
     const before = weight.sleep > .72 ? parts.target : parts.body;
     if (parts.tail.nextElementSibling !== before) before.parentNode.insertBefore(parts.tail, before);
-    // the begging paw is raised in front of the chin
+    // The palm and cuff can pass in front of the chin. The shoulder stays on the chest.
     const paw = weight.want > .5 ? parts.target : parts.leg1;
     if (parts['leg-1'].nextElementSibling !== paw) paw.parentNode.insertBefore(parts['leg-1'], paw);
   }
@@ -778,7 +818,9 @@ export function mountCat(host, pet, { onStroke, onError, prefix }) { // several 
     const key = JSON.stringify([next.look,next.breed,next.big,next.stage,next.branch,next.equipped,emotion]);
     if (pose !== state) {
       state = pose;
-      motion.elapsed = 0;
+      // Finish the current reach during the blend out of play. Rewinding it
+      // made the wrist and the fabric snap on the first frame of a new action.
+      if (!cat?.cut || weight.play < .01) motion.elapsed = 0;
     }
     if (appearance !== key) {
       appearance = key;
