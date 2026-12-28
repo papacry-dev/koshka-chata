@@ -15,7 +15,7 @@ const PAIRS = true; // «котёнок на двоих»: дом-пара по 
 const initData = tg?.initData || '';
 const $app = document.getElementById('app');
 
-const S = { me: null, chat: null, state: null, tab: 'pet', shopTab: 'food', tour: null, fair: null, pair: null, ctor: null, busy: false };
+const S = { me: null, chat: null, state: null, tab: 'pet', shopTab: 'wear', tour: null, fair: null, pair: null, ctor: null, busy: false };
 
 // ------------------------------------------------------------------ helpers
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -481,7 +481,7 @@ function petTab() {
     ${act('litter', '🧹', 'Лоток', lim.litter, pet.clean < 30)}
   </div>
   <p class="muted center" style="margin:-4px 0 12px">${pet.sleeping ? '{Спящего|Спящую} не кормят и не зовут играть. Погладить можно — но может проснуться 😾' : 'У каждого свои лимиты в день — заботьтесь всем чатом 💛'}</p>
-  <button class="btn secondary block" style="margin-bottom:12px" data-a="gallery">🖼️ Галерея {котика|кошечки}</button>
+  <button class="btn block" style="margin-bottom:12px" data-a="gallery">🖼️ Галерея {котика|кошечки}</button>
   ${pet.health < 70 ? `<div class="heal-banner"><span>${pet.health < 35 ? '🤒 {Кот болеет|Кошка болеет}!' : '🤧 {Коту|Кошке} нездоровится'} Нужны лекарства от разных людей</span><button class="btn small" data-a="act" data-v="heal" ${lim.heal ? '' : 'disabled'}>💊 ${lim.heal}/${LIMITS.heal}</button></div>` : ''}
   <div class="card"><div class="needs">
     ${[['hunger', '🍗 Сытость'], ['mood', '😸 Настроение'], ['clean', '🚽 Лоток'], ['energy', '⚡ Энергия']].map(([k, l]) => `<div class="need"><div class="lbl"><span>${l}</span><span>${Math.round(pet[k])}</span></div>${bar(pet[k], needColor(pet[k]))}</div>`).join('')}
@@ -599,7 +599,7 @@ function shopTab() {
   };
   return `
   <div class="card pet-stage"><div class="pet-wrap">${catPic(petData(pet), { size: 150 })}</div></div>
-  <div class="shop-tabs" data-keep="shoptabs">${SHOP_TABS.map((t) => `<button class="chip ${t.kind === kind ? 'on' : ''}" data-a="shopTab" data-v="${t.kind}">${t.name}</button>`).join('')}</div>
+  <div class="shop-tabs wrap" data-keep="shoptabs">${SHOP_TABS.map((t) => `<button class="chip ${t.kind === kind ? 'on' : ''}" data-a="shopTab" data-v="${t.kind}">${t.name}</button>`).join('')}</div>
   <p class="muted" style="margin:0 4px 6px">${hints[kind]}</p>
   ${kind === 'wear' && pet.status === 'alive' ? '<button class="btn block big-cta" style="margin-bottom:10px" data-a="previewWardrobe">👗 Гардероб · 960 вещей</button>' : ''}
   <p class="grow-note" style="margin:0 4px 10px">🌱 Подрастёт — появятся новые вещи</p>

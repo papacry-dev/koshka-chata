@@ -183,8 +183,8 @@ export const ITEMS = {
   crown:   { day: 30, kind: 'wear', slot: 'head', rarity: 'legendary', name: 'Корона', emoji: '👑', price: { stars: 55 } },
 };
 export const SHOP_TABS = [
-  { kind: 'food', name: '🍗 Еда' }, { kind: 'toy', name: '🧶 Игрушки' }, { kind: 'tray', name: '🚽 Лоток' },
-  { kind: 'home', name: '🏠 Дом' }, { kind: 'wear', name: '🎀 Наряды' },
+  { kind: 'wear', name: '👗 Гардероб' }, { kind: 'food', name: '🍗 Еда' }, { kind: 'toy', name: '🧶 Игрушки' },
+  { kind: 'tray', name: '🚽 Лоток' }, { kind: 'home', name: '🏠 Дом' },
 ];
 
 // Переезд в другую группу
