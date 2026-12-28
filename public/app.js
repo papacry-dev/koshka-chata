@@ -601,7 +601,7 @@ function shopTab() {
   <div class="card pet-stage"><div class="pet-wrap">${catPic(petData(pet), { size: 150 })}</div></div>
   <div class="shop-tabs wrap" data-keep="shoptabs">${SHOP_TABS.map((t) => `<button class="chip ${t.kind === kind ? 'on' : ''}" data-a="shopTab" data-v="${t.kind}">${t.name}</button>`).join('')}</div>
   <p class="muted" style="margin:0 4px 6px">${hints[kind]}</p>
-  ${kind === 'wear' && pet.status === 'alive' ? '<button class="btn block big-cta" style="margin-bottom:10px" data-a="previewWardrobe">👗 Гардероб · 960 вещей</button>' : ''}
+  ${kind === 'wear' && pet.status === 'alive' ? '<button class="btn block big-cta" style="margin-bottom:10px" data-a="previewWardrobe">👗 Гардероб</button>' : ''}
   <p class="grow-note" style="margin:0 4px 10px">🌱 Подрастёт — появятся новые вещи</p>
   <div class="shop2">${list.map(([id, it]) => {
     const r = RARITY[it.rarity];
