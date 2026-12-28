@@ -100,6 +100,7 @@ function openSheet(html, bind) {
   clearWardrobePreview?.();
   clearWardrobePreview = undefined;
   const sheet = document.getElementById('sheet');
+  sheet.querySelector('.sheet-body').classList.remove('tall');
   sheet.querySelector('.sheet-body').innerHTML = g(S.state?.pet?.gender, html);
   sheet.classList.remove('hidden');
   sheet.querySelector('.sheet-bg').onclick = closeSheet;
@@ -662,7 +663,10 @@ const handlers = {
       toy: async (toy) => after(await api('/api/toy', { chat: S.chat, toy })),
       ...(DEV ? { devToys: async () => after(await api('/api/dev/v3toys', { chat: S.chat })) } : { devLooks: false }),
     };
-    openSheet('<div data-wd-preview></div>', el => { clearWardrobePreview = mountWardrobePreview(el.firstElementChild, petData(pet), closeSheet, actions); });
+    openSheet('<div data-wd-preview></div>', el => {
+      el.classList.add('tall'); // the fitting room takes almost the whole screen: room for the things
+      clearWardrobePreview = mountWardrobePreview(el.firstElementChild, petData(pet), closeSheet, actions);
+    });
     document.querySelector('#sheet .sheet-body').scrollTop = 0;
   }),
   pickChat: (v) => guarded(async () => { S.chat = Number(v); S.ctor = null; S.boxLook = null; S.tour = S.fair = S.pair = null; S.tab = 'pet'; await loadState(); }),

@@ -22,10 +22,31 @@ export function mountWardrobePreview(target,own,close,actions={}){
    return n;
  };
  const css=add('style');
+// In the game's own style (public/style.css .btn): rounded, a pressed-down shadow, the coral→pink gradient.
  css.textContent=
-  ':host{display:block;color:#382640;font:14px/1.3 system-ui,sans-serif}*{box-sizing:border-box}button,select{min-width:0;background:#f6f3f7;color:inherit;font:inherit;border:1px solid #e4dceb;border-radius:13px;padding:9px;cursor:pointer}button[aria-pressed=true]{background:#fcf1e5;border-color:#ad4072;box-shadow:inset 0 0 0 1px #ad4072}'+
-  '.top{display:flex;justify-content:space-between;align-items:center;gap:6px}.top b{font-size:17px}.top button{font-size:13px}.hero{height:clamp(108px,24vh,195px);position:relative;text-align:center;background:linear-gradient(160deg,#fff6e1,#f5effa);border-radius:16px;margin:6px 0;overflow:hidden}.hero svg{height:100%;width:100%}.hero img{position:absolute;left:63%;bottom:6%;height:31%}.choices{display:grid;grid-template-columns:1.3fr 1fr;gap:5px;margin:6px 0}.grid{max-height:30vh;display:grid;grid-template-columns:repeat(auto-fit,minmax(102px,1fr));gap:6px;overflow-y:auto;padding:1px 2px 10px;overscroll-behavior:contain}'+
-  '.card{display:flex;flex-direction:column;align-items:center;gap:3px;overflow-wrap:anywhere;min-height:107px;font-size:12px}.card img{width:74px;height:58px;object-fit:contain}.card span{font-size:11px;color:#62526d;margin-top:auto}.name{font-weight:620;min-height:20px;text-align:center;overflow-wrap:anywhere}.note{text-align:center;color:#775274;font-size:12px;margin-top:4px}.colors{display:flex;justify-content:center;gap:5px;margin:5px 0}.colors img{width:38px;height:35px;object-fit:contain}.colors button{padding:3px 5px;flex:0 1 57px}.close{background:#884469;color:#fff}.tools{display:grid;grid-template-columns:1fr auto;gap:5px;margin:6px 0}.tools input{min-width:0;border:1px solid #e4dceb;border-radius:13px;padding:9px;font:inherit}.deal{background:#fff8ef;border:1px solid #f0d9c0;border-radius:14px;padding:8px 10px;margin:6px 0;font-size:13px}.deal b{display:block}.deal .row{display:flex;gap:6px;margin-top:6px}.deal .row button{flex:1}.buy{background:#ad4072;color:#fff}.card.mine::after{content:"✓";position:absolute;margin:-4px 0 0 70px;color:#2f8a57;font-weight:800}.card{position:relative}.look{width:100%;margin:4px 0}.price{display:inline-flex;align-items:center;gap:3px;vertical-align:middle;font-weight:700}.price img{width:1.15em;height:1.15em;display:block}.card .price{font-size:12px;color:#62526d;margin-top:auto}.buy .price img{filter:drop-shadow(0 0 1px #fff8)}';
+  '[hidden]{display:none!important}:host{display:flex;flex-direction:column;height:100%;min-height:0;color:#2b2d42;font:14px/1.3 ui-rounded,"SF Pro Rounded",-apple-system,system-ui,sans-serif}*{box-sizing:border-box}'+
+  'button,select,input{font:inherit;color:inherit;min-width:0}'+
+  'button,select{cursor:pointer;border:2px solid #f0e6da;background:#fff;border-radius:14px;padding:8px 10px;font-weight:800;box-shadow:0 3px 0 #e5d8c8;transition:transform .08s}'+
+  'button:active{transform:translateY(2px);box-shadow:0 1px 0 #e5d8c8}button:disabled{opacity:.45;filter:grayscale(.6);transform:none}'+
+  'select{appearance:none;-webkit-appearance:none;padding-right:28px;background:#fff url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 12 8%27%3E%3Cpath d=%27M1 1l5 5 5-5%27 fill=%27none%27 stroke=%27%23ff4d8d%27 stroke-width=%272.4%27 stroke-linecap=%27round%27/%3E%3C/svg%3E") no-repeat right 10px center/12px 8px}'+
+  'button[aria-pressed=true]{border-color:#ff4d8d;background:#fff0f6;box-shadow:0 3px 0 #f3b5cc}'+
+  '.buy,.close{background:linear-gradient(135deg,#ff7a59,#ff4d8d);color:#fff;border:0;box-shadow:0 4px 0 #c43b6b}'+
+  '.cartbtn{background:linear-gradient(135deg,#ffc83d,#ff9f1c);color:#5a3300;border:0;box-shadow:0 4px 0 #d17a00}'+
+  '.green{background:linear-gradient(135deg,#3ad29f,#20a87e);color:#fff;border:0;box-shadow:0 4px 0 #13855f}'+
+  '.top{display:flex;justify-content:space-between;align-items:center;gap:6px;flex:0 0 auto}.top b{font-size:18px;font-weight:900}.top button{font-size:13px}'+
+  '.hero{flex:0 0 auto;height:clamp(110px,22vh,180px);position:relative;text-align:center;background:linear-gradient(160deg,#fff6e1,#ffeef5);border-radius:18px;margin:6px 0;overflow:hidden}.hero svg{height:100%;width:100%}.hero img{position:absolute;left:63%;bottom:6%;height:31%}'+
+  '.poses{position:absolute;left:6px;right:6px;bottom:6px;display:flex;justify-content:space-between;gap:6px;pointer-events:none}.poses>*{pointer-events:auto;font-size:12px;padding:5px 9px;border-radius:12px;background-color:#ffffffd9}.poses .raise{background:linear-gradient(135deg,#3ad29f,#20a87e);color:#fff;border:0;box-shadow:0 3px 0 #13855f}'+
+  '.choices{display:grid;grid-template-columns:1.3fr 1fr;gap:6px;margin:4px 0;flex:0 0 auto}'+
+  '.grid{flex:1 1 auto;min-height:150px;display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));align-content:start;gap:8px;overflow-y:auto;padding:4px 2px 10px;overscroll-behavior:contain}'+
+  '.card{display:flex;flex-direction:column;align-items:center;gap:3px;overflow-wrap:anywhere;min-height:104px;font-size:12px;border-radius:16px}.card img{width:72px;height:56px;object-fit:contain}.card span{font-size:11px;color:#62526d;margin-top:auto}'+
+  '.name{font-weight:800;min-height:20px;text-align:center;overflow-wrap:anywhere;flex:0 0 auto}.note{text-align:center;color:#8d8fa3;font-size:12px;margin-top:4px;flex:0 0 auto}'+
+  '.colors{display:flex;justify-content:center;gap:6px;margin:4px 0;flex:0 0 auto}.colors img{width:36px;height:32px;object-fit:contain}.colors button{padding:3px 5px;flex:0 1 56px}'+
+  '.tools{display:grid;grid-template-columns:1fr auto;gap:6px;margin:4px 0;flex:0 0 auto}.tools input{border:2px solid #f0e6da;border-radius:14px;padding:8px 10px;background:#fff}'+
+  '.deal{flex:0 0 auto;background:#fff8ef;border:2px solid #f6dfc4;border-radius:16px;padding:8px 10px;margin:4px 0;font-size:13px}.deal b{display:block}.deal .row{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}.deal .row button{flex:1 1 30%}'+
+  '.cartlist{list-style:none;margin:6px 0 0;padding:0;max-height:22vh;overflow-y:auto}.cartlist li{display:flex;align-items:center;gap:6px;padding:3px 0;border-bottom:1px dashed #f0e6da}.cartlist li span:first-child{flex:1}.cartlist button{padding:2px 8px;box-shadow:none}'+
+  '.cartbar{flex:0 0 auto;display:flex;align-items:center;gap:8px;margin-top:6px;padding:6px 6px 6px 12px;border-radius:16px;background:#fff3c4;font-weight:800}.cartbar .sum{flex:1;display:flex;gap:8px;align-items:center}'+
+  '.card.mine::after{content:"✓";position:absolute;margin:-4px 0 0 70px;color:#2f8a57;font-weight:800}.card{position:relative}.look{width:100%;margin:4px 0;flex:0 0 auto}'+
+  '.price{display:inline-flex;align-items:center;gap:3px;vertical-align:middle;font-weight:800}.price img{width:1.15em;height:1.15em;display:block}.card .price{font-size:12px;color:#62526d;margin-top:auto}';
  let eq={...pet.equipped},under=null,section='hats',picked=null,toy=null;
  const label=add('div','','name'),hero=add('div','','hero'),grid=add('div','','grid'),colors=add('div','','colors');
  const top=add('div','','top'),quit=add('button','Готово','close'),reset=add('button','Сбросить');
@@ -36,13 +57,12 @@ export function mountWardrobePreview(target,own,close,actions={}){
  tabs.value=section;
  for(const [name,id] of [['Все цены',''],['Монеты','coins'],['Stars','XTR']])coin.add(new Option(name,id));
  top.append(add('b','Примерка'),reset,quit);filters.append(tabs,coin);
- const actor=add('div'),raise=add('button','Поднять лапу'),mode=add('select'),moves=add('div','','choices')
+ const actor=add('div'),raise=add('button','🐾 Поднять лапу','raise'),mode=add('select'),moves=add('div','','poses')
  actor.style.cssText='position:absolute;inset:0;touch-action:pan-y'
  mode.setAttribute('aria-label','Поза питомца')
  for(const [key,name] of Object.entries({idle:'Покой',want:'Просьба',happy:'Радость',play:'Игра',eat:'Еда',sleep:'Сон',pet:'Ласка',litter:'Лоток'}))mode.add(new Option(name,key))
- raise.style.cssText='color:white;background:#385849;font-size:13px'
  moves.append(raise,mode)
- hero.append(actor)
+ hero.append(actor,moves) // pose controls sit on the picture: more room for the things below
  const tools=add('div','','tools'),search=add('input'),mine=add('button','Мои вещи'),look=add('select','','look'),deal=add('div','','deal');
  search.type='search';search.placeholder='Поиск: «матроска», «мята»…';search.setAttribute('aria-label','Поиск');
  mine.setAttribute('aria-pressed','false');
@@ -50,13 +70,19 @@ export function mountWardrobePreview(target,own,close,actions={}){
  look.add(new Option('Мой питомец',''));
  for(const [i,x] of LOOKS.entries())look.add(new Option('№'+x.number+' '+x.title+' · '+x.breed+' · '+x.price+(x.currency==='coins'?' 🪙':' ⭐'),String(i)));
  tools.append(search,mine);deal.hidden=true;
- root.append(css,top,hero,moves,label,colors,deal,filters,tools,grid,note);
+ const cartbar=add('div','','cartbar');cartbar.hidden=true;
+ root.append(css,top,hero,label,colors,deal,filters,tools,grid,cartbar,note);
  if(actions.devLooks!==false)root.insertBefore(look,hero);
  let preset=null; // a gallery look is applied to a local copy of the cat only
  const shown=()=>preset?{...pet,look:undefined,big:undefined,...preset.pet,status:'alive'}:pet; // the look comes from the breed, as in the gallery
  const fits=x=>x.gender==='any'||x.gender===shown().gender;
  const has=x=>x.slot==='toy'?(pet.toys?.[x.id]===-1||pet.toys?.[x.id]>0):!!pet.items?.includes(x.id);
  let data=choices.filter(fits);
+ // 🛒 Корзина: several things picked, then bought in one go. Kept on this phone for this cat.
+ const byId=id=>choices.find(c=>c.id===id);
+ const cartKey='wd-cart:'+pet.id;
+ let cart=[];try{cart=JSON.parse(localStorage.getItem(cartKey)||'[]').filter(id=>byId(id)&&!has(byId(id)))}catch{}
+ let showCart=false;
  const cost=x=>!x.price?'Игрушка':x.currency==='coins'?x.price+' монет':x.price+' звёзд'; // words: for screen readers
  const coinOf=c=>c==='coins'?COIN:STAR;
  // a price as a picture and a number
@@ -106,7 +132,49 @@ export function mountWardrobePreview(target,own,close,actions={}){
    offer();
  }
  // What the buyer sees before confirming: the try-on on the cat, price, currency, who gets it, what it hides or replaces.
+ function sums(ids){const t={coins:0,XTR:0};for(const id of ids){const x=byId(id);if(x)t[x.currency]+=x.price}return t}
+ function drawCart(){
+   cart=cart.filter(id=>byId(id)&&!has(byId(id)));
+   try{localStorage.setItem(cartKey,JSON.stringify(cart))}catch{}
+   cartbar.replaceChildren();cartbar.hidden=!cart.length||!actions.buy||!!preset;
+   if(cartbar.hidden)return;
+   const t=sums(cart),sum=add('span','','sum');sum.append('🛒 '+cart.length);
+   if(t.coins)sum.append(price(t.coins,'coins'));if(t.XTR)sum.append(price(t.XTR,'XTR'));
+   const open=add('button',showCart?'Скрыть':'Корзина','cartbtn');open.onclick=()=>{showCart=!showCart;paint()};
+   cartbar.append(sum,open);
+ }
+ function cartView(){
+   deal.replaceChildren();deal.hidden=false;
+   deal.append(add('b','🛒 Корзина → '+pet.name));
+   const ul=add('ul','','cartlist');
+   for(const id of cart){const x=byId(id),li=add('li'),del=add('button','✕');li.append(add('span',x.name),priceOf(x),del);
+     del.setAttribute('aria-label','Убрать '+x.name);del.onclick=()=>{cart=cart.filter(c=>c!==id);if(!cart.length)showCart=false;paint()};ul.append(li)}
+   deal.append(ul);
+   const t=sums(cart),row=add('div','','row');
+   const tryAll=add('button','Примерить всё');tryAll.onclick=()=>{eq={...pet.equipped};for(const id of cart)eq[byId(id).slot]=id;picked=null;note.textContent='Примерка всей корзины.';move()};
+   const buyAll=add('button','','buy');buyAll.append('Купить всё');
+   if(t.XTR&&!t.coins)buyAll.append(' · ',price(t.XTR,'XTR'));else if(t.coins)buyAll.append(' · ',price(t.coins,'coins'));
+   const lack=t.coins>pet.coins;buyAll.disabled=lack;if(lack)deal.append(add('div','Не хватает монет на всю корзину'));
+   if(t.XTR)deal.append(add('div','Вещи за звёзды оплачиваются по очереди, каждая своим счётом'));
+   buyAll.onclick=()=>buyCart(buyAll);
+   row.append(tryAll,buyAll);deal.append(row);
+ }
+ async function buyCart(btn){
+   btn.disabled=true;let n=0;
+   // coins first (one tap, no payment window), then each Stars thing
+   const order=[...cart].sort((a,b)=>(byId(a).currency==='coins'?0:1)-(byId(b).currency==='coins'?0:1));
+   for(const id of order){
+     const x=byId(id);if(!x||has(x))continue;
+     try{const next=await actions.buy(id,x.currency);if(stopped)return;if(next)pet=next;n++;cart=cart.filter(c=>c!==id)}
+     catch(e){if(!stopped)note.textContent=(n?'Куплено: '+n+'. ':'')+(e?.message||'Не получилось');break}
+   }
+   if(stopped)return;
+   if(!cart.length){showCart=false;note.textContent='Куплено: '+n+' 🎉'}
+   eq={...pet.equipped};under=null;list();
+ }
  function offer(){
+   drawCart();
+   if(showCart&&cart.length&&!preset&&actions.buy)return cartView();
    deal.replaceChildren();deal.hidden=!picked||!actions.buy;
    if(deal.hidden)return;
    const x=picked,owned=has(x),row=add('div','','row');
@@ -141,9 +209,13 @@ export function mountWardrobePreview(target,own,close,actions={}){
      const why=blocked?'Костюм закрывает это место':!art?'Рисунок не загрузился':x.currency==='coins'&&pet.coins<x.price?'Не хватает монет':'';
      b.disabled=!!why;if(why)deal.append(add('div',why));
      b.onclick=()=>{b.disabled=true;run(()=>actions.buy(x.id,x.currency),'Куплено')};
-     row.append(b);
+     const inCart=cart.includes(x.id),c=add('button',inCart?'✓ В корзине':'🛒 В корзину','cartbtn');
+     c.disabled=inCart||blocked||!art;
+     // one thing per place: a new hat replaces the hat already in the basket
+     c.onclick=()=>{cart=cart.filter(id=>byId(id).slot!==x.slot);cart.push(x.id);note.textContent='В корзине: '+cart.length;paint()};
+     row.append(b,c);
    }
-   const undo=add('button','Отмена');undo.onclick=()=>{eq={...pet.equipped};picked=null;under=null;list();note.textContent='Примерка отменена.'};
+   const undo=add('button','Отмена');undo.style.flex='0 1 auto';undo.onclick=()=>{eq={...pet.equipped};picked=null;under=null;list();note.textContent='Примерка отменена.'};
    row.append(undo);deal.append(row);
  }
  async function run(fn,done){
