@@ -341,7 +341,7 @@ const REWARD_LEVEL = new Map(Object.entries(CLICK_REWARDS).flatMap(([lv, ids]) =
 /** The tapping level that gives this thing, or 0. Such things are not sold: the shop shows «🏆 ур. N» instead of a price. */
 export const rewardLevel = (id) => REWARD_LEVEL.get(id) || 0;
 export const CLICK_UPGRADES = {
-  paw: { emoji: '🤲', name: 'Мягкая ладонь', desc: '+1 мурр за тап', cost: 50, growth: 1.6, step: 1, max: 30 },
-  stamina: { emoji: '👆', name: 'Терпение', desc: '+100 тапов каждому', cost: 80, growth: 1.8, step: 100, max: 10 },
-  motor: { emoji: '🛋️', name: 'Моторчик', desc: '+60 мурр в час без вас, копится до 3 часов', cost: 120, growth: 1.6, step: 60, max: 30 },
+  paw: { emoji: '🤲', name: 'Мягкая ладонь', cost: 50, growth: 1.6, step: 1, max: 30 },
+  stamina: { emoji: '👆', name: 'Терпение', cost: 80, growth: 1.8, step: 100, max: 10 },
+  motor: { emoji: '🛋️', name: 'Моторчик', cost: 120, growth: 1.6, step: 60, max: 30 },
 };

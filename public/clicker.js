@@ -15,12 +15,44 @@ export function big(n) {
   return Math.floor(n).toLocaleString('ru-RU');
 }
 
-/** What an upgrade already gives, for the upgrades sheet: the line must move when the level does. */
-export function upgradeNow(id, view) {
-  const lv = view.upgrades[id].level;
-  if (id === 'paw') return `Сейчас +${big(view.power)} за тап`;
-  if (id === 'stamina') return `Сейчас ${big(view.energyMax)} тапов у каждого`;
-  return lv ? `Сейчас +${big(lv * CLICK_UPGRADES.motor.step)} в час` : 'Пока сам{|а} не мурчит';
+const NBSP = '\u00a0'; // no line break here: «у каждого», «без вас», «300 →» (a narrow row breaks after the arrow)
+
+/** What an upgrade gives now → after one more level, in numbers, as chunks of its row (like itemEffects in the shop):
+ *  «👆 +1 → +2 мурр за тап», «300 → 400 тапов у каждого», «0 → 60 мурр в час без вас» + «копится до 3 ч» (IDLE_CAP).
+ *  The number after buying is bold; at the top level only what it gives. The numbers are the server's view plus one step. */
+export function upgradeFx(id, view) {
+  const { level, cost } = view.upgrades[id];
+  const { step } = CLICK_UPGRADES[id];
+  const [now, sign, unit, note] = {
+    paw: [view.power, '+', `мурр за${NBSP}тап`],
+    stamina: [view.energyMax, '', `тапов у${NBSP}каждого`],
+    motor: [level * step, '', `мурр в${NBSP}час без${NBSP}вас`, `копится до${NBSP}3${NBSP}ч`],
+  }[id];
+  const n = (v) => `${sign}${big(v)}`;
+  const nums = cost === null ? n(now) : `${n(now)}${NBSP}→ <b>${n(now + step)}</b>`;
+  return [`${id === 'paw' ? `👆${NBSP}` : ''}${nums} ${unit}`, ...(note ? [note] : [])];
+}
+
+/** The toast of a price the chat has not tapped up to yet. */
+export const needPurrs = (n) => `Не хватает ${big(n)} мурр — потапайте {кота|кошку}`;
+
+/** «Улучшения чата»: the shared purrs, a row per upgrade like the shop (numbers, a 44 px price, «ещё N» when short),
+ *  then who tapped most. Buying (`data-up`) and the toast (`data-short`) are bound by sheet(). */
+export function upgradesSheet(view) {
+  const rows = Object.entries(CLICK_UPGRADES).map(([id, up]) => {
+    const { level, cost } = view.upgrades[id];
+    const short = cost - view.purrs;
+    const price = cost === null ? '<span class="free">максимум</span>'
+      : short > 0 ? `<button class="btn small secondary short" data-short="${short}">💗 ${big(cost)}<small>ещё ${big(short)}</small></button>`
+        : `<button class="btn small" data-up="${id}">💗 ${big(cost)}</button>`;
+    return `<div class="item2"><span class="em">${up.emoji}</span><div class="nfo"><b>${up.name} <small>ур. ${level}</small></b>`
+      + `<div class="fx">${upgradeFx(id, view).map((f) => `<span>${f}</span>`).join('')}</div></div>${price}</div>`;
+  }).join('');
+  const top = view.top.length ? `<h3 style="margin-top:14px">🐾 Кто больше старался</h3><p class="muted" style="margin-top:-4px">Сколько раз тапали и ухаживали. Улучшения тут не считаются</p>
+    <ul class="lb">${view.top.map((t, i) => `<li class="${t.me ? 'me' : ''}"><span class="pos">${i + 1}</span><span class="name">${esc(t.name)}</span><span class="sc">${big(t.taps)}</span></li>`).join('')}</ul>` : '';
+  // on a narrow phone the line breaks only after the dash: «💗 123,4 тыс мурр —» / «общие на весь чат»
+  const sum = `<b>${big(view.purrs)}</b> мурр —`.replaceAll(' ', NBSP);
+  return `<h3>⬆️ Улучшения чата</h3><p class="up-sum">💗${NBSP}${sum} ${'общие на весь чат'.replaceAll(' ', NBSP)}</p><div class="card shop-list up-list">${rows}</div>${top}`;
 }
 
 export const clickHud = () => `<div class="click-hud">
@@ -201,25 +233,21 @@ export function createClicker(io) {
   async function sheet() {
     await flush();
     if (!base) return;
-    const rows = Object.entries(CLICK_UPGRADES).map(([id, up]) => {
-      const { level: lv, cost } = base.upgrades[id];
-      return `<div class="food"><span class="em">${up.emoji}</span><div style="flex:1"><b>${up.name}</b> <span class="muted">ур. ${lv}</span><div class="up-now">${upgradeNow(id, base)}</div>${cost === null ? '' : `<div class="muted">Каждый уровень: ${up.desc}</div>`}</div>
-        ${cost === null ? '<span class="muted">максимум</span>' : `<button class="btn small" data-up="${id}" ${cost > base.purrs ? 'disabled' : ''}>💗 ${big(cost)}</button>`}</div>`;
-    }).join('');
-    io.openSheet(`<h3>⬆️ Улучшения чата</h3><p class="muted" style="margin-top:-4px">Мурр общие: копите вместе, работает у всех. Сейчас 💗 ${big(base.purrs)}</p>${rows}
-      ${base.top.length ? `<h3 style="margin-top:14px">🐾 Кто больше старался</h3><p class="muted" style="margin-top:-4px">Сколько раз тапали и ухаживали. Улучшения тут не считаются</p><ul class="lb">${base.top.map((t, i) => `<li class="${t.me ? 'me' : ''}"><span class="pos">${i + 1}</span><span class="name">${esc(t.name)}</span><span class="sc">${big(t.taps)}</span></li>`).join('')}</ul>` : ''}`,
-    (el) => el.querySelectorAll('[data-up]').forEach((b) => { b.onclick = async () => {
-      b.disabled = true;
-      const id = b.dataset.up, to = chat;
-      try {
-        const r = await io.api('/api/tap/upgrade', { chat: to, id, level: base.upgrades[id].level });
-        if (to !== chat) return;
-        io.state().clicker = r.clicker;
-        adopt(r.clicker); io.hapticN('success');
-      } catch (e) { io.toast(e.message); await io.reload(); }
-      paint();
-      sheet();
-    }; }));
+    io.openSheet(upgradesSheet(base), (el) => {
+      el.querySelectorAll('[data-short]').forEach((b) => { b.onclick = () => { io.haptic(); io.toast(needPurrs(Number(b.dataset.short))); }; });
+      el.querySelectorAll('[data-up]').forEach((b) => { b.onclick = async () => {
+        b.disabled = true;
+        const id = b.dataset.up, to = chat;
+        try {
+          const r = await io.api('/api/tap/upgrade', { chat: to, id, level: base.upgrades[id].level });
+          if (to !== chat) return;
+          io.state().clicker = r.clicker;
+          adopt(r.clicker); io.hapticN('success');
+        } catch (e) { io.toast(e.message); await io.reload(); }
+        paint();
+        sheet();
+      }; });
+    });
   }
 
   document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
