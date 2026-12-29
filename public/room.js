@@ -477,6 +477,21 @@ const requests = {
   sleep:'Хочу спать…', door:'Открой дверь!', stuck:'Мяу! Спасай!', praise:'Похвали меня!',
 };
 
+// A surprise (a thing put on, a gift found) is news once on this phone: the room shows it the first time it sees it.
+const SURPRISE_SHOW = 4000;
+const seenSurprise = new Map(); // if the storage is refused
+export function surpriseNews(pet, store = globalThis.localStorage) {
+  const at = Number(pet?.surprise_at) || 0;
+  if (!at || pet.sleeping) return false; // asleep: she sees it when she wakes up
+  const key = `surprise-seen:${pet.id}`;
+  let seen = seenSurprise.get(key) || 0;
+  try { seen = Math.max(seen, Number(store?.getItem(key)) || 0); } catch { /* no storage */ }
+  if (at <= seen) return false;
+  seenSurprise.set(key, at);
+  try { store?.setItem(key, String(at)); } catch { /* no storage */ }
+  return true;
+}
+
 export function mountRoom(host, initial, options) {
   host.innerHTML = scene;
   const floor = mountToyScene(host);
@@ -484,12 +499,14 @@ export function mountRoom(host, initial, options) {
   const find = selector => host.querySelector(selector);
   decorate(find);
   let pet = initial, inventory, actor, clock, timer, action, until, remaining;
+  let surprisedUntil = 0, surpriseTimer;
   function display() {
     const state = poseFor(pet, action);
-    actor.update(pet, state, emotionFor(pet, action));
+    const emotion = emotionFor({ ...pet, surprised: performance.now() < surprisedUntil }, action);
+    actor.update(pet, state, emotion);
     host.dataset.mood = state;
     floor.update(pet, state, playedToy);
-    const speech = state === 'want' ? requests[pet.want.kind] : null;
+    const speech = emotion === 'surprised' ? 'Ого!' : state === 'want' ? requests[pet.want.kind] : null;
     const text = speech || lines[state];
     if (find('.room-speech span').textContent !== text) find('.room-speech span').textContent = text;
     host.classList.toggle('show-tray', action === 'litter' || (pet.clean <= 25 && state !== 'play'));
@@ -516,6 +533,11 @@ export function mountRoom(host, initial, options) {
       action = reaction;
       remaining = REACTIONS[action].duration;
       scheduleReset();
+    }
+    if (surpriseNews(pet)) {
+      surprisedUntil = performance.now() + SURPRISE_SHOW;
+      clearTimeout(surpriseTimer);
+      surpriseTimer = setTimeout(() => { try { display(); } catch (error) { options.onError(error); } }, SURPRISE_SHOW);
     }
     display();
   }
@@ -552,6 +574,7 @@ export function mountRoom(host, initial, options) {
     document.removeEventListener('visibilitychange',visibility);
     clearTimeout(clock);
     clearTimeout(timer);
+    clearTimeout(surpriseTimer);
     floor.destroy();
     actor?.destroy();
     host.parentElement?.style.removeProperty('--growth');

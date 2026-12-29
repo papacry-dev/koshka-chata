@@ -30,6 +30,9 @@ const MUTABLE = ['status', 'name', 'look', 'hatched_at', 'gone_at', 'updated_at'
   'medals', 'stat_month', 'mood_sum', 'clean_sum', 'stat_hours', 'prev_stats', 'alerted_sick',
   'inv', 'toys', 'boosts', 'traits', 'offended_until', 'next_want_at', 'last_mischief', 'mischiefs', 'last_gift', 'last_nap_post', 'last_moved_at', 'gender', 'breed'];
 
+// The room shows a surprise (a thing put on, a gift found) to whoever looks first within these hours.
+const SURPRISE_FRESH = 3 * HOUR;
+
 // Needs decay per hour (awake / asleep). clean = чистота лотка.
 const DECAY = {
   awake: { hunger: 4, mood: 1.8, energy: 4, potty: 1 / 5.5 }, // mood: 3 «мяу» a day + a little play in the app keep her happy
@@ -189,6 +192,8 @@ export class Game {
     return true;
   }
   has(pet, itemId) { return pet.items.includes(itemId); }
+  /** Something new on her or a gift she found: wide eyes in the room for whoever looks next (see surpriseNews in room.js). */
+  surprise(pet, now = Date.now()) { pet.counters.surpriseAt = now; }
   trait(pet, t) { return pet.traits.includes(t); }
   /** A tidy cat pays for a clean litter box. */
   neatBonus(pet) {
@@ -552,7 +557,7 @@ export class Game {
       case 'boost': pet.boosts[itemId] = Math.max(Date.now(), pet.boosts[itemId] || 0) + item.days * DAY; return `${item.emoji} ${item.name}`;
       default:
         if (!pet.items.includes(itemId)) pet.items.push(itemId);
-        if (item.kind === 'wear') pet.equipped[item.slot] = itemId;
+        if (item.kind === 'wear') { pet.equipped[item.slot] = itemId; this.surprise(pet); }
         return `${item.emoji} ${item.name}`;
     }
   }
@@ -600,8 +605,10 @@ export class Game {
       if (!fitsGender(item, pet)) fail(item.gender === 'm' ? 'Эта вещь только для котов' : 'Эта вещь только для кошек');
       if (item.slot !== 'body' && coveredSlots(pet.equipped).includes(item.slot)) fail('Костюм закрывает это место — сначала снимите костюм');
     }
-    if (on) pet.equipped[item.slot] = itemId;
-    else if (pet.equipped[item.slot] === itemId) delete pet.equipped[item.slot];
+    if (on) {
+      if (pet.equipped[item.slot] !== itemId) this.surprise(pet);
+      pet.equipped[item.slot] = itemId;
+    } else if (pet.equipped[item.slot] === itemId) delete pet.equipped[item.slot];
     this.savePet(pet);
     return { ok: true };
   }
@@ -1047,6 +1054,7 @@ export class Game {
         hunger: pet.hunger, mood: pet.mood, clean: pet.clean, energy: pet.energy, health: pet.health,
         sleeping: now < pet.sleep_until, sleep_until: pet.sleep_until,
         offended: now < pet.offended_until,
+        surprise_at: now - (pet.counters.surpriseAt || 0) < SURPRISE_FRESH ? pet.counters.surpriseAt : 0,
         xp: pet.xp, age: this.ageInfo(pet, now),
         strength: pet.strength, agility: pet.agility, coins: pet.coins,
         items: pet.items, equipped: pet.equipped, medals: pet.medals,

@@ -10,6 +10,8 @@ import { ITEMS, rewardLevel } from '../shared.js';
 const COIN='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="17" r="14" fill="#c8811c"/><circle cx="16" cy="15" r="14" fill="#ffc83a"/><circle cx="16" cy="15" r="10.5" fill="#ffdc6a" stroke="#e39b22" stroke-width="2"/><path d="M11 12.5c0-2 2.3-3.4 5-3.4s5 1.4 5 3.4" fill="none" stroke="#fff3b8" stroke-width="2.2" stroke-linecap="round"/><path d="M16 10.5v9" stroke="#d48a1d" stroke-width="2.6" stroke-linecap="round"/></svg>');
 const STAR='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe066"/><stop offset="1" stop-color="#ff9f1a"/></linearGradient></defs><path d="M16 2.5l4.1 8.6 9.4 1.2-6.9 6.5 1.8 9.3L16 23.6l-8.4 4.5 1.8-9.3-6.9-6.5 9.4-1.2z" fill="url(#g)" stroke="#d9771a" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 11.5l2.6-.4" stroke="#fff6c4" stroke-width="2" stroke-linecap="round"/></svg>');
 
+const SURPRISE_MS=2500; // a thing just put on: how long the cat in the fitting room looks surprised
+
 export function mountWardrobePreview(target,own,close,actions={}){
  if(!target || own?.status!=='alive')return;
  let pet=own;
@@ -101,16 +103,23 @@ export function mountWardrobePreview(target,own,close,actions={}){
  const pause=()=>live.pause(document.hidden)
  document.addEventListener('visibilitychange',pause)
  let stopped=false;
+ let surprisedUntil=0,surpriseTimer; // a thing has just gone on: wide eyes for a moment
  function dispose(){
   if(stopped)return
   stopped=true
+  clearTimeout(surpriseTimer)
   document.removeEventListener('visibilitychange',pause)
   live.destroy()
   root.replaceChildren()
  }
+ function surprise(){
+   surprisedUntil=Date.now()+SURPRISE_MS;
+   clearTimeout(surpriseTimer);surpriseTimer=setTimeout(()=>{if(!stopped)move()},SURPRISE_MS);
+ }
  function move(){
    const pose=mode.value;
-   live.update({...shown(),sleeping:pose==='sleep',emotion:null,equipped:eq},pose)
+   const emotion=pose!=='sleep'&&Date.now()<surprisedUntil?'surprised':null;
+   live.update({...shown(),sleeping:pose==='sleep',emotion:null,equipped:eq},pose,emotion)
    raise.textContent=pose==='want'?'Опустить лапу':'Поднять лапу'
    raise.setAttribute('aria-pressed',String(pose==='want'))
  }
@@ -172,6 +181,7 @@ export function mountWardrobePreview(target,own,close,actions={}){
    }
    if(stopped)return;
    if(!cart.length){showCart=false;note.textContent='Куплено: '+n+' 🎉'}
+   if(n)surprise(); // the bought things are on her now
    eq={...pet.equipped};under=null;list();
  }
  function offer(){
@@ -204,7 +214,7 @@ export function mountWardrobePreview(target,own,close,actions={}){
    if(owned){
      const b=add('button',worn?'Снять':'Надеть',worn?'':'buy');
      b.disabled=!worn&&blocked;
-     b.onclick=()=>run(()=>actions.equip(x.id,!worn),worn?'Снято':'Надето');
+     b.onclick=()=>run(()=>actions.equip(x.id,!worn),worn?'Снято':'Надето',!worn);
      row.append(b);
    }else if(rewardLevel(x.id)){
      deal.append(add('div','Награда за '+rewardLevel(x.id)+'-й уровень тапов — её не купить. Тапайте кошку всем чатом!'));
@@ -212,7 +222,7 @@ export function mountWardrobePreview(target,own,close,actions={}){
      const b=add('button','','buy');b.append('Купить за ',price(x.price,x.currency));b.setAttribute('aria-label','Купить за '+cost(x));
      const why=blocked?'Костюм закрывает это место':!art?'Рисунок не загрузился':x.currency==='coins'&&pet.coins<x.price?'Не хватает монет':'';
      b.disabled=!!why;if(why)deal.append(add('div',why));
-     b.onclick=()=>{b.disabled=true;run(()=>actions.buy(x.id,x.currency),'Куплено')};
+     b.onclick=()=>{b.disabled=true;run(()=>actions.buy(x.id,x.currency),'Куплено',true)}; // a bought thing goes on at once
      const inCart=cart.includes(x.id),c=add('button',inCart?'✓ В корзине':'🛒 В корзину','cartbtn');
      c.disabled=inCart||blocked||!art;
      // one thing per place: a new hat replaces the hat already in the basket
@@ -222,12 +232,13 @@ export function mountWardrobePreview(target,own,close,actions={}){
    const undo=add('button','Отмена');undo.style.flex='0 1 auto';undo.onclick=()=>{eq={...pet.equipped};picked=null;under=null;list();note.textContent='Примерка отменена.'};
    row.append(undo);deal.append(row);
  }
- async function run(fn,done){
+ async function run(fn,done,wornNow=false){
    try{
      const next=await fn();
      if(stopped)return;
      if(next)pet=next;
      eq={...pet.equipped};under=null;
+     if(wornNow)surprise();
      note.textContent=done;list();
    }catch(e){if(!stopped){note.textContent=e?.message||'Не получилось';offer()}}
  }
