@@ -30,7 +30,7 @@ test('a second entry gets 304 with no body; a new version after a deploy comes i
   assert.equal(first.status, 200);
   assert.equal(await first.text(), 'one');
   const etag = first.headers.get('etag');
-  assert.match(etag, /^W\/"[0-9a-f]+-[0-9a-f]+"$/);
+  assert.match(etag, /^W\/"[0-9a-f]{20}"$/);
   assert.equal(first.headers.get('last-modified'), 'Mon, 28 Dec 2026 10:00:00 GMT');
   assert.equal(first.headers.get('cache-control'), 'no-cache', 'the browser asks on every entry, so a deploy shows at once');
   assert.match(first.headers.get('content-type'), /^text\/javascript/);
@@ -56,6 +56,15 @@ test('a second entry gets 304 with no body; a new version after a deploy comes i
   const longer = await fetch(`${base}/app.js`, { headers: { 'if-none-match': etag2 } });
   assert.equal(longer.status, 200);
   assert.equal(await longer.text(), 'three');
+
+  // a build that gives every file one fixed date: the same size and the same time, other bytes — still a new version
+  const etag3 = longer.headers.get('etag');
+  fs.writeFileSync(file, 'tree!');
+  fs.utimesSync(file, new Date(), new Date('2026-12-29T10:00:00Z'));
+  const sameDate = await fetch(`${base}/app.js`, { headers: { 'if-none-match': etag3 } });
+  assert.equal(sameDate.status, 200);
+  assert.equal(await sameDate.text(), 'tree!');
+  assert.notEqual(sameDate.headers.get('etag'), etag3);
 });
 
 test('HEAD gives the headers without a body and answers 304 the same way', async (t) => {
