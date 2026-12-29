@@ -28,6 +28,7 @@ export function poseFor(pet, action) {
 export function emotionFor(pet, action) {
   if (REACTIONS[action]) return null;
   if (pet.sleeping) return 'sleep';
+  if (pet.surprised) return 'surprised'; // a moment: something new on her, a gift she found
   if (pet.health < 35) return 'sick';
   if (pet.offended) return pet.mood < 15 ? 'angry' : 'offended';
   if (pet.clean != null && pet.clean <= 25) return 'disgust';

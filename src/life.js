@@ -387,6 +387,7 @@ export function installLife(Game) {
       if (this.rnd() < 0.1) { this.grant(pet, 'mouse'); extra = '\nА ещё нашлась новая 🐭 мышка-погремушка!'; }
       pet.coins += 10;
       pet.last_gift = now;
+      this.surprise(pet, now);
       this.savePet(pet);
       this.addAffinity(chat.chat_id, to.user_id, 3);
       this.notify(chat.chat_id, `🎁 ${pet.name} {принёс|принесла} подарок! ${to.name}, это тебе: ${pick(GIFTS, this.rnd)}.\n«${voice.own('gift', pet, this.rnd)}»\n\nЭто знак большой любви 💞 (+10 🪙)${extra}`, { pet, moment: { kind: 'gift' } });
