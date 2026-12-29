@@ -117,8 +117,9 @@ export function installGallery(Game) {
     },
 
     /** «Поделиться в группе» from an open portrait: who hangs in that frame (heart · feed · pet), and is it not a double tap? */
-    galleryPostCheck(chatId, now = Date.now(), { kind = 'heart', period = 'all' } = {}) {
-      if (this.isPair(chatId)) fail('У котёнка на двоих нет группы — поделитесь картиной');
+    /** toGroup: the bot posts into the group; false: the player sends it to a chat of their choice (a pair has no group). */
+    galleryPostCheck(chatId, now = Date.now(), { kind = 'heart', period = 'all', toGroup = true } = {}) {
+      if (toGroup && this.isPair(chatId)) fail('У котёнка на двоих нет группы — поделитесь картиной');
       const pet = this.getPet(chatId);
       if (!pet || pet.status !== 'alive') fail('Нет кошки');
       const left = (pet.counters.galleryPostAt || 0) + POST_GAP - now;

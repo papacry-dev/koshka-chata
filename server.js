@@ -186,14 +186,22 @@ const devRoutes = {
 };
 
 // Gallery pictures shared to a chat: Telegram fetches the photo by URL, so it lives here a short while under a random name.
-const pics = new Map(); // token -> { png, at }
+const pics = new Map(); // token -> { data, type, at }
 const PIC_TTL = 60 * 60e3;
-function keepPic(png) {
+const PIC_TYPES = { png: 'image/png', gif: 'image/gif' };
+/** A picture for Telegram to fetch: returns its address (png or gif). */
+function keepPic(data, type = 'png') {
   const now = Date.now();
   for (const [k, v] of pics) if (now - v.at > PIC_TTL || pics.size > 30) pics.delete(k);
   const token = crypto.randomBytes(18).toString('base64url');
-  pics.set(token, { png, at: now });
-  return token;
+  pics.set(token, { data, type, at: now });
+  return `${config.publicUrl}/pic/${token}.${type}`;
+}
+const html = (t) => String(t).replace(/[&<>]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]));
+/** The words under the «heart of the home» loop: who shows it off (a link to them) and what the cat says. */
+function loveCaption(user, pet, heart, kind) {
+  const who = [user.first_name, user.last_name].filter(Boolean).join(' ') || 'Кто-то';
+  return g(pet.gender, `📣 <b><a href="tg://user?id=${user.id}">${html(who)}</a></b> хвастается галереей!\n\n💛 ${html(pet.name)}: «${html(heart.name)}${{ heart: ', ты сердце моего дома!', feed: ' кормит меня вкуснее всех!', pet: ' гладит меня лучше всех!' }[kind]}»\n\nКто больше всех заботится, тот висит в галерее в золотой раме 🖼`);
 }
 const ruDate = (ts) => new Date(ts + config.tzOffset * 3600e3).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
@@ -260,9 +268,7 @@ const routes = {
     const gif = await loveGIF(petView(pet), photo, { crown: kind === 'heart' });
     if (!gif) fail('Картинка не нарисовалась, попробуй позже');
     // the one who pressed the button is named first, as a link to them: they are showing it off
-    const html = (t) => String(t).replace(/[&<>]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]));
-    const who = [user.first_name, user.last_name].filter(Boolean).join(' ') || 'Кто-то';
-    const caption = g(pet.gender, `📣 <b><a href="tg://user?id=${user.id}">${html(who)}</a></b> хвастается галереей!\n\n💛 ${html(pet.name)}: «${html(heart.name)}${{ heart: ', ты сердце моего дома!', feed: ' кормит меня вкуснее всех!', pet: ' гладит меня лучше всех!' }[kind]}»\n\nКто больше всех заботится, тот висит в галерее в золотой раме 🖼`);
+    const caption = loveCaption(user, pet, heart, kind);
     if (!config.botToken) { game.galleryPosted(c); return { ok: true, dev: `data:image/gif;base64,${gif.toString('base64')}`, caption }; }
     const form = new FormData();
     form.append('chat_id', String(c));
@@ -283,7 +289,7 @@ const routes = {
     const view = { ...petView(pet), stage: photo.stage, equipped: photo.equipped, branch: photo.stage >= 2 ? pet.branch : null };
     const png = await renderPNG(sceneSVG(view, { kind: 'growth' }));
     if (!png) fail('Картина не нарисовалась, попробуй позже');
-    const url = `${config.publicUrl}/pic/${keepPic(png)}.png`;
+    const url = keepPic(png);
     const r = await tg('savePreparedInlineMessage', {
       user_id: user.id,
       result: {
@@ -293,6 +299,31 @@ const routes = {
       },
       allow_user_chats: true, allow_group_chats: true, allow_bot_chats: false, allow_channel_chats: true,
     });
+    return { id: r.id };
+  },
+  // the same loop sent by the player to a chat of their choice (Telegram 8.0 shareMessage): a pair has no group to post to
+  'POST /api/gallery/share-portrait': async ({ user, body }) => {
+    const c = await requireChat(body.chat, user);
+    const kind = String(body.kind || 'heart');
+    const { pet, portrait: heart } = game.galleryPostCheck(c, Date.now(), { kind, period: body.period === 'week' ? 'week' : 'all', toGroup: false });
+    const photo = game.portraitPhoto(heart.user_id) || await avatar(heart.user_id);
+    const gif = await loveGIF(petView(pet), photo, { crown: kind === 'heart' });
+    if (!gif) fail('Картинка не нарисовалась, попробуй позже');
+    const caption = loveCaption(user, pet, heart, kind);
+    if (!config.botToken) { game.galleryPosted(c); return { dev: `data:image/gif;base64,${gif.toString('base64')}`, caption }; }
+    if (!config.publicUrl || !getBotUsername()) fail('Бот не запущен');
+    const url = keepPic(gif, 'gif');
+    const r = await tg('savePreparedInlineMessage', {
+      user_id: user.id,
+      result: {
+        type: 'gif', id: `love${pet.id}${kind}${Date.now().toString(36)}`, gif_url: url, thumbnail_url: url, gif_width: 360, gif_height: 360,
+        caption, parse_mode: 'HTML',
+        // the people it reaches are not in this home: the button starts a cat of their own
+        reply_markup: { inline_keyboard: [[{ text: '🐈 Завести свою кошку', url: appLink(null) }]] },
+      },
+      allow_user_chats: true, allow_group_chats: true, allow_bot_chats: false, allow_channel_chats: true,
+    });
+    game.galleryPosted(c);
     return { id: r.id };
   },
   'POST /api/pair/join': async ({ user, body }) => game.joinPair(String(body.code || ''), user),
@@ -355,12 +386,12 @@ const server = http.createServer(async (req, res) => {
       db.prepare('SELECT 1').get();
       return send(res, 200, { ok: true, uptime: Math.round(process.uptime()) });
     }
-    const pic = /^\/pic\/([\w-]{24})\.png$/.exec(url.pathname);
+    const pic = /^\/pic\/([\w-]{24})\.(png|gif)$/.exec(url.pathname);
     if (pic) {
       const hit = pics.get(pic[1]);
-      if (!hit) { res.writeHead(404); return res.end('Not found'); }
-      res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'public, max-age=3600' });
-      return res.end(hit.png);
+      if (!hit || hit.type !== pic[2]) { res.writeHead(404); return res.end('Not found'); }
+      res.writeHead(200, { 'content-type': PIC_TYPES[hit.type], 'cache-control': 'public, max-age=3600' });
+      return res.end(hit.data);
     }
     if (url.pathname === '/api/client-error' && req.method === 'POST') {
       const raw = await readSmall(req, CLIENT_ERROR_LIMIT);

@@ -75,7 +75,7 @@ export async function openGallery(ctx) {
         return tg.shareMessage(id, (sent) => { if (sent) ctx.toast('🖼 Картина отправлена'); });
       } catch (e) { console.warn('gallery share failed, falling back', e); }
     }
-    ctx.share(say(`🖼 ${ph.title}, ${date(ph.at)}. Смотрите, как {вырос|выросла}!`));
+    ctx.share(say(`🖼 ${ph.title}, ${date(ph.at)}. Смотрите, как {вырос|выросла}!`), ctx.homeLink);
   }
 
   /** The person on the wall puts a photo from the phone into their frame: shrunk to a small JPEG here, checked on the server. */
@@ -117,6 +117,19 @@ export async function openGallery(ctx) {
     go(window.confirm(text));
   }
 
+  /** A pair has no group: the player sends the same loop to a chat of their choice (Telegram 8.0+), else a plain text. */
+  async function sharePortrait(p) {
+    const tg = ctx.tg;
+    if (tg?.shareMessage && tg.isVersionAtLeast?.('8.0')) {
+      try {
+        const r = await ctx.api('/api/gallery/share-portrait', { chat: ctx.chat, kind: p.award.kind, period });
+        if (r.dev) return ctx.toast('(тест) Картинка готова, бот без токена её не отправил');
+        return tg.shareMessage(r.id, (sent) => { if (sent) ctx.toast('💛 Отправлено'); });
+      } catch (e) { console.warn('portrait share failed, falling back', e); }
+    }
+    ctx.share(say(`💛 ${pet.name}: «${p.name}${{ heart: ', ты сердце моего дома!', feed: ' кормит меня вкуснее всех!', pet: ' гладит меня лучше всех!' }[p.award.kind] || ''}» 🖼`), ctx.homeLink);
+  }
+
   async function show() {
     let data;
     try { data = await ctx.api(`/api/gallery?chat=${ctx.chat}&period=${period}`); } catch (e) { ctx.toast(e.message); if (!museum) close(); return; }
@@ -156,6 +169,7 @@ export async function openGallery(ctx) {
         const p = wall[i], out = [];
         // an open portrait: post it to the group (the person in the frame and the cat that loves them)
         if (p.user_id && !ctx.pair) out.push({ text: '📣 В группу', onClick: () => askPost(p) });
+        if (p.user_id && ctx.pair) out.push({ text: '↗ Поделиться', onClick: () => sharePortrait(p) }); // a pair has no group
         if (p.user_id === ctx.me) out.push({ text: ownPhoto ? '📷 Другое фото' : '📷 Своё фото', onClick: () => pickPhoto(i) });
         return out;
       },
