@@ -56,7 +56,7 @@
 .cm .lamp img{width:100%;height:100%}
 .cm .focus .mat{filter:drop-shadow(0 calc(1.5 * .45cqh) calc(1 * .45cqh) #210102bf) drop-shadow(0 calc(3.7 * .45cqh) calc(6 * .45cqh) #32110894)}
 .cm .focus .label{display:flex;flex-direction:column;gap:calc(1.25 * .45cqh);padding:calc(2 * .45cqh);border-left:calc(1.65 * .45cqh) solid #99132e;box-shadow:0 calc(1.4 * .45cqh) calc(3 * .45cqh) #280105a8,inset 0 0 0 calc(.2 * .45cqh) #e7ca97;white-space:normal;border-radius:calc(.8 * .45cqh)}
-.cm .focus .label strong{font-family:Georgia,serif;font-size:calc(6.3 * .45cqh);line-height:1.05;font-weight:700;white-space:nowrap;max-width:98%;overflow:hidden;text-overflow:ellipsis}
+.cm .focus .label strong{font-family:Georgia,serif;font-size:calc(6.3 * .45cqh * var(--fit,1));line-height:1.05;font-weight:700;white-space:nowrap;max-width:98%;overflow:hidden;text-overflow:ellipsis}
 .cm .focus .label small{font:500 calc(3.52 * .45cqh)/1.25 "Segoe UI",sans-serif;color:#825048;max-width:100%}
 .cm .return,.cm .close,.cm .exit{background:linear-gradient(#fffae7,#ffe5ab);border:calc(.31 * .45cqh) solid #ffd98a;color:#721832;box-shadow:0 calc(.65 * .45cqh) 0 #b6692b,0 calc(1.37 * .45cqh) calc(2 * .45cqh) #23050588,inset 0 0 calc(.78 * .45cqh) #ffffff;border-radius:calc(7 * .45cqh);font-weight:700}
 .cm .return{font-size:calc(4.58 * .45cqh);font-family:Georgia,serif}
