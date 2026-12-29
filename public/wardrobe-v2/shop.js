@@ -33,9 +33,9 @@ export function mountWardrobePreview(target,own,close,actions={}){
   '.buy,.close{background:linear-gradient(135deg,#ff7a59,#ff4d8d);color:#fff;border:0;box-shadow:0 4px 0 #c43b6b}'+
   '.cartbtn{background:linear-gradient(135deg,#ffc83d,#ff9f1c);color:#5a3300;border:0;box-shadow:0 4px 0 #d17a00}'+
   '.green{background:linear-gradient(135deg,#3ad29f,#20a87e);color:#fff;border:0;box-shadow:0 4px 0 #13855f}'+
-  '.top{display:flex;justify-content:space-between;align-items:center;gap:6px;flex:0 0 auto}.top b{font-size:18px;font-weight:900}.top button{font-size:13px}'+
+  '.top{display:flex;justify-content:space-between;align-items:center;gap:6px;flex:0 0 auto}.top b{font-size:18px;font-weight:900}.top button{font-size:13px;min-height:44px}'+
   '.hero{flex:0 0 auto;height:clamp(110px,22vh,180px);position:relative;text-align:center;background:linear-gradient(160deg,#fff6e1,#ffeef5);border-radius:18px;margin:6px 0;overflow:hidden}.hero svg{height:100%;width:100%}.hero img{position:absolute;left:63%;bottom:6%;height:31%}'+
-  '.poses{position:absolute;left:6px;right:6px;bottom:6px;display:flex;justify-content:space-between;gap:6px;pointer-events:none}.poses>*{pointer-events:auto;font-size:12px;padding:5px 9px;border-radius:12px;background-color:#ffffffd9}.poses .raise{background:linear-gradient(135deg,#3ad29f,#20a87e);color:#fff;border:0;box-shadow:0 3px 0 #13855f}'+
+  '.poses{position:absolute;left:6px;right:6px;bottom:6px;display:flex;justify-content:space-between;gap:6px;pointer-events:none}.poses>*{pointer-events:auto;min-height:44px;font-size:12px;padding:5px 9px;border-radius:12px;background-color:#ffffffd9}.poses .raise{background:linear-gradient(135deg,#3ad29f,#20a87e);color:#fff;border:0;box-shadow:0 3px 0 #13855f}'+
   '.choices{display:grid;grid-template-columns:1.3fr 1fr;gap:6px;margin:4px 0;flex:0 0 auto}'+
   '.grid{flex:1 1 auto;min-height:150px;display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));grid-auto-rows:max-content;align-content:start;gap:8px;overflow-y:auto;padding:4px 2px 10px;overscroll-behavior:contain}'+
   // a card grows with its name (two lines at most), the price always stays inside the card;
