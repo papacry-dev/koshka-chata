@@ -156,6 +156,8 @@ export function checkData(data, sources) {
     need(gm.name && gm.emoji && gm.desc && ['strength', 'agility'].includes(gm.stat), `GAMES.${k}: name, emoji, desc, stat are required`);
     need(isNum(gm.day) && gm.par > 0 && gm.max > 0 && (gm.minSec > 0 || gm.perSec > 0), `GAMES.${k}: day, par, max and minSec or perSec are required`);
     need(drawn[k] && games.includes(`function ${drawn[k]}(`), `GAMES.${k}: not in runGame's map in public/games.js (it would silently run «Рыбный дождь»)`);
+    need(nonEmpty(gm.rules) && gm.rules.every((r) => Array.isArray(r) && r.length === 2 && r.every((x) => typeof x === 'string' && x)) && gm.how,
+      `GAMES.${k}: rules [[icon or word, points], …] and how are required (the card on the countdown)`);
   }
   for (const k of Object.keys(drawn)) need(GAMES[k], `public/games.js draws a missing game «${k}»`);
 

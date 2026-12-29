@@ -293,14 +293,25 @@ export function gameCoins(score, record = false) {
 /** The next step's score, or null at the top. */
 export const nextCoinStep = (score) => GAME_COIN_STEPS.find((x) => score < x.score)?.score ?? null;
 
-// Мини-игры открываются с возрастом. par — результат «на отлично», max — потолок (античит), minSec — меньше нельзя
+// Мини-игры открываются с возрастом. par — результат «на отлично», max — потолок (античит), minSec — меньше нельзя.
+// rules и how — карточка правил на отсчёте 3-2-1: [значок или слово, очки], «−» в начале красным. Числа те же, что в коде
+// игры в public/games.js (сверяет test/games-screen.test.js).
 export const GAMES = {
-  catch:  { name: 'Рыбный дождь', emoji: '🐟', stat: 'agility', day: 0, par: 600, max: 1500, minSec: 20, desc: 'Лови рыбок, уворачивайся от огурцов. 30 секунд.' },
-  laser:  { name: 'Лазерная точка', emoji: '🔴', stat: 'agility', day: 0, par: 600, max: 1500, minSec: 20, desc: 'Лови красную точку, пока она не убежала. 30 секунд.' },
-  power:  { name: 'Прыжок на шкаф', emoji: '🐈', stat: 'strength', day: 5, par: 800, max: 6000, perSec: 100, desc: 'Жми, когда стрелка в зелёной зоне. 3 жизни.' },
-  mice:   { name: 'Охота на мышей', emoji: '🐭', stat: 'strength', day: 12, par: 600, max: 1500, minSec: 20, desc: 'Хватай мышей из норок, не трогай пса. 30 секунд.' },
-  memory: { name: 'Кошачья память', emoji: '🧠', stat: 'agility', day: 25, par: 800, max: 1200, minSec: 8, desc: 'Найди пары: чем быстрее и точнее, тем больше очков.' },
+  catch:  { name: 'Рыбный дождь', emoji: '🐟', stat: 'agility', day: 0, par: 600, max: 1500, minSec: 20, desc: 'Лови рыбок, уворачивайся от огурцов. 30 секунд.',
+    rules: [['🐟', '+10'], ['⭐', '+25'], ['🥒', '−20']], how: 'Води пальцем где угодно' },
+  laser:  { name: 'Лазерная точка', emoji: '🔴', stat: 'agility', day: 0, par: 600, max: 1500, minSec: 20, desc: 'Лови красную точку, пока она не убежала. 30 секунд.',
+    rules: [['🔴', '+10'], ['4 подряд', '×2']], how: 'Тапай по точке' },
+  power:  { name: 'Прыжок на шкаф', emoji: '🐈', stat: 'strength', day: 5, par: 800, max: 6000, perSec: 100, desc: 'Жми, когда стрелка в зелёной зоне. 3 жизни.',
+    rules: [['🟩', '+10'], ['центр', '+25'], ['мимо', '−❤️']], how: 'Жми, когда стрелка в зелёном' },
+  mice:   { name: 'Охота на мышей', emoji: '🐭', stat: 'strength', day: 12, par: 600, max: 1500, minSec: 20, desc: 'Хватай мышей из норок, не трогай пса. 30 секунд.',
+    rules: [['🐭', '+10'], ['🐭⭐', '+30'], ['🐶', '−20']], how: 'Хватай, пока не спрятались' },
+  memory: { name: 'Кошачья память', emoji: '🧠', stat: 'agility', day: 25, par: 800, max: 1200, minSec: 8, desc: 'Найди пары: чем быстрее и точнее, тем больше очков.',
+    rules: [['✨', '8 пар'], ['ошибка', '−25']], how: 'Чем быстрее, тем больше очков' },
 };
+
+// Турнир недели: тройке монеты и медаль навсегда, остальным чатам по WEEK_PRIZE_REST (src/game.js finalizeWeekIfNeeded)
+export const WEEK_PRIZES = [300, 200, 100];
+export const WEEK_PRIZE_REST = 20;
 
 
 export const FAIR_CATEGORIES = {

@@ -1,11 +1,23 @@
 // Canvas mini-games. runGame(name, {color, onEnd(score)}) shows a fullscreen overlay.
+// At the end: the «Игры» screen pieces (tournament card, records, rules card, result sheet) as pure functions for app.js.
 
 import { catHeadSVG } from './pet.js';
+import { GAMES, GAME_COIN_STEPS, REWARDED_GAMES_PER_DAY, TRAIT_PERKS, plural } from './shared.js';
 
 // The player's own cat (same fur, pattern and breed as on the main screen), pre-rendered to images
 function makeFace(pet) {
   const img = (happy) => { const i = new Image(); i.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(catHeadSVG(pet, { size: 320, happy }))}`; return i; };
   return { normal: img(false), happy: img(true) };
+}
+/** The countdown draws the cat once: wait (a moment at most) until both pictures are decoded, or a beige stand-in is drawn. */
+function faceReady(face, ms = 800) {
+  if (!face) return Promise.resolve();
+  const one = (im) => new Promise((done) => {
+    if (im.complete && im.naturalWidth) return done();
+    im.addEventListener('load', done, { once: true });
+    im.addEventListener('error', done, { once: true });
+  }).then(() => im.decode?.()).catch(() => {});
+  return Promise.race([Promise.all([one(face.normal), one(face.happy)]), new Promise((done) => setTimeout(done, ms))]);
 }
 /** Draw the cat's head centred at (x, y) with radius r. Returns false if images are not ready yet. */
 function drawFace(ctx, face, x, y, r, happy = false) {
@@ -52,19 +64,23 @@ export function runGame(name, opts) {
     setTimeout(() => { cleanup(); opts.onEnd?.(score); }, 1100);
   };
 
-  // countdown then start
+  // countdown then start; the rules card stays for the whole 3-2-1
   let n = 3;
-  center.innerHTML = `<div class="countdown">${n}</div>`;
+  center.classList.add('intro');
+  center.innerHTML = `<div class="countdown">${n}</div>${rulesCard(GAMES[name])}`;
   const draw0 = { catch: catchGame, power: powerGame, laser: laserGame, mice: miceGame, memory: memoryGame }[name] || catchGame;
   const face = opts.pet ? makeFace(opts.pet) : null;
   const game = draw0({ ctx, get W() { return W; }, get H() { return H; }, color: opts.color, face, hudL, hudR, finish, isStopped: () => stopped, canvas });
-  game.preview();
-  const iv = setInterval(() => {
-    n--;
-    if (stopped) return clearInterval(iv);
-    if (n > 0) { center.innerHTML = `<div class="countdown">${n}</div>`; haptic(); }
-    else { clearInterval(iv); center.innerHTML = ''; game.start(); haptic('medium'); }
-  }, 700);
+  faceReady(face).then(() => {
+    if (stopped) return;
+    game.preview();
+    const iv = setInterval(() => {
+      n--;
+      if (stopped) return clearInterval(iv);
+      if (n > 0) { center.querySelector('.countdown').outerHTML = `<div class="countdown">${n}</div>`; haptic(); }
+      else { clearInterval(iv); center.classList.remove('intro'); center.innerHTML = ''; game.start(); haptic('medium'); }
+    }, 700);
+  });
 }
 
 function catEars(ctx, x, y, r, color) {
@@ -169,7 +185,7 @@ function catchGame(g) {
   }
 
   return {
-    preview() { g.hudL.textContent = 'Води пальцем где угодно'; g.hudR.textContent = `⏱ ${DURATION}`; drawPlayer(); },
+    preview() { g.hudL.textContent = '⭐ 0'; g.hudR.textContent = `⏱ ${DURATION}`; drawPlayer(); },
     start() { t0 = performance.now(); last = t0; requestAnimationFrame(frame); },
   };
 }
@@ -703,4 +719,97 @@ function shade(hex, k) {
   const n = parseInt(String(hex).replace('#', '').padEnd(6, '0').slice(0, 6), 16);
   const f = (v) => clamp(Math.round(k < 0 ? v * (1 + k) : v + (255 - v) * k), 0, 255);
   return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`;
+}
+
+// ---------------------------------------------------------------- the «Игры» screen: pieces for app.js (test/games-screen.test.js)
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const points = (n) => plural(n, 'очко', 'очка', 'очков');
+/** What a game trains, under its name: «Играть › 🐾 ловкость». */
+export const STAT_LABEL = { agility: '🐾 ловкость', strength: '💪 сила' };
+
+/** Time to the end of the week: «5 дн 0 ч»; the last day «3 ч 20 мин». */
+export function leftTime(ms) {
+  const m = Math.max(0, Math.floor(ms / 60000)), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60);
+  return d ? `${d} дн ${h} ч` : h ? `${h} ч ${m % 60} мин` : `${m % 60} мин`;
+}
+
+/** The tournament card says where the chat is, like the show's card: no medal until the week is over, the leader sees the lead. */
+export function tourStatus(t) {
+  const m = t.mine;
+  if (!m) return `<div class="big">Ждём вас!</div><div class="sub">${t.totalChats ? `Чатов в турнире: ${t.totalChats}` : 'Сыграйте первыми'}</div>`;
+  const lead = m.rank === 1 && t.top[1] ? t.top[0].score - t.top[1].score : 0;
+  const sub = m.rank > 1 ? `Ещё ${m.gapUp} ${points(m.gapUp)}, и вы ${m.rank - 1}-е`
+    : t.totalChats < 2 ? 'Пока без соперников'
+    : lead > 0 ? `Отрыв ${lead} ${points(lead)}` : 'Поровну со 2-м местом';
+  return `<div class="sub">Сейчас</div><div class="big">${m.rank}-е <span class="of">из ${t.totalChats}</span></div><div class="sub">${sub}</div>`;
+}
+
+/** Games with a reward left today: ●●●○○○. */
+export const rewardDots = (left) => `<span class="reward-dots" aria-hidden="true">${'<i class="on"></i>'.repeat(left)}${'<i></i>'.repeat(Math.max(0, REWARDED_GAMES_PER_DAY - left))}</span>`;
+
+/** Under «Мои рекорды»: how many games still pay and from what score; when none: points still go to the tournament. */
+export function rewardsLine(left) {
+  return left > 0
+    ? `${rewardDots(left)}<span>с наградой ещё ${left} из ${REWARDED_GAMES_PER_DAY}</span><span class="coins-from">🪙 монеты с ${GAME_COIN_STEPS[0].score} ${points(GAME_COIN_STEPS[0].score)}</span>`
+    : `${rewardDots(0)}<span>награды завтра</span><span class="to-tour">🏆 очки идут в турнир</span>`;
+}
+
+/** «Наши игроки»: the sum of the records in a column, each game's record small under the name (a long name gets «…», not the numbers). */
+export function playerRows(players, meId) {
+  if (!players.length) return '<li class="muted">Пока никто</li>';
+  const sum = (p) => Object.keys(GAMES).reduce((a, k) => a + (p[k] || 0), 0);
+  return players.map((p, i) => `<li${p.user_id === meId ? ' class="me"' : ''}><span class="pos">${i + 1}</span><span class="name">${esc(p.name)}<span class="lb-sub">${Object.entries(GAMES).filter(([k]) => p[k]).map(([k, gm]) => `<i>${gm.emoji} ${p[k]}</i>`).join(' ')}</span></span><span class="sc">${sum(p)}</span></li>`).join('');
+}
+
+/** The rules card on the countdown, from GAMES[name].rules: an icon big or a word small, the points; a loss in red. */
+export function rulesCard(def) {
+  if (!def?.rules) return '';
+  const item = ([what, pts]) => `<span${pts.startsWith('−') ? ' class="bad"' : ''}>${/[\p{L}\d]/u.test(what) ? `<small>${what}</small>` : what}<b>${pts}</b></span>`;
+  return `<div class="game-rules"><div class="items">${def.rules.map(item).join('')}</div><p class="how">👆 ${def.how}</p></div>`;
+}
+
+/** Coin steps of one game as this cat is paid (src/game.js: a playful cat +50%): the reached step and the next one. */
+export function coinLadder(score, mult = 1) {
+  const steps = GAME_COIN_STEPS.map((s) => ({ ...s, coins: Math.round(s.coins * mult) }));
+  const at = steps.findLastIndex((s) => score >= s.score);
+  return { steps, at, next: steps[at + 1] || null };
+}
+
+/** Strength or agility gained, one decimal: «+0.5»; nothing when it rounds to zero. */
+export const gainText = (gain) => { const v = Math.round(gain * 10) / 10; return v > 0 ? `+${v}` : ''; };
+
+/** What the game did for the chat: its place and what goes to the tournament, or the points it added and the place it left. */
+export function chatLine(r) {
+  if (!r.chatRank) return '';
+  if (!(r.chatGain > 0)) return `Чат: <b>${r.chatRank}-е</b> из ${r.chats} · в турнир идёт рекорд ${r.best}`;
+  const up = r.chatWas && r.chatRank < r.chatWas ? ` <span class="up">▲ было ${r.chatWas}-е</span>` : '';
+  return `Чату <b>+${r.chatGain}</b> · <b>${r.chatRank}-е</b> из ${r.chats}${up}`;
+}
+
+/** The result sheet: score, record, coin steps (got filled, next dashed), rewards, the chat, games with a reward left. */
+export function resultSheet(r, name, { left = 0, pet = {} } = {}) {
+  const def = GAMES[name], rw = r.rewards;
+  const { steps, at, next } = coinLadder(r.score, pet.traits?.includes('playful') ? TRAIT_PERKS.playfulGames : 1);
+  const bonus = rw && r.newRecord ? rw.coins - (at >= 0 ? steps[at].coins : 0) : 0; // +10 for a beaten record of the week
+  const rec = r.newRecord ? `🎉 Новый рекорд ${bonus > 0 ? `<span class="nw">недели · +${bonus} 🪙</span>` : 'недели'}` : `рекорд недели <b>${r.best}</b>`;
+  const tile = (s, i) => `<span${i === at ? ' class="got"' : i < at ? ' class="past"' : i === at + 1 ? ' class="next"' : ''}><b>🪙 ${s.coins}</b>${s.score}+</span>`;
+  const gain = rw && gainText(rw.gain);
+  const chips = rw ? [rw.coins > 0 ? `<span class="coin">+${rw.coins} 🪙</span>` : '', `<span>+${rw.xp} опыта</span>`,
+    gain ? `<span>${gain} ${rw.stat === 'strength' ? '💪 силы' : '🐾 ловкости'}</span>` : '', `<span>+${rw.mood} 😸</span>`].join('') : '';
+  const chat = chatLine(r);
+  const egg = pet.status === 'egg';
+  return `<h3>${def.emoji} ${def.name}</h3>
+    <div class="result-big">${r.score}</div>
+    <p class="rs-rec">${rec}</p>
+    ${rw ? `<div class="coin-steps">${steps.map(tile).join('')}</div><p class="coin-next">${next ? `ещё ${next.score - r.score} ${points(next.score - r.score)} — и 🪙 ${next.coins} за игру` : 'высшая ступень 🎉'}</p><div class="rewards">${chips}</div>` : ''}
+    ${egg ? '<p class="muted center">Очки пошли в турнир чатов. Монеты и опыт начнутся, когда котёнка приютят 🐾</p>' : ''}
+    ${chat ? `<p class="rs-chat">${chat}</p>` : ''}
+    ${egg ? '' : `<p class="rs-left">${rewardDots(left)}${left > 0 ? `с наградой ещё ${left} из ${REWARDED_GAMES_PER_DAY}` : 'награды завтра'}</p>`}
+    <div class="row rs-btns"><button class="btn" data-x="again">🔁 Ещё раз</button><button class="btn secondary" data-x="share">📣 Похвастаться</button></div>`;
+}
+
+/** «Похвастаться»: no «я набрал(а)», the same words whoever writes. */
+export function bragText(r, name, title) {
+  const def = GAMES[name];
+  return `${def.emoji} ${r.score} ${points(r.score)} в игре «${def.name}»${title ? ` за чат «${title}»` : ''}! Мы на ${r.chatRank}-м месте из ${r.chats}. Побьёшь? 😏`;
 }

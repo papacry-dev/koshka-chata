@@ -45,6 +45,8 @@ test('data: each broken link between tables and code is reported', () => {
   spoil((d) => { d.HABITS = d.HABITS.filter((h) => h.id !== 'gifts'); }, /missing habit «gifts»/);
   spoil((d) => { d.GAMES.yarn = { ...d.GAMES.catch }; }, /GAMES\.yarn: not in runGame/);
   spoil((d) => { delete d.GAMES.memory; }, /draws a missing game «memory»/);
+  spoil((d) => { delete d.GAMES.laser.rules; }, /GAMES\.laser: rules/);
+  spoil((d) => { d.GAMES.mice.rules = [['🐭', 10]]; }, /GAMES\.mice: rules/);
   spoil((d) => { d.BREEDS.bengal.look.ears = ['round']; }, /BREEDS\.bengal: bad value in look\.ears/);
 });
 

@@ -1,10 +1,11 @@
 import { petSVG } from './pet.js';
 import { catSVG, poseFor, emotionFor } from './cat-live.js';
-import { runGame } from './games.js';
+import { runGame, STAT_LABEL, leftTime, tourStatus, rewardsLine, playerRows, resultSheet, bragText } from './games.js';
 import { createClicker, clickHud, clickRow } from './clicker.js';
 import { catSfx, sound } from './sfx.js';
 import {
-  LOOK, LOOK_LABELS, randomLook, randomName, randomGender, g, MOVE, ITEMS, SHOP_TABS, RARITY, TRAITS, WANTS, LIMITS, STAGES, HABITS, BRANCHES, GAMES, GROW_DAYS, breedInfo, FAIR_CATEGORIES, FAIR_WEIGHTS, REWARDED_GAMES_PER_DAY, plural, itemEffects, CLICK_REWARD_COINS,
+  LOOK, LOOK_LABELS, randomLook, randomName, randomGender, g, MOVE, ITEMS, SHOP_TABS, RARITY, TRAITS, WANTS, LIMITS, STAGES, HABITS, BRANCHES, GAMES, GROW_DAYS, breedInfo, FAIR_CATEGORIES, FAIR_WEIGHTS, plural, itemEffects, CLICK_REWARD_COINS,
+  WEEK_PRIZES, WEEK_PRIZE_REST,
 } from './shared.js';
 import { V3_TOYS } from './wardrobe-v2/toys.js';
 import { thumbnail } from './wardrobe-v2/render.js';
@@ -601,25 +602,37 @@ function petTab() {
   </div>`;
 }
 
+// «Игры» in the form of «Выставка»: the tournament card with the cat's face, records in one card (a row per game, like the
+// show's categories), games for later in one strip (like the shop), the top with its prizes, the chat's players.
 function gamesTab() {
   const t = S.tour;
   if (!t) { loadTour(); return `<div class="card center muted">Загрузка турнира...</div>`; }
-  const left = S.state.me.limits.games;
+  const pet = S.state.pet, days = pet.age.days;
+  const open = Object.entries(GAMES).filter(([, x]) => days >= x.day);
+  const later = Object.entries(GAMES).filter(([, x]) => days < x.day);
+  const mine = open.reduce((a, [k]) => a + (t.myBest[k] || 0), 0);
   return `
-  <div class="hero"><h2>🏆 Турнир чатов</h2>
-    ${t.mine ? `<div class="row between"><div><div class="big">${t.mine.rank} место</div><div class="muted">из ${t.totalChats} чатов · ${t.mine.score} очков</div></div><div style="font-size:52px">${['🥇', '🥈', '🥉'][t.mine.rank - 1] || '⚔️'}</div></div>
-      ${t.mine.rank > 1 ? `<div style="margin-top:8px;font-weight:700">До ${t.mine.rank - 1} места: ${t.mine.gapUp} очков</div><div class="muted">Впереди ${esc(t.mine.ahead)}</div>` : '<div style="margin-top:8px;font-weight:700">Вы лидеры! Держите позицию 🔥</div>'}`
-    : `<div class="big" style="font-size:28px">Ваш чат ещё не в игре</div><div class="muted">Сыграйте, чтобы попасть в таблицу</div>`}
-    <div class="muted" style="margin-top:8px">⏳ До конца недели: ${fmtLeft(t.endsAt - Date.now())} · в зачёт идут 5 лучших игроков чата</div>
+  <div class="hero fair tour">
+    <div class="row between"><h2>Турнир недели</h2><span class="fair-live tour-left">⏳ ${leftTime(t.endsAt - Date.now())}</span></div>
+    <div class="fair-now"><div class="fair-pic">${catFace(pet)}</div><div>${tourStatus(t)}</div></div>
+    ${t.overtaken ? `<div class="tour-over">😾 Вас обогнали: впереди ${esc(t.overtaken.by)} · было ${t.overtaken.from}-е</div>` : ''}
   </div>
-  <p class="grow-note" style="margin:-2px 0 10px">🌱 Чем старше {котик|кошечка}, тем больше игр</p>
-  <div class="games">${Object.entries(GAMES).map(([k, g]) => S.state.pet.age.days < g.day ? `<div class="card game-card locked"><div class="gem">🔒</div><div class="info"><b>${g.emoji} ${g.name}</b><div class="muted">Откроется, когда {коту|кошке} будет ${g.day} дн — через ${g.day - S.state.pet.age.days} дн</div></div></div>` : `<div class="card game-card"><div class="gem">${g.emoji}</div><div class="info"><b>${g.name}</b><div class="muted">${g.desc}</div><div class="muted">Твой рекорд недели: <b>${t.myBest[k] || 0}</b></div></div><button class="btn small" data-a="play" data-v="${k}">Играть</button></div>`).join('')}</div>
-  <p class="muted center">${left > 0 ? `Награды {коту|кошке} (монеты, опыт, сила/ловкость): ещё ${left} из ${REWARDED_GAMES_PER_DAY} игр сегодня` : 'Награды на сегодня собраны — но очки в турнир идут всегда!'}</p>
-  ${t.overtaken ? `<div class="card overtaken">😾 Вас обогнали! Впереди теперь <b>${esc(t.overtaken.by)}</b>: было ${t.overtaken.from} место, стало ${t.overtaken.to}. Сыграйте, чтобы вернуть!</div>` : ''}
+  <div class="card fair-score my-games">
+    <div class="row between"><h3>🏅 Мои рекорды</h3><div class="fair-sum"><b>${mine}</b></div></div>
+    <div class="games-bonus">${rewardsLine(S.state.me.limits.games)}</div>
+    ${open.map(([k, x]) => `<button class="fair-cat game-row" data-a="play" data-v="${k}">
+      <span class="game-tile" aria-hidden="true">${x.emoji}</span>
+      <span class="info"><span class="nm">${x.name}</span><span class="go">Играть ›<span class="game-stat">${STAT_LABEL[x.stat]}</span></span></span>
+      <span class="pts"><b>${t.myBest[k] || 0}</b></span>
+    </button>`).join('')}
+  </div>
+  ${later.length ? `<div class="card shop-later"><b>🌱 Подрастёт — откроется</b><div>${later.map(([k, x]) => `<button data-a="soonGame" data-v="${k}"><span>${x.emoji}</span>${x.day - days} дн</button>`).join('')}</div></div>` : ''}
   <div class="card"><h3>🌍 Топ кошек недели</h3><ul class="lb lb-cats">${t.top.length ? t.top.map(topRow).join('') : '<li class="muted">Никто ещё не играл — станьте первыми!</li>'}</ul>
-    <p class="muted" style="margin:8px 0 0">Кошка играет за свой чат. 🏆🥈🥉 Тройке недели — медаль навсегда и 300/200/100 🪙</p></div>
-  <div class="card"><h3>👥 Игроки вашего чата</h3><ul class="lb">${t.players.length ? t.players.map((p, i) => `<li class="${p.user_id === S.me.user.id ? 'me' : ''}"><span class="pos">${i + 1}</span><span class="name">${esc(p.name)}</span><span class="muted">${Object.entries(GAMES).filter(([k]) => p[k]).map(([k, gm]) => `${gm.emoji}${p[k]}`).join(' ')}</span></li>`).join('') : '<li class="muted">Пока никто</li>'}</ul></div>
-  ${t.lastWeek ? `<p class="muted center">Прошлая неделя: ${t.lastWeek.rank} место (${t.lastWeek.score} очков)</p>` : ''}`;
+    <div class="prizes tour-prizes">${WEEK_PRIZES.map((n, i) => `<div><span>${['🥇', '🥈', '🥉'][i]}</span><b>${n}</b></div>`).join('')}</div>
+    <p class="muted" style="margin:0">и медаль навсегда · остальным чатам по ${WEEK_PRIZE_REST} 🪙</p></div>
+  <div class="card tour-players"><div class="tour-players-head"><h3>👥 Наши игроки</h3><span class="muted">в зачёт 5 лучших в каждой игре</span></div>
+    <ul class="lb">${playerRows(t.players, S.me.user.id)}</ul></div>
+  ${t.lastWeek ? `<p class="muted center">Прошлая неделя: ${t.lastWeek.rank}-е место · ${t.lastWeek.score} ${pointsWord(t.lastWeek.score)}</p>` : ''}`;
 }
 
 /** One row of the weekly top: the cat plays for its chat; only my own chat shows its title. */
@@ -880,6 +893,7 @@ const handlers = {
   },
   shopTab: (v) => { S.shopTab = v; haptic(); render(); },
   needCoins: (v) => { haptic(); toast(`Не хватает ${v} 🪙 — играйте в мини-игры и откликайтесь на «мяу»!`); },
+  soonGame: (k) => { const x = GAMES[k]; haptic(); toast(`${x.emoji} ${x.name} · ${STAT_LABEL[x.stat]} — через ${x.day - S.state.pet.age.days} дн`); },
   soon: (id) => { const it = ITEMS[id], p = it.price || {}; haptic(); toast(`${it.emoji} ${it.name}${p.coins ? ` · 🪙 ${p.coins}` : p.stars ? ` · ⭐ ${p.stars}` : ''} — через ${it.day - S.state.pet.age.days} дн`); },
   createPair: () => guarded(async () => {
     askDm();
@@ -1136,17 +1150,9 @@ async function startGame(game) {
       if (score === null) return;
       try {
         const r = await api('/api/game/finish', { sid, score });
-        const g = GAMES[game];
-        const rw = r.rewards;
-        openSheet(`<h3>${g.emoji} ${g.name}</h3>
-          <div class="result-big">${r.score}</div>
-          <p class="center" style="margin:0;font-weight:700">${r.newRecord ? '🎉 Новый рекорд недели!' : `Рекорд недели: ${r.best}`}</p>
-          ${rw ? `<div class="rewards"><span>+${rw.coins} 🪙</span><span>+${rw.xp} опыта</span><span>+${rw.gain} ${rw.stat === 'strength' ? '💪 силы' : '🐾 ловкости'}</span><span>+${rw.mood} 😸</span></div>${rw.next ? `<p class="muted center" style="margin:4px 0 0">${rw.coins ? 'Больше монет' : 'Монеты'} с ${rw.next} очков</p>` : ''}` : (S.state.pet.status === 'egg' ? '<p class="muted center">Очки пошли в турнир чатов. Монеты и опыт начнутся, когда котёнка приютят 🐾</p>' : '<p class="muted center">Награды на сегодня собраны, но очки в турнир засчитаны</p>')}
-          ${r.chatRank ? `<p class="center">Ваш чат: <b>${r.chatRank} место</b> из ${r.chats}</p>` : ''}
-          <div class="row"><button class="btn secondary" style="flex:1" data-x="share">📣 Похвастаться</button><button class="btn" style="flex:1" data-x="again">🔁 Ещё раз</button></div>`,
-        (el) => {
+        openSheet(resultSheet(r, game, { left: r.gamesLeft ?? Math.max(0, S.state.me.limits.games - 1), pet: S.state.pet }), (el) => {
           el.querySelector('[data-x=again]').onclick = () => { closeSheet(); startGame(game); };
-          el.querySelector('[data-x=share]').onclick = () => share(`${g.emoji} Я набрал ${r.score} в «${g.name}» за чат «${S.state.chat.title}»! Наш чат на ${r.chatRank} месте. Побьёшь? 😏`);
+          el.querySelector('[data-x=share]').onclick = () => share(bragText(r, game, S.state.chat?.title));
         });
         S.tour = null;
         S.state = await api(`/api/state?chat=${S.chat}`);
