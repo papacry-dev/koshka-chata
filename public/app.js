@@ -842,7 +842,7 @@ const handlers = {
   tab: (v) => { S.tab = v; haptic(); if (v === 'games') S.tour = null; if (v === 'fair') { S.fair = null; S.pair = null; } render(); window.scrollTo(0, 0); },
   upgrades: () => { haptic(); clicker.sheet(); },
   feedAll: () => { S.feedAll = S.chat; haptic(); render(); }, // the feed shows 5 rows until asked for the rest
-  gallery: () => { haptic(); import('./gallery.js').then(({ openGallery }) => openGallery({ api, chat: S.chat, me: S.me.user.id, pair: S.state.chat?.kind === 'pair', pet: petData(S.state.pet), toast, haptic, share, tg })).catch((e) => toast(e.message)); },
+  gallery: () => { haptic(); import('./gallery.js').then(({ openGallery }) => openGallery({ api, chat: S.chat, me: S.me.user.id, pair: S.state.chat?.kind === 'pair', pet: petData(S.state.pet), toast, haptic, share, homeLink: S.state.homeLink, tg })).catch((e) => toast(e.message)); },
   // Tapping earns purrs (clicker.js), never coins or needs.
   poke: (_v, _el, event) => {
     const now = Date.now(), pet = S.state.pet;

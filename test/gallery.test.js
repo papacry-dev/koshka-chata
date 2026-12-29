@@ -140,6 +140,24 @@ test('«поделиться в группе»: the heart of the home, any time 
   assert.throws(() => game.galleryPostCheck(chat), /на двоих/);
 });
 
+test('a kitten for two shares its portrait to a chat of the player\'s choice: only posting to a group needs a group', () => {
+  const game = new Game(openDb(':memory:'), { notify: () => {}, edit: () => {}, react: () => {} });
+  const { chat, invite } = game.createPair({ id: 11, first_name: 'Маша' });
+  game.joinPair(invite, { id: 12, first_name: 'Петя' });
+  game.createPet(chat, 11, { random: true });
+  for (let i = 0; i < config.hatchWarmers; i++) game.warmEgg(chat, 11 + (i % 2));
+  const pet = game.getPet(chat);
+  assert.equal(pet.status, 'alive');
+  for (let i = 0; i < 6; i++) {
+    game.db.prepare(`INSERT INTO actions (pet_id, chat_id, user_id, kind, detail, day, month, created_at) VALUES (?, ?, ?, 'feed', NULL, 'd', 'm', ?)`).run(pet.id, chat, 12, Date.now());
+  }
+  assert.throws(() => game.galleryPostCheck(chat), /на двоих/, 'the bot has no group to post to');
+  const t = Date.now();
+  assert.equal(game.galleryPostCheck(chat, t, { toGroup: false }).portrait.name, 'Петя');
+  game.galleryPosted(chat, t);
+  assert.throws(() => game.galleryPostCheck(chat, t + 5e3, { toGroup: false }), /отправляется/, 'a double tap sends once');
+});
+
 test('the GIF encoder writes a looping GIF that starts and ends right', async () => {
   const { encodeGIF } = await import('../src/gif.js');
   const w = 20, h = 10, f = (c) => Buffer.alloc(w * h * 4, c);
