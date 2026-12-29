@@ -127,17 +127,18 @@
   line-height: 1.35;
 }
 .room-identity > div { min-width: 0 }
-.room-identity .pet-name + div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+/* a word never breaks inside: fitIdentity() in app.js shrinks the text with --fit until it fits the pill */
+.room-identity .pet-name, .room-identity .pet-name + div { white-space: nowrap; font-size: calc(var(--size) * var(--fit, 1)) }
+.room-identity .pet-name + div { --size: 2.9cqw }
 .room-identity .pet-name {
-  font-size: 5.1cqw;
+  --size: 5.1cqw;
   color: var(--ink);
-  letter-spacing: -.15cqw;
+  letter-spacing: -.03em;
   line-height: 1.12;
-  overflow-wrap: anywhere;
 }
-.room-identity .pet-name.long { font-size: 3.5cqw }
+.room-identity .pet-name.two { white-space: normal; text-wrap: balance }
 .room-identity svg {
-  width: 10cqw;
+  width: 8cqw;
   flex-shrink: 0;
   background: linear-gradient(155deg,#ffa58d,#f1637d);
   fill: white;
