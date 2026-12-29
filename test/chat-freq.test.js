@@ -240,7 +240,7 @@ test('the line about the mode goes as plain text, without the cat\'s picture', a
   game = new Game(openDb(':memory:'), io);
   game.upsertChat(-1, 'A');
   game.touchMember(-1, { id: 1, first_name: 'Маша' });
-  game.createPet(-1, 1, { name: 'Пельмень', look: { fur: '#f39a4c' } });
+  game.createPet(-1, 1, { name: 'Пельмень', gender: 'f', look: { fur: '#f39a4c' } }); // the line below says «её»: not a random sex
   for (let i = 1; i <= config.hatchWarmers; i++) game.warmEgg(-1, i);
   const idle = () => new Promise((r) => setTimeout(r, 20));
   await idle();
