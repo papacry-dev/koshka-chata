@@ -245,6 +245,7 @@ input { font: inherit; }
 
 /* chats list */
 .chat-item { display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 16px; background: #fff; margin-bottom: 8px; border: 2px solid var(--line); width: 100%; text-align: left; }
+.notice { margin: 14px 0 0; padding: 10px 14px; border-radius: 14px; background: #fff1d6; border: 2px solid #f7dca6; font-size: 14px; line-height: 1.35; text-align: center; }
 
 /* sheet */
 .sheet { position: fixed; inset: 0; z-index: 50; }
