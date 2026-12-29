@@ -125,6 +125,13 @@
   100% { opacity: 0; transform: translateY(-16px) }
 }
 .live-actor .cat-hit { pointer-events: all; cursor: grab; touch-action: pan-y }
+/* Her own moves (cat-moves.js) carry the actor with translate, rotate and scale about her paws.
+   The box is shifted by its own transform (-50%, 8.1%), so her paws sit at its bottom left corner. */
+.room-stage .live-actor, .room-stage .room-fx { transform-origin: 0 100% }
+.live-room .room-speech { transition: opacity .25s }
+.live-room.moving .room-speech { opacity: 0 }
+.live-room.ball-out .yarn { translate: 34% 1% }
+.live-room.ball-out .roll { transform: rotate(210deg) }
 .live-actor .cat-hit:active { cursor: grabbing }
 .live-actor.poke > svg { animation: room-poke .36s ease-out; transform-origin: 50% 92% }
 @keyframes room-poke { 35% { transform: scale(1.03,.97) } 68% { transform: scale(.99,1.02) } }

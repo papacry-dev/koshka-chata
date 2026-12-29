@@ -3,6 +3,7 @@
 import { mountCat, poseFor, emotionFor, headAnchor, REACTIONS, EMOTIONS } from './cat-live.js';
 import { ITEMS, breedInfo } from './shared.js';
 import { mountToyScene } from './wardrobe-v2/toy-scene.js';
+import { canMove, nextGap, pickMove, planMove, rootStyle, MOVE_GAP, ROLL_STROKES, ROLL_WINDOW } from './cat-moves.js';
 
 const number = n => Math.round(n * 100) / 100;
 const lerp = (a,b,t) => a + (b-a)*t;
@@ -563,20 +564,51 @@ export function surpriseNews(pet, store = globalThis.localStorage) {
   return true;
 }
 
+// Where she sits on the windowsill, in the backdrop's 402 × 580 units: the left pane, by the curtain.
+const SILL = { x: 96, y: 239 };
+
+/**
+ * Where her moves can take her in this room, in the units of her SVG from her paws at home.
+ * Boxes on the screen: the cat's, the backdrop's, the ball's (null when hidden), the name over the room;
+ * `tall` is her height to the tips of the ears.
+ */
+export function moveRoom({ cat, art, ball, name }, tall) {
+  if (!cat?.width || !art?.width) return {};
+  const unit = cat.width / 400, feetX = cat.left + cat.width / 2, feetY = cat.top + cat.height * 340 / 370;
+  const x = px => (px - feetX) / unit, y = px => (px - feetY) / unit;
+  const sill = { x: x(art.left + art.width * SILL.x / 402), y: y(art.top + art.height * SILL.y / 580) };
+  // Up there she looks far away: small enough for her ears to stay under the name over the room.
+  const room = y(name ? name.bottom + 4 : art.top) - sill.y;
+  sill.s = Math.min(.55, Math.max(.34, -room / tall));
+  return {
+    // A stroll keeps her body (about 90 units either side of the middle) inside the room.
+    reach: Math.max(0, Math.min(-x(art.left), x(art.right)) - 90),
+    sill: sill.y < -60 ? sill : null,
+    ball: ball?.width ? { x: x(ball.left + ball.width / 2), y: y(ball.top + ball.height * .86) } : null,
+  };
+}
+
 export function mountRoom(host, initial, options) {
   host.innerHTML = scene;
   const floor = mountToyScene(host);
   let playedToy;
   const find = selector => host.querySelector(selector);
   decorate(find);
+  // Her own moves (cat-moves.js): one at a time, 20–40 s of quiet in between. The actor tells the room
+  // every frame where she is (moved) and when she is back (settled).
+  let moveTimer, lastMove = null, movedAt = -Infinity, asleep = !!initial.sleeping, strokes = [];
+  const feeling = () => emotionFor({ ...pet, surprised: performance.now() < surprisedUntil }, action);
+  options = { ...options, onMove: moved, onMoveEnd: settled };
   let pet = initial, inventory, actor, clock, timer, action, until, remaining;
   let surprisedUntil = 0, surpriseTimer;
   const fx = find('.room-fx'), still = window.matchMedia?.('(prefers-reduced-motion: reduce)');
   let anchor, lastTap = -TAP_GAP;
   function display() {
     const state = poseFor(pet, action);
-    const emotion = emotionFor({ ...pet, surprised: performance.now() < surprisedUntil }, action);
+    const emotion = feeling();
     actor.update(pet, state, emotion);
+    // A care, a wish, sleep or a surprise call her back home at once.
+    if (actor.moving() && !canMove(pet, state, emotion)) actor.stop();
     host.dataset.mood = state;
     floor.update(pet, state, playedToy);
     const speech = emotion === 'surprised' ? 'Ого!' : state === 'want' ? requests[pet.want.kind] : null;
@@ -619,7 +651,49 @@ export function mountRoom(host, initial, options) {
     lastTap = now;
     pop(particle);
   }
+  const seconds = () => performance.now() / 1000;
+  function later(wait = nextGap(), kind = null) {
+    clearTimeout(moveTimer);
+    moveTimer = setTimeout(() => { try { begin(kind); } catch (error) { options.onError(error); } }, wait * 1000);
+  }
+  function begin(kind) {
+    if (document.hidden || actor.moving() || !canMove(pet, poseFor(pet, action), feeling())) return later();
+    const box = el => el?.getBoundingClientRect();
+    const room = moveRoom({
+      cat: box(find('.live-actor')), art: box(find('.room-art')),
+      ball: host.classList.contains('show-tray') ? null : box(find('.yarn')),
+      name: box(host.parentElement?.querySelector('.room-identity')),
+    }, actor.height());
+    kind ??= pickMove({ sill: !!room.sill, ball: !!room.ball }, lastMove);
+    if ((kind === 'jump' && !room.sill) || (kind === 'chase' && !room.ball)) return later();
+    if (actor.move(planMove(kind, room))) lastMove = kind;
+    else later();
+  }
+  // Every frame of a move: the speech bubble steps aside, the ball rolls, the effects follow her.
+  function moved(frame, kind) {
+    host.classList.toggle('moving', !!frame);
+    host.classList.toggle('ball-out', kind === 'chase' && frame?.ball === 1);
+    const fx = find('.room-fx'), style = frame && !frame.root.r ? rootStyle(frame.root) : null;
+    if (fx) for (const key of ['translate', 'scale']) if (fx.style[key] !== (style?.[key] || '')) fx.style[key] = style?.[key] || '';
+  }
+  function settled() {
+    movedAt = seconds();
+    later();
+  }
+  // She stretches when she wakes up and rolls over after a few strokes in a row: not more often than a move in 20 s.
+  function react(reaction, woke) {
+    const now = seconds();
+    if (reaction === 'pet') strokes = [...strokes.filter(at => now - at < ROLL_WINDOW), now];
+    if (now - movedAt < MOVE_GAP[0] || actor.moving()) return;
+    if (woke) later(.6, 'stretch');
+    else if (strokes.length >= ROLL_STROKES) {
+      strokes = [];
+      later(REACTIONS.pet.duration / 1000 + .3, 'roll');
+    }
+  }
   function update(next, reaction, item) {
+    const woke = asleep && !next.sleeping;
+    asleep = !!next.sleeping;
     pet = next;
     // Reserve space above the ears for the speech bubble even in large breeds.
     const big = pet.big || breedInfo(pet.breed).big || 1;
@@ -641,6 +715,7 @@ export function mountRoom(host, initial, options) {
       remaining = REACTIONS[action].duration;
       scheduleReset();
     }
+    react(reaction, woke);
     if (surpriseNews(pet)) {
       surprisedUntil = performance.now() + SURPRISE_SHOW;
       clearTimeout(surpriseTimer);
@@ -684,6 +759,7 @@ export function mountRoom(host, initial, options) {
     clearTimeout(clock);
     clearTimeout(timer);
     clearTimeout(surpriseTimer);
+    clearTimeout(moveTimer);
     floor.destroy();
     actor?.destroy();
     host.parentElement?.style.removeProperty('--growth');
@@ -694,6 +770,7 @@ export function mountRoom(host, initial, options) {
     actor = mountCat(find('.live-actor'), pet, options);
     find('.live-actor').addEventListener('click',tapped);
     update(pet);
+    later();
     localTime();
     document.addEventListener('visibilitychange',visibility);
     return { update, destroy };
