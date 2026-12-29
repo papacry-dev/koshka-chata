@@ -366,4 +366,12 @@
 @keyframes click-shake { 25% { transform: translateX(-5px) } 75% { transform: translateX(5px) } }
 @keyframes click-gold { from { transform: scale(.92) rotate(-7deg) } to { transform: scale(1.1) rotate(7deg) } }
 @keyframes click-pop { 0% { transform: translate(-50%,-50%) scale(.3); opacity: 0 } 12% { transform: translate(-50%,-50%) scale(1.1); opacity: 1 } 20%,88% { transform: translate(-50%,-50%); opacity: 1 } 100% { transform: translate(-50%,-70%); opacity: 0 } }
-.up-now { font-size: 13px; font-weight: 700; color: #e0457b; margin-top: 2px }
+/* «Улучшения чата»: the shop's rows (.item2, .btn.short, .free in style.css); now → after buying, the new number bold */
+.up-sum { margin: -4px 0 10px; text-align: center; color: #5f6178; font-size: 14px; font-weight: 700 }
+.up-sum b { color: var(--text); font-size: 17px }
+.up-list { box-shadow: none; border: 2px solid var(--line); margin-bottom: 14px }
+.up-list .item2 { --rt: #ff4d8d14; --rb: #ff4d8d55 }
+.up-list .fx > span:first-child { color: #3d3f55 }
+.up-list .item2 .fx b { display: inline; color: #d6336c; font-size: 14px; font-weight: 900; line-height: inherit }
+/* prices grow to «💗 1 258» and more: on a narrow phone a tighter button leaves the numbers room for fewer lines */
+@media (max-width: 359px) { .up-list .item2 > .btn { padding-inline: 9px } }
