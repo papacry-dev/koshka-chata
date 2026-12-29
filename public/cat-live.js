@@ -1,4 +1,4 @@
-import { visibleGear, piece, isDressed, gearScale, frontGear, tailoring, sleeve, stitchSleeve, v2Key, wrapCollar } from './wardrobe-v2/render.js';
+import { visibleGear, piece, isDressed, gearScale, frontGear, tailoring, sleeve, stitchSleeve, v2Key, wrapCollar, hatSize } from './wardrobe-v2/render.js';
 // The live cat has no dependency on the room or the DOM until mountCat().
 import { BREEDS, LOOK } from './shared.js';
 
@@ -282,7 +282,7 @@ function muzzle(l,p) {
   </g>`;
 }
 
-function face(l,p,equipped) {
+function face(l,p,equipped,size) {
   const cheek = p.fluff ?
     'Q105 -16 110 -7L120 -10L112 10L125 11L112 26L123 30L101 45L109 48Q86 69 64 69L70 74L34 78' :
     'Q103 -12 112 2L106 3Q108 14 114 20L107 21Q105 33 111 36L99 40L101 45Q88 57 74 60L78 63Q52 74 34 78';
@@ -345,7 +345,7 @@ function face(l,p,equipped) {
     </g>
     <g data-part="emohead">@EMOHEAD@</g>
     ${fitted ? '' : `<g data-part="neck">${neckItem(equipped.neck) + piece(equipped,'chest',l,p)}</g>`}
-    ${headItem(equipped.head) || piece(equipped,'head',l,p)}
+    ${headItem(equipped.head, hatSize(size)) || piece(equipped,'head',l,{ ...p, hat: hatSize(size) })}
     <path class="cat-hit" d="${outline} M-100 -18L-100 -128L-24 -81H24L100 -128V-18Z" fill-rule="nonzero" fill="transparent"/>
   </g>`;
 }
@@ -425,7 +425,11 @@ function tail(l,p) {
 }
 
 
-function headItem(item) {
+function headItem(item, fit = 1) {
+  const art = oldHat(item);
+  return art && fit !== 1 ? `<g transform="scale(${number(fit)})">${art}</g>` : art;
+}
+function oldHat(item) {
   switch (item) {
     case 'bow': return bow();
     case 'flower': return `<g transform="translate(-70 -76) rotate(-12)">
@@ -715,6 +719,9 @@ export const EMOTIONS = {
 export function catSVG(pet, state = poseFor(pet), prefix = 'live', emo = pet.emotion ?? null) {
   const cat = model(pet);
   const { l, p, equipped, scale, cut } = cat;
+  // Layers, back to front: clothes or costume, then the bag over them with its strap, the leash, and the
+  // head with the collar under the chin, glasses and hat on top. Forelegs and sleeves stay in front of the bag.
+  const back = cat.wardrobe ? '<g data-part="wdBack">'+piece(equipped,'back')+'</g>' : '';
   const E = emo ? EMOTIONS[emo] : null;
   if (E) state = E.base;
   const attrs = {};
@@ -734,10 +741,10 @@ export function catSVG(pet, state = poseFor(pet), prefix = 'live', emo = pet.emo
       ${accents(p)}
       <ellipse data-part="shadow" cy="-2" rx="110" ry="19" fill="url(#@shadow)"/>
       ${front ? '' : tail(l,p)}
-      ${torso(l,p)}${cat.wardrobe ? '<g data-part="wdBack">'+piece(equipped,'back')+'</g>' : ''}
-      ${cut ? bib(p)+frontGear(equipped,'coat')+sleeve(cut,-1,'shoulder')+sleeve(cut,1,'shoulder') : ''}
+      ${torso(l,p)}${cut ? '' : back}
+      ${cut ? bib(p)+frontGear(equipped,'suit')+back+frontGear(equipped,'pack')+sleeve(cut,-1,'shoulder')+sleeve(cut,1,'shoulder') : ''}
       ${ask ? '' : leg(l,p,-1,cut)}${leg(l,p,1,cut)}${cut ? '' : bib(p)}
-      ${cat.wardrobe ? frontGear(equipped,cut?'hook':'all') : ''}${face(l,p,equipped)}
+      ${cat.wardrobe ? frontGear(equipped,cut?'hook':'all') : ''}${face(l,p,equipped,cat.head)}
       ${ask ? leg(l,p,-1,cut) : ''}
       ${front ? tail(l,p) : ''}
       <ellipse class="cat-hit" data-part="target" fill="transparent" cy="-60" rx="73" ry="66"/>

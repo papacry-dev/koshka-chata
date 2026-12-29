@@ -1112,11 +1112,12 @@ export function piece(eq,slot,look={},p={}){
   if(cache.size>=48)cache.delete(cache.keys().next().value)
   cache.set(id,inside)
  }
- const size=p.bare?.49:look.ears==='fold'?.6:look.ears==='big'?.515:look.ears==='lynx'?.53:.55
- const hatY=p.bare?-71:look.ears==='fold'?-73:-75
+ const {size,y:hatY}=hatFit(look,p)
+ // Glasses follow the eyes: a kitten's big eyes get slightly bigger frames (p.eyes, the eye size of her age).
+ const lens=Math.sqrt(p.eyes||1)
  const tr={
    head:'translate(0 '+hatY+') scale('+size+') translate(-100 -124)',
-   face:'translate(0 5) scale(.79310345 1.02) translate(-130 -55)',
+   face:lens===1?'translate(0 5) scale(.79310345 1.02) translate(-130 -55)':'translate(0 5) scale('+(.79310345*lens).toFixed(5)+' '+(1.02*lens).toFixed(5)+') translate(-130 -55)',
    neck:'translate(0 78) scale(.445 .42) translate(-120 -36)',
    chest:'translate(0 85) scale(.34) translate(-70 -10)',
    body:'translate(0 -108) scale(.706 .48) translate(-120 -24)',
@@ -1135,15 +1136,34 @@ export function frontGear(eq,part='all'){
  }
  const pack=strap('back','M-30 -113Q-38 -78 -63 -64L-78 -59',-60,-66)
  const hook=strap('leash','M31 -114Q39 -79 51 -61L69 -48',51,-61)
- const coat='<g data-part="wdBody">'+piece(eq,'body')+'</g><g data-part="wdPack">'+pack+'</g>'
+ // 'suit' and 'pack' are the two halves of 'coat': a shirt, then the bag's strap, so a bag can go between them.
+ const suit='<g data-part="wdBody">'+piece(eq,'body')+'</g>',strapPart='<g data-part="wdPack">'+pack+'</g>'
  const leash='<g data-part="wdLeash">'+hook+piece(eq,'leash')+'</g>'
- return part==='coat'?coat:part==='hook'?leash:coat+leash
+ return {suit,pack:strapPart,coat:suit+strapPart,hook:leash}[part]??suit+strapPart+leash
 }
+// A young cat's head is big for her body; her hat is a little smaller than that head, so a kitten's hat is a
+// kitten's hat. `head` is the rig's head size of her age (cat-live.js), an adult's .97 is the measure.
+export const hatSize=head=>Math.min(1,(.97/head)**.8)
+// Where a hat sits on the head and how big it is, in head units: it fits the ears, times p.hat (hatSize).
+export function hatFit(look={},p={}){
+ const ears=p.bare?.49:look.ears==='fold'?.6:look.ears==='big'?.515:look.ears==='lynx'?.53:.55
+ return {size:ears*(p.hat||1),y:p.bare?-71:look.ears==='fold'?-73:-75}
+}
+// Dressed, she keeps the size of her age and breed, so her things grow with her. Only when a hat would
+// rise past the top of the picture (catSVG's viewBox, 340 above the paws) or a bag or leash past its
+// sides (200) is she drawn smaller, just enough to keep it in.
+export const GEAR_FRAME={top:336,side:198}
 export function gearScale(cat){
  if(!cat.wardrobe)return cat.scale
- const hat=!!cat.equipped.head
- const wide=!!(cat.equipped.back||cat.equipped.leash||cat.equipped.face)
- return Math.min(cat.scale,hat?.95:wide?1.015:1.025,cat.scale*(hat?.44:.53)+.411)
+ const {equipped:eq,head,height,width}=cat
+ let fit=cat.scale
+ if(v2Key(eq.head,'head')){
+  const {size,y}=hatFit(cat.l,{...cat.p,hat:hatSize(head)})
+  fit=Math.min(fit,GEAR_FRAME.top/(85*head+95*height+head*(124*size-y)))
+ }
+ const side=Math.max(v2Key(eq.back,'back')?136*Math.min(width,1.235):0,v2Key(eq.leash,'leash')?143*Math.min(width,1.22):0)
+ if(side)fit=Math.min(fit,GEAR_FRAME.side/side)
+ return fit
 }
 
 // The shirt is assembled in the live rig only. Product thumbnail art remains unchanged.
