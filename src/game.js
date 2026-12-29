@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { tx } from './db.js';
 import {
-  config, HOUR, DAY, dayKey, localHour, POSTS_PER_DAY, WANTS_PER_DAY, EXTRA_PER_DAY, POTTY_DIRT, monthKey, weekKey, prevWeekKey, prevMonthKey, weekEndsAt, monthEndsAt,
+  config, HOUR, DAY, dayKey, localHour, WANTS_PER_DAY, FREQ_MODES, POTTY_DIRT, monthKey, weekKey, prevWeekKey, prevMonthKey, weekEndsAt, monthEndsAt,
 } from './config.js';
 import {
   ITEMS, TRAITS, LIMITS, REWARDED_GAMES_PER_DAY, CARE_KINDS, BRANCHES, GAMES, FAIR_WEIGHTS,
@@ -24,6 +24,13 @@ const itemOf = (id) => (Object.hasOwn(ITEMS, id) ? ITEMS[id] : v3Item(id));
 
 export { GameError };
 const BOX_CARD_HOURS = 2; // the opened box stays in the group with «🧶 Поиграть» (the owner, 27.12)
+// the one line the chat gets when its admin changes how often the cat writes (setChatFreq)
+const FREQ_LINES = {
+  normal: (name) => `🔔 ${name} снова пишет в чат`,
+  daily: (name) => `🌙 ${name} будет писать раз в день`,
+  pause: (name) => `🔕 ${name} будет молчать в чате — зовите {его|её} в игре`,
+};
+const FREQ_LINE_EDIT = 30 * 60e3; // a change within this time edits the line instead of adding another
 const JSON_FIELDS = ['look', 'counters', 'items', 'equipped', 'medals', 'prev_stats', 'inv', 'toys', 'boosts', 'traits'];
 const MUTABLE = ['status', 'name', 'look', 'hatched_at', 'gone_at', 'updated_at', 'hunger', 'mood', 'clean', 'energy',
   'health', 'sleep_until', 'xp', 'stage', 'branch', 'strength', 'agility', 'coins', 'counters', 'items', 'equipped',
@@ -53,9 +60,11 @@ export class Game {
     const picture = (chatId, { pet, moment, ...opts }) => ({
       ...opts, pet: petView(pet ?? this.loadPet(chatId)), moment: { ...(moment || { kind: 'home' }), hour: localHour() },
     });
-    // Unprompted posts are rationed: ≤ POSTS_PER_DAY a day per chat (wants ≤ WANTS_PER_DAY, the rest ≤ EXTRA_PER_DAY).
+    // Unprompted posts are rationed: ≤ POSTS_PER_DAY a day per chat (wants ≤ WANTS_PER_DAY, the rest ≤ EXTRA_PER_DAY),
+    // less when the group's admin made the cat quieter (FREQ_MODES).
     // kind: 'always' — rare events people caused or must know (adoption, move, illness); 'want' — «мяу»;
     // default 'extra' — everything else. A reply to someone's message (replyTo) without a kind is free.
+    // plain: one line of text without the cat's picture.
     this.notify = (chatId, text, opts = {}) => {
       const kind = opts.kind ?? (opts.replyTo ? 'always' : 'extra');
       if (kind !== 'always' && !this.takePost(chatId, kind)) return false;
@@ -84,6 +93,7 @@ export class Game {
     this.remove = remove;
     this.rnd = rnd;
     this.pendingPairs = new Map(); // userId -> {month, a, b, exp}
+    this.admins = new Map(); // `${chat}:${user}` -> an admin of the group in Telegram; server.js fills it on each membership check
   }
 
   // ------------------------------------------------------------------ chats & members
@@ -172,24 +182,84 @@ export class Game {
 
   say(pet, text) { return g(pet?.gender, text); }
 
-  /** How many rationed posts the chat has left today: { total, want, extra }. */
-  postsLeft(chatId, now = Date.now()) {
-    const c = this.db.prepare('SELECT post_day, post_n, post_extra FROM chats WHERE chat_id = ?').get(chatId);
+  /** Today in the chat: rationed posts (n, of them extra), «мяу» only the game shows (quiet), and the admin's mode. */
+  postTally(chatId, now = Date.now()) {
+    const c = this.db.prepare('SELECT post_day, post_n, post_extra, post_quiet, freq FROM chats WHERE chat_id = ?').get(chatId);
     const fresh = !c || c.post_day !== dayKey(now);
-    const n = fresh ? 0 : c.post_n, extra = fresh ? 0 : c.post_extra;
-    const total = POSTS_PER_DAY - n;
-    return { total, want: Math.min(total, WANTS_PER_DAY - (n - extra)), extra: Math.min(total, EXTRA_PER_DAY - extra) };
+    const mode = Object.hasOwn(FREQ_MODES, c?.freq ?? '') ? c.freq : 'normal';
+    return fresh ? { n: 0, extra: 0, quiet: 0, mode } : { n: c.post_n, extra: c.post_extra, quiet: c.post_quiet, mode };
+  }
+
+  /** How many rationed posts the chat has left today: { total, want, extra }. The ration is the mode's (FREQ_MODES). */
+  postsLeft(chatId, now = Date.now()) {
+    const { n, extra, mode } = this.postTally(chatId, now);
+    const lim = FREQ_MODES[mode];
+    const total = lim.total - n;
+    return { total, want: Math.min(total, lim.want - (n - extra)), extra: Math.min(total, lim.extra - extra) };
   }
 
   canPost(chatId, kind = 'extra', now = Date.now()) { return this.postsLeft(chatId, now)[kind] > 0; }
 
   takePost(chatId, kind = 'extra', now = Date.now()) {
     if (!this.canPost(chatId, kind, now)) return false;
-    const day = dayKey(now);
-    this.db.prepare(`UPDATE chats SET post_n = CASE WHEN post_day = ? THEN post_n + 1 ELSE 1 END,
-      post_extra = CASE WHEN post_day = ? THEN post_extra ELSE 0 END + ?, post_day = ? WHERE chat_id = ?`)
-      .run(day, day, kind === 'extra' ? 1 : 0, day, chatId);
+    this.tally(chatId, kind, now);
     return true;
+  }
+
+  /** Counts a post ('want' | 'extra') or a «мяу» kept only in the game ('quiet') in today's tally. */
+  tally(chatId, kind, now = Date.now()) {
+    const day = dayKey(now);
+    this.db.prepare(`UPDATE chats SET post_n = CASE WHEN post_day = ? THEN post_n ELSE 0 END + ?,
+      post_extra = CASE WHEN post_day = ? THEN post_extra ELSE 0 END + ?,
+      post_quiet = CASE WHEN post_day = ? THEN post_quiet ELSE 0 END + ?, post_day = ? WHERE chat_id = ?`)
+      .run(day, kind === 'quiet' ? 0 : 1, day, kind === 'extra' ? 1 : 0, day, kind === 'quiet' ? 1 : 0, day, chatId);
+  }
+
+  /** «Мяу» the cat may still start today: WANTS_PER_DAY whatever the chat hears (those it doesn't live only in the game). */
+  wantsLeft(chatId, now = Date.now()) {
+    const { n, extra, quiet } = this.postTally(chatId, now);
+    return WANTS_PER_DAY - (n - extra) - quiet;
+  }
+
+  // ------------------------------------------------------------------ how often the cat writes into the group
+  chatFreq(chatId) { return this.postTally(chatId).mode; }
+
+  /** server.js remembers who is an admin of the group in Telegram at each membership check (getChatMember). */
+  rememberGroupAdmin(chatId, userId, admin) { this.admins.set(`${chatId}:${userId}`, !!admin); }
+  groupAdmin(chatId, userId) { return this.admins.get(`${chatId}:${userId}`) === true; }
+
+  /** For the chip on the cat's screen: the mode, today's rationed posts and the mode's ration; only an admin may change it. */
+  freqView(chatId, userId, now = Date.now()) {
+    if (this.isPair(chatId)) return null; // two people, no group: nothing to make quieter
+    const { n, mode } = this.postTally(chatId, now);
+    return { mode, sent: n, limit: FREQ_MODES[mode].total, admin: this.groupAdmin(chatId, userId) };
+  }
+
+  /**
+   * The group's admin picks how often the cat writes into the chat (FREQ_MODES). The chat gets one line about it outside
+   * the ration; another change within FREQ_LINE_EDIT edits that line instead of adding one. `admin` is checked by the caller
+   * (server.js asks Telegram). Returns { changed, said }: said is the line as the chat reads it.
+   */
+  setChatFreq(chatId, mode, { admin = false, now = Date.now() } = {}) {
+    if (this.isPair(chatId)) fail('Котёнок на двоих пишет только вам двоим');
+    if (!admin) fail('Менять может только админ группы');
+    if (!Object.hasOwn(FREQ_MODES, mode)) fail('Нет такого режима');
+    if (!this.getChat(chatId)) fail('Чат не найден');
+    if (this.chatFreq(chatId) === mode) return { changed: false, said: null };
+    this.db.prepare('UPDATE chats SET freq = ? WHERE chat_id = ?').run(mode, chatId);
+    const pet = this.loadPet(chatId);
+    const text = FREQ_LINES[mode](pet?.name || 'Кошка');
+    const key = `freq_line:${chatId}`;
+    let last = null;
+    try { last = JSON.parse(this.kvGet(key)); } catch { /* none yet */ }
+    if (last?.id && now - last.at < FREQ_LINE_EDIT) this.edit(chatId, last.id, text, { button: 'Открыть игру', plain: true });
+    else {
+      this.notify(chatId, text, {
+        kind: 'always', plain: true, button: 'Открыть игру',
+        onSent: (id) => this.kvSet(key, JSON.stringify({ id, at: now })),
+      });
+    }
+    return { changed: true, said: this.say(pet, text) };
   }
   has(pet, itemId) { return pet.items.includes(itemId); }
   /** Something new on her or a gift she found: wide eyes in the room for whoever looks next (see surpriseNews in room.js). */
@@ -1046,6 +1116,7 @@ export class Game {
       me: { id: userId, limits: this.limitsLeft(chatId, userId), canNameHouse: this.canNameHouse(chatId, userId) },
       pet: null, feed, memorial, now, stars: !!config.botToken || config.dev,
       departed: this.departedCats(chatId, userId),
+      freq: chat ? this.freqView(chatId, userId, now) : null,
     };
     if (pet) {
       const w = this.openWant(chatId);

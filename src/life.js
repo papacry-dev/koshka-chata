@@ -128,8 +128,9 @@ export function installLife(Game) {
       return pet.clean <= 100 - 3 * POTTY_DIRT * this.dirtMult(pet, now) + 1 && pet.counters.litterAskDay !== dayKey(now);
     },
 
+    /** A «мяу»: up to WANTS_PER_DAY a day. The chat hears it if the admin's mode lets it (chats.freq), else only the game shows it. */
     spawnWant(pet, kind = this.chooseWant(pet), now = Date.now(), lines = null) {
-      if (!this.canPost(pet.chat_id, 'want', now)) return null;
+      if (this.wantsLeft(pet.chat_id, now) <= 0) return null;
       if (kind === 'litter') { pet.counters.litterAskDay = dayKey(now); this.savePet(pet); }
       const def = WANTS[kind];
       const need = this.wantNeed(pet.chat_id, def.need);
@@ -138,7 +139,7 @@ export function installLife(Game) {
         .run(pet.chat_id, pet.id, kind, text, need, now, now + def.ttl * MIN);
       const id = Number(info.lastInsertRowid);
       const w = { id, kind, text, need, responders: [] };
-      this.notify(pet.chat_id, wantMessage(pet, w, 'open'), {
+      const heard = this.notify(pet.chat_id, wantMessage(pet, w, 'open'), {
         kind: 'want',
         pet,
         moment: { kind: 'want', want: kind, have: 0 },
@@ -152,6 +153,9 @@ export function installLife(Game) {
           this.db.prepare('UPDATE wants SET message_id = COALESCE(message_id, ?), messages = ? WHERE id = ?').run(messageId, JSON.stringify(msgs), id);
         },
       });
+      // no message in the chat: the banner in the game is all; answering and expiry work the same
+      if (!heard) this.tally(pet.chat_id, 'quiet', now);
+      w.heard = heard;
       return w;
     },
 
@@ -271,7 +275,7 @@ export function installLife(Game) {
       // --- habits with a schedule: morning alarm, evening zoomies (once a day each)
       const today = dayKey(now);
       const c = pet.counters;
-      if (!open && hourLocal === 9 && c.alarmDay !== today && this.hasHabit(pet, 'alarm', now) && this.canPost(chat.chat_id, 'want', now)) {
+      if (!open && hourLocal === 9 && c.alarmDay !== today && this.hasHabit(pet, 'alarm', now) && this.wantsLeft(chat.chat_id, now) > 0) {
         c.alarmDay = today;
         if (now < pet.sleep_until) pet.sleep_until = now; // the alarm clock wakes up first
         pet.next_want_at = now + (240 + this.rnd() * 60) * MIN; // this is the breakfast «мяу»
@@ -279,7 +283,7 @@ export function installLife(Game) {
         this.spawnWant(pet, 'food', now, [voice.ALARM]);
         return;
       }
-      if (!open && hourLocal === 22 && c.zoomDay !== today && now >= pet.sleep_until && this.hasHabit(pet, 'zoomies', now) && this.canPost(chat.chat_id, 'want', now)) {
+      if (!open && hourLocal === 22 && c.zoomDay !== today && now >= pet.sleep_until && this.hasHabit(pet, 'zoomies', now) && this.wantsLeft(chat.chat_id, now) > 0) {
         c.zoomDay = today;
         pet.next_want_at = Math.max(pet.next_want_at, now + 240 * MIN);
         this.savePet(pet);

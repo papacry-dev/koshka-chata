@@ -182,9 +182,9 @@ export function createIO(getGame, { api = tg, render = renderPNG, sticker = rend
       if (job.kind === 'send') job.opts.onSent?.(Math.floor(Math.random() * 1e6), job.chatId, false, !!(job.opts.sticker || job.opts.stickerButton));
       return;
     }
-    // the picture is drawn now, from the cat as it is at this moment; rendering waits for the queue
+    // the picture is drawn now, from the cat as it is at this moment; rendering waits for the queue. plain: text only
     if (job.kind === 'send' && job.opts.sticker) job.stickerSvg = drawSticker(job.opts.pet ?? null, job.opts.moment);
-    else if (job.kind === 'send' || (job.opts?.photo && !job.opts.sticker)) job.svg = drawScene(job.opts.pet ?? null, job.opts.moment);
+    else if (!job.opts?.plain && (job.kind === 'send' || (job.opts?.photo && !job.opts.sticker))) job.svg = drawScene(job.opts.pet ?? null, job.opts.moment);
     if (job.kind === 'send' && job.opts.stickerButton) job.stickerSvg = drawSticker(job.opts.pet ?? null, job.opts.moment); // the card stays for a refusal
     queue.push(job);
     pump();
@@ -423,7 +423,13 @@ export function shareAppButton(botName) {
 /** Команды, на которые бот в группе показывает карточку кошки. /start сюда не входит: в группе бот на него молчит. */
 export const GROUP_STATUS_COMMANDS = ['cat', 'pet'];
 
-/** Verify via Telegram that the user is in the group and the bot is there too. */
+/** An admin of the group may choose how often the cat writes there (Game.setChatFreq). */
+export const isAdminStatus = (status) => status === 'creator' || status === 'administrator';
+
+/**
+ * Verify via Telegram that the user is in the group and the bot is there too.
+ * Returns the person's status in the group ('creator', 'administrator', 'member', 'restricted') or false.
+ */
 export async function verifyMembership(game, chatId, user) {
   if (!config.botToken) return config.dev;
   try {
@@ -433,10 +439,22 @@ export async function verifyMembership(game, chatId, user) {
       const chat = await tg('getChat', { chat_id: chatId });
       game.upsertChat(chatId, chat.title);
     }
-    return true;
+    return m.status;
   } catch (err) {
     // why a home did not open: «chat not found», «bot is not a member», «group chat was upgraded to a supergroup chat»
     log.warn('member_check', { err: err.message });
+    return false;
+  }
+}
+
+/** Is the person an admin of the group right now? Asks Telegram every time. DEV without a bot: everyone is. */
+export async function checkGroupAdmin(chatId, userId, api = config.botToken ? tg : null) {
+  if (!api) return config.dev;
+  if (isPairId(chatId)) return false; // a pair is ours, not Telegram's: it has no admins
+  try {
+    return isAdminStatus((await api('getChatMember', { chat_id: chatId, user_id: userId })).status);
+  } catch (err) {
+    log.warn('admin_check', { err: err.message });
     return false;
   }
 }
