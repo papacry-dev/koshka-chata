@@ -144,6 +144,7 @@ input { font: inherit; }
 .game-card .gem { font-size: 44px; width: 64px; height: 64px; border-radius: 18px; display: flex; align-items: center; justify-content: center; background: #fff1e6; flex-shrink: 0; }
 .game-card .info { flex: 1; min-width: 0; }
 .game-card b { font-size: 16px; }
+.game-card .btn { min-height: 44px; }
 
 /* constructor */
 .ctor-preview { display: flex; justify-content: center; background: radial-gradient(circle, #fff 0, #fff4e8 70%); border-radius: var(--radius); margin-bottom: 10px; padding: 6px 0; }
@@ -408,9 +409,11 @@ body.museum-open { overflow: hidden; }
 .museum::before { content: ""; position: absolute; inset: -8%; background: center / cover var(--hall); filter: blur(36px) brightness(.36); }
 /* Full width on phones: the hall stretches sideways up to 0.62 (width/height); a narrower screen keeps 9:20 and the blur fills above and below. */
 .museum-fit { --h: min(100vh, 222.2vw); --h: min(100dvh, 222.2vw); position: relative; height: var(--h); width: min(100vw, calc(var(--h) * .62)); overflow: hidden; box-shadow: 0 0 65px #170506aa; }
-.museum-seg { position: absolute; left: calc(50% - 8.75cqh); top: 14.2%; width: 17.5cqh; height: 2.7%; display: flex; gap: 2%; padding: .4%; border-radius: 99px;
+/* «Всё время / Неделя» under the title: text 12 px or more, each half 90 px wide and 44+ px to tap (24–27 px of it seen); grows with the hall */
+.museum-seg { position: absolute; left: 50%; top: 15.55%; transform: translate(-50%, -50%); width: max(186px, 24cqh); height: max(24px, 3.5%); display: flex; gap: 2px; padding: 2px; border-radius: 99px;
   background: rgba(255, 246, 230, .92); box-shadow: 0 calc(1 * .45cqh) calc(2 * .45cqh) #2e0107a1; z-index: 3; }
-.cm .museum-seg button { flex: 1; border-radius: 99px; font: 700 calc(2.6 * .45cqh)/1 system-ui, sans-serif; color: #6b2533; white-space: nowrap; }
+.cm .museum-seg button { position: relative; flex: 1; border-radius: 99px; font: 700 max(12px, calc(3.4 * .45cqh))/1 system-ui, sans-serif; color: #6b2533; white-space: nowrap; }
+.cm .museum-seg button::after { content: ""; position: absolute; inset: -12px 0; }
 .cm .layer > .label { font-size: calc(2.35 * .45cqh); } /* «Подросток», «Взрослая» fit the museum card */
 .cm .museum-seg button.on { background: #6b2533; color: #f6dfa4; }
 
