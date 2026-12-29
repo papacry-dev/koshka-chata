@@ -104,12 +104,12 @@ export async function openGallery(ctx) {
     input.click();
   }
 
-  function askPost() {
-    const text = 'Показать в группе, кто сердце дома? Бот пришлёт картинку с кошкой.';
+  function askPost(p) {
+    const text = `Показать в группе портрет «${p.award.title}» — ${p.name}? Бот пришлёт картинку с кошкой.`;
     const go = async (ok) => {
       if (!ok) return;
       try {
-        const r = await ctx.api('/api/gallery/post', { chat: ctx.chat });
+        const r = await ctx.api('/api/gallery/post', { chat: ctx.chat, kind: p.award.kind, period });
         ctx.toast(r.dev ? '(тест) Картинка готова, бот без токена её не отправил' : '📣 Отправлено в группу');
       } catch (e) { ctx.toast(e.message); }
     };
@@ -148,8 +148,14 @@ export async function openGallery(ctx) {
       catSVG, mountCat, assetBase: BASE, emptyButton: false,
       pet: { ...pet, want: null, sleeping: false, emotion: null }, // the cat stands in the clothes the players put on
       line: speech(data), onBack: close, exhibits,
-      extra: (i) => (i >= 3 ? (ages[i - 3] ? { text: '↗ Поделиться', onClick: () => sharePhoto(ages[i - 3]) } : null)
-        : wall[i].user_id === ctx.me ? { text: ownPhoto ? '📷 Другое фото' : '📷 Своё фото', onClick: () => pickPhoto(i) } : null),
+      extra: (i) => {
+        if (i >= 3) return ages[i - 3] ? [{ text: '↗ Поделиться', onClick: () => sharePhoto(ages[i - 3]) }] : [];
+        const p = wall[i], out = [];
+        // an open portrait: post it to the group (the person in the frame and the cat that loves them)
+        if (p.user_id && !ctx.pair) out.push({ text: '📣 В группу', onClick: () => askPost(p) });
+        if (p.user_id === ctx.me) out.push({ text: ownPhoto ? '📷 Другое фото' : '📷 Своё фото', onClick: () => pickPhoto(i) });
+        return out;
+      },
     });
     // «Всё время / Неделя» under the title, in the same 1080×2400 coordinates as the hall
     const seg = document.createElement('div');
@@ -161,14 +167,6 @@ export async function openGallery(ctx) {
       seg.append(b);
     }
     fit.querySelector('.layer')?.append(seg);
-    // «Поделиться в группе»: the bot posts the heart of the home with the cat nuzzling them (not for a kitten for two)
-    if (!ctx.pair && heart?.user_id) {
-      const post = document.createElement('button');
-      post.type = 'button'; post.className = 'museum-post'; post.setAttribute('aria-label', 'Поделиться в группе');
-      post.innerHTML = '<span>📣</span><small>в группу</small>';
-      post.onclick = () => askPost();
-      fit.querySelector('.layer')?.append(post);
-    }
   }
 
   try { await loadComponent(); } catch (e) { ctx.toast(e.message); close(); return; }

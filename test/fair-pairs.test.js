@@ -60,3 +60,12 @@ test('a pair cannot be voted twice', () => {
   game.pendingPairs.set(1001, { month: game.db.prepare('SELECT month FROM fair_entries LIMIT 1').get().month, a: pair[1].chat_id, b: pair[0].chat_id, exp: Date.now() + 60e3 });
   assert.throws(() => game.fairVote(-1, 1001, pair[1].chat_id), /уже/i);
 });
+
+test('the show tells how many points are left to the next place', () => {
+  const game = setup(3);
+  [40, 60, 90].forEach((mood, i) => game.db.prepare('UPDATE pets SET mood = ?, mood_sum = 0, stat_hours = 0 WHERE chat_id = ?').run(mood, -(i + 1)));
+  const [last, second, first] = [-1, -2, -3].map((c) => game.fair(c, 1001));
+  assert.deepEqual([last.place, second.place, first.place], [3, 2, 1]);
+  assert.ok(Math.abs(last.gapUp - (second.preview.total - last.preview.total)) < 0.01);
+  assert.equal(first.gapUp, null);
+});

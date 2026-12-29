@@ -20,7 +20,7 @@ const PEOPLE_MAX = 12;
 const WALL = ['heart', 'feed', 'pet']; // centre, left, right
 const PHOTO_MAX = 60000; // characters of the data: URL; a request body is at most 64 KB
 const PHOTO_GAP = 15e3;
-const POST_GAP = 3 * 3600e3; // one «сердце дома» post per chat in 3 hours: a share, not spam
+const POST_GAP = 20e3; // only against a double tap: the owner wants no other limit (2026-12-29)
 
 /** When the cat reached a stage: stages follow the weekly growth days. */
 export const stageAt = (pet, stage) => pet.hatched_at + STAGES[stage].grow * GROW_DAYS * DAY;
@@ -77,6 +77,23 @@ export function installGallery(Game) {
       };
     },
 
+    /** The heart of the home (the centre of the wall, all time) may name the house; not for a kitten for two. */
+    canNameHouse(chatId, userId) {
+      if (!userId || this.isPair(chatId)) return false;
+      const pet = this.getPet(chatId);
+      if (!pet || pet.status !== 'alive') return false;
+      return this.gallery(chatId, userId).portraits[0]?.user_id === userId;
+    },
+    /** «Дом «…»»: 2–24 letters, no links or @names (it is shown to other chats in the top). '' or null removes it. */
+    setHouseName(chatId, userId, name) {
+      if (!this.canNameHouse(chatId, userId)) fail('Назвать дом может только сердце дома — тот, кто в центре галереи');
+      const clean = String(name ?? '').replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim();
+      if (clean && (clean.length < 2 || [...clean].length > 24)) fail('Название — от 2 до 24 букв');
+      if (/https?:|www\.|t\.me|@\w|\.(ru|com|org|me|io)\b/i.test(clean)) fail('Без ссылок и @имён');
+      this.db.prepare('UPDATE chats SET house = ? WHERE chat_id = ?').run(clean || null, chatId);
+      return { ok: true, house: clean || null };
+    },
+
     /** Only someone hanging on this chat's wall (all time or this week) may put their own photo into the frame. */
     onWall(chatId, userId) {
       return ['all', 'week'].some((period) => this.gallery(chatId, userId, { period }).portraits.some((p) => p.user_id === userId));
@@ -99,16 +116,17 @@ export function installGallery(Game) {
       return { ok: true };
     },
 
-    /** «Поделиться в группе»: who is the heart of the home, and may the chat get one more such post now? */
-    galleryPostCheck(chatId, now = Date.now()) {
+    /** «Поделиться в группе» from an open portrait: who hangs in that frame (heart · feed · pet), and is it not a double tap? */
+    galleryPostCheck(chatId, now = Date.now(), { kind = 'heart', period = 'all' } = {}) {
       if (this.isPair(chatId)) fail('У котёнка на двоих нет группы — поделитесь картиной');
       const pet = this.getPet(chatId);
       if (!pet || pet.status !== 'alive') fail('Нет кошки');
       const left = (pet.counters.galleryPostAt || 0) + POST_GAP - now;
-      if (left > 0) fail(`Уже показывали! Снова можно через ${Math.ceil(left / 60e3)} мин`);
-      const heart = this.gallery(chatId, null).portraits[0];
-      if (!heart?.user_id) fail('На стене пока никого нет');
-      return { pet, heart };
+      if (left > 0) fail('Уже отправляется, секунду');
+      if (!WALL.includes(kind)) fail('Нет такого портрета');
+      const portrait = this.gallery(chatId, null, { period }).portraits.find((p) => p.award.kind === kind);
+      if (!portrait?.user_id) fail('В этой раме пока никого нет');
+      return { pet, portrait, heart: portrait };
     },
     galleryPosted(chatId, now = Date.now()) {
       const pet = this.getPet(chatId);

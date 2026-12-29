@@ -65,4 +65,4 @@
 .cm button:active{filter:brightness(.91)}
 .cm .focus .stand{pointer-events:auto}
 @media(prefers-reduced-motion:reduce){.cm .piece{transition:none}}
-.cm .return.extra{font-size:calc(4 * .45cqh)}
+.cm .extras{position:absolute;display:flex;gap:calc(1.4 * .45cqh);justify-content:center}.cm .extras .return{position:relative;flex:0 1 50%;height:100%;padding:0 calc(2 * .45cqh);white-space:nowrap}.cm .return.extra{font-size:calc(4 * .45cqh)}

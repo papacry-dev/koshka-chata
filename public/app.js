@@ -100,6 +100,7 @@ function openSheet(html, bind) {
   clearWardrobePreview?.();
   clearWardrobePreview = undefined;
   const sheet = document.getElementById('sheet');
+  sheet.querySelector('.sheet-body').classList.remove('tall');
   sheet.querySelector('.sheet-body').innerHTML = g(S.state?.pet?.gender, html);
   sheet.classList.remove('hidden');
   sheet.querySelector('.sheet-bg').onclick = closeSheet;
@@ -244,6 +245,11 @@ function bind(root = $app) {
 
 // ------------------------------------------------------------------ screens
 const channelBtn = () => (S.me?.bot ? `<button class="btn secondary block channel-btn" data-a="openChannel">📣 Подписаться на разработчика</button>` : '');
+/** Back to «Твои котики»: a game button with the chat's name; `dot` is the blinking «назвать дом» for the heart of the home. */
+const backBtn = (dot = '') => {
+  const title = esc(S.state.chat?.title);
+  return `<button class="chat-back" data-a="switchChat" aria-label="К моим котикам: ${title}"><svg class="cb-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg>${dot}<b>${title}</b></button>`;
+};
 
 function chatsScreen() {
   const chats = S.me.chats;
@@ -267,7 +273,8 @@ function chatsScreen() {
     <p class="center muted" style="margin:0 0 18px">Общая кошка для вашей группы. Она мяукает в чат, когда ей что-то нужно — выхаживайте её вместе и соревнуйтесь с другими чатами!</p>
     <div class="section-title">Твои котики</div>${chats.map((c) => `<button class="chat-item" data-a="pickChat" data-v="${c.chat_id}">
       ${c.look ? catPic({ look: c.look, stage: c.stage, status: c.status, mood: 80 }, { size: 46, animate: false }) : '<span style="font-size:36px">🐾</span>'}
-      <div><b>${c.kind === 'pair' ? '💞 ' : ''}${esc(c.title)}</b><div class="muted">${c.pet_name ? esc(c.pet_name) : 'Пока без котика'}</div></div></button>`).join('')}
+      <div style="flex:1"><b>${c.kind === 'pair' ? '💞 ' : ''}${esc(c.title)}</b><div class="muted">${c.pet_name ? esc(c.pet_name) : 'Пока без котика'}${c.house ? ` · 🏠 дом «${esc(c.house)}»` : ''}</div></div>${c.canNameHouse && !c.house ? '<i class="house-dot"></i>' : ''}</button>
+      ${c.canNameHouse ? `<button class="house-btn${c.house ? '' : ' glow'}" data-a="nameHouse" data-v="${c.chat_id}">🏠 ${c.house ? 'Переименовать дом' : 'Назвать дом — вы сердце дома'}</button>` : ''}`).join('')}
     <button class="btn block" style="margin-top:12px" data-a="addToGroup">📦 Отправить коробку в другую группу</button>
     ${PAIRS ? `<button class="btn blue block" style="margin-top:10px" data-a="createPair">💞 Котёнок на двоих</button>
       <p class="muted center" style="margin:6px 0 0;font-size:13px">Растите котёнка вдвоём с кем-то особенным: он будет мяукать вам обоим в личку</p>` : ''}
@@ -305,7 +312,7 @@ function inviteScreen() {
     <div class="pet-wrap rustle">${catPic({ status: 'egg', look: randomLook() }, { size: 200, warmers: 1 })}</div>
     <h2 class="pet-name">💞 ${esc(inv.from)} зовёт тебя</h2>
     <p class="muted" style="margin:4px 0 14px">Растить котёнка вместе: кормить, играть, откликаться на его «мяу». Он будет писать вам обоим в личку.</p>
-    <button class="btn block big-cta" data-a="acceptInvite">💞 Принять приглашение</button>
+    <button class="btn block big-cta" data-a="acceptInvite">📦 Открыть коробку</button>
   </div></div>`;
 }
 
@@ -333,7 +340,7 @@ function boxScreen() {
   S.boxLook ??= randomLook();
   const mem = S.state.memorial;
   return `<div class="screen">
-    <div class="topbar"><div class="chat-title"><b>${esc(S.state.chat?.title)}</b></div></div>
+    <div class="topbar">${backBtn()}</div>
     ${pairInviteCard()}
     <div class="card pet-stage box-stage">
       <div class="pet-wrap rustle" data-a="openBox">${catPic({ status: 'egg', look: S.boxLook }, { size: 220, warmers: 0 })}</div>
@@ -365,7 +372,7 @@ function eggScreen() {
   const invite = pairInviteCard();
   S.jump = false;
   return `<div class="screen">
-    <div class="topbar"><div class="chat-title"><b>${esc(S.state.chat?.title)}</b></div></div>
+    <div class="topbar">${backBtn()}</div>
     ${invite}
     <div class="card pet-stage">
       <div class="pet-wrap ${jump}" data-a="poke">${catPic({ ...pet, status: 'alive', stage: 1, mood: 70 }, { size: 210 })}</div>
@@ -390,7 +397,7 @@ function mainScreen() {
   const body = { pet: petTab, games: gamesTab, fair: fairTab, shop: shopTab }[S.tab]();
   const tabs = [['pet', '🐈', 'Кошка'], ['games', '🎮', 'Игры'], ['fair', '🏆', 'Выставка'], ['shop', '🛍️', 'Магазин']];
   return `<div class="screen${S.tab === 'pet' ? ' live-screen' : ''}">
-    <div class="topbar"><div class="chat-title"><span data-a="switchChat">⇄ </span><b>${esc(S.state.chat?.title)}</b></div><div class="row" style="gap:6px;align-items:center"><button class="wish-btn" data-a="wish">💡 Идея</button><button class="sound-btn" data-a="toggleSound" title="Звук">${sound.on ? '🔊' : '🔇'}</button><div class="coins">🪙 ${S.state.pet.coins}</div></div></div>
+    <div class="topbar">${backBtn(S.state.me?.canNameHouse && !S.state.chat?.house ? '<i class="house-dot" title="Можно назвать дом"></i>' : '')}<div class="row" style="gap:6px;align-items:center"><button class="wish-btn" data-a="wish">💡 Идея</button><button class="sound-btn" data-a="toggleSound" title="Звук">${sound.on ? '🔊' : '🔇'}</button><div class="coins">🪙 ${S.state.pet.coins}</div></div></div>
     ${body}
   </div>
   <nav class="tabbar">${tabs.map(([k, e, t]) => `<button class="tab ${S.tab === k ? 'on' : ''}" data-a="tab" data-v="${k}"><span class="em">${e}</span>${t}</button>`).join('')}</nav>`;
@@ -537,36 +544,94 @@ function topRow(r) {
   const [name, tag] = r.cat.split(' · ');
   const pic = r.pet ? catPic({ ...r.pet, mood: 80, sleeping: false }, { size: 30, animate: false }) : '🐾';
   return `<li class="${r.chat_id === S.chat ? 'me' : ''}"><span class="pos">${['🥇', '🥈', '🥉'][r.rank - 1] || r.rank}</span><span class="lb-pic">${pic}</span>`
-    + `<span class="name">${esc(name)}${tag || r.title ? `<span class="lb-sub">${esc([tag, r.title].filter(Boolean).join(' · '))}</span>` : ''}</span><span class="muted">👥${r.players}</span><span class="sc">${r.score}</span></li>`;
+    + `<span class="name">${esc(name)}${tag || r.house || r.title ? `<span class="lb-sub">${esc([tag, r.house ? `из дома «${r.house}»` : r.title].filter(Boolean).join(' · '))}</span>` : ''}</span><span class="muted">👥${r.players}</span><span class="sc">${r.score}</span></li>`;
 }
 
 const MEDAL_ICON = { cup: '🏆', week2: '🥈', week3: '🥉', gold: '🥇', silver: '🥈', bronze: '🥉', beauty: '✨', fitness: '🐾', joy: '😸', friendship: '💞', people: '❤️' };
+
+// Every category is a button to the place where it grows.
+const FAIR_CARDS = {
+  beauty: { cls: 'pink', go: 'Нарядить', act: 'data-a="fairGo" data-v="shop:wear"' },
+  fitness: { cls: 'orange', go: 'Играть', act: 'data-a="fairGo" data-v="games"' },
+  joy: { cls: 'violet', go: 'Порадовать', act: 'data-a="fairGo" data-v="pet"' },
+  friendship: { cls: 'blue', go: 'Позвать своих', act: 'data-a="shareCare"' },
+};
+const pointsWord = (n) => (n % 10 === 1 && n % 100 !== 11 ? 'очко' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'очка' : 'очков');
+
+/** Scores 0..100 become points out of the category's weight; whole numbers that add up to the rounded total. */
+function fairPoints(scores) {
+  const rows = Object.keys(FAIR_CATEGORIES).map((k) => {
+    const max = Math.round(FAIR_WEIGHTS[k] * 100), exact = scores[k] * FAIR_WEIGHTS[k];
+    return { k, max, exact, pts: Math.floor(exact) };
+  });
+  const total = Math.round(scores.total);
+  let rest = total - rows.reduce((a, r) => a + r.pts, 0);
+  for (const r of [...rows].sort((a, b) => (b.exact - b.pts) - (a.exact - a.pts))) if (rest > 0 && r.pts < r.max) { r.pts++; rest--; }
+  return { rows, total };
+}
+
+function clockCells(ms) {
+  const s = Math.max(0, Math.floor(ms / 1000)), two = (n) => String(n).padStart(2, '0');
+  return [[Math.floor(s / 86400), 'дн'], [two(Math.floor(s / 3600) % 24), 'час'], [two(Math.floor(s / 60) % 60), 'мин'], [two(s % 60), 'сек']]
+    .map(([n, t]) => `<span><b>${n}</b>${t}</span>`).join('');
+}
+setInterval(() => { const el = document.querySelector('.fair-clock'); if (el && !document.hidden) el.innerHTML = clockCells(Number(el.dataset.ends) - Date.now()); }, 1000);
+
+function fairScore(f) {
+  const { rows, total } = fairPoints(f.preview);
+  const mostLeft = Math.max(...rows.map(({ max, pts }) => max - pts));
+  return `<div class="card fair-score">
+    <div class="row between"><h3>⚡ Очки</h3><div class="fair-sum"><b>${total}</b> / 100</div></div>
+    ${rows.map(({ k, max, pts }) => {
+      const { cls, go, act } = FAIR_CARDS[k];
+      const { emoji, name } = FAIR_CATEGORIES[k];
+      const tip = mostLeft > 0 && max - pts === mostLeft ? `<span class="tip">до +${mostLeft}</span>` : '';
+      return `<button class="fair-cat ${cls}" ${act}>
+        <span class="ring" aria-hidden="true" style="--fill:${pts / max}turn">${emoji}</span>
+        <span class="info"><span class="nm">${name}</span><span class="go">${go} ›${tip}</span></span>
+        <span class="pts"><b>${pts}</b> / ${max}</span>
+      </button>`;
+    }).join('')}
+  </div>`;
+}
+
+/** Only the head: the still picture framed closer. */
+const catFace = (pet) => catPic({ ...petData(pet), sleeping: false }, { animate: false }).replace(/viewBox="-200 -340 400 370"/, 'viewBox="-125 -350 250 250"');
 
 function fairTab() {
   const f = S.fair;
   if (!f) { loadFair(); return `<div class="card center muted">Загрузка выставки...</div>`; }
   const pet = S.state.pet;
-  const mIdx = Number(f.month.split('-')[1]) - 1;
+  const [year, month] = f.month.split('-').map(Number);
   const prevIdx = Number(f.prevMonth.split('-')[1]) - 1;
-  const cats = Object.entries(FAIR_CATEGORIES);
+  const monthMs = new Date(year, month, 0).getDate() * 86400000;
+  const gone = Math.min(100, Math.max(0, 100 - (f.endsAt - Date.now()) / monthMs * 100));
+  const gap = Math.max(1, Math.ceil(f.gapUp || 0));
+  const status = !f.registered ? `<div class="big">Ждём вас!</div><div class="sub">Соперников: ${f.participants}</div>`
+    : f.place ? `<div class="sub">Сейчас</div><div class="big">${f.place}-е из ${f.participants}</div><div class="sub">${f.place > 1 ? `Ещё ${gap} ${pointsWord(gap)}, и вы ${f.place - 1}-е` : f.participants > 1 ? 'Впереди всех! Держитесь 🔥' : 'Пока без соперников'}</div>`
+      : `<div class="big">В игре</div><div class="sub">Участников: ${f.participants}</div>`;
   return `
-  <div class="hero fair"><h2>🏆 Кошачья выставка ${MONTHS_GEN[mIdx]}</h2>
-    <div class="muted">Итоги через ${fmtLeft(f.endsAt - Date.now())} · участников: ${f.participants}</div>
-    ${f.registered ? `<div style="margin-top:10px;font-weight:800">✅ ${esc(pet.name)} участвует${f.place ? ` · сейчас ${f.place} место` : ''}</div>` : `<button class="btn secondary block" style="margin-top:12px" data-a="fairRegister">📝 Заявка на выставку · ${esc(pet.name)}</button>`}
+  <div class="hero fair">
+    <div class="row between"><h2>Выставка ${MONTHS_GEN[month - 1]}</h2><span class="fair-live">Идёт</span></div>
+    <div class="fair-now"><div class="fair-pic">${catFace(pet)}</div><div>${status}</div></div>
+    <div class="fair-final"><span>До финала</span><div class="fair-clock" data-ends="${f.endsAt}">${clockCells(f.endsAt - Date.now())}</div></div>
+    <div class="fair-track"><i style="width:${gone}%"></i><em style="left:${gone}%">🐾</em><strong>🏆</strong></div>
+    ${f.registered ? '' : '<button class="btn secondary block" style="margin-top:16px" data-a="fairRegister">🏆 Участвовать</button>'}
   </div>
-  ${f.preview ? `<div class="card"><h3>📋 Оценки жюри (сейчас)</h3>${cats.map(([k, c]) => `<div class="cat"><div class="lbl"><span>${c.emoji} ${c.name} <span class="muted">×${FAIR_WEIGHTS[k] * 100}%</span></span><span>${f.preview[k]}</span></div>${bar(f.preview[k], 'linear-gradient(90deg,#ff9f43,#ff4d8d)')}<div class="desc">${c.desc}</div></div>`).join('')}
-    <div class="row between" style="margin-top:8px;font-weight:900;font-size:18px"><span>⭐ Итоговый балл</span><span>${f.preview.total}</span></div></div>` : ''}
-  <div class="card"><h3>❤️ Кто милее?</h3>
-    <p class="muted" style="margin:-4px 0 10px">Выбирай кошек других чатов — это и есть народная оценка внешнего вида. +1 🪙 в копилку за голос. Сегодня: ${f.votesToday}/${f.votesMax}</p>
+  ${f.preview ? fairScore(f) : ''}
+  <div class="card"><div class="row between" style="margin-bottom:10px"><h3 style="margin:0">❤️ Кто милее?</h3><span class="muted">голос = +1 🪙 · ${f.votesToday}/${f.votesMax}</span></div>
     ${voteBlock()}
   </div>
-  ${f.podium.length ? `<div class="card"><h3>🏅 Победители выставки ${MONTHS_GEN[prevIdx]}</h3>
+  ${f.podium.length ? `<div class="card"><h3>🏅 Победители ${MONTHS_GEN[prevIdx]}</h3>
     <div class="podium">${[1, 0, 2].map((i) => f.podium[i]).map((r, j) => r ? `<div class="p">${catPic({ look: r.look, stage: 3, mood: 90 }, { size: 74, animate: false })}<b>${esc(r.pet_name)}</b><span class="muted">${r.total}</span><div class="step" style="height:${[46, 64, 34][j]}px;background:${['#c0c0c0', '#ffc300', '#cd7f32'][j]}">${[2, 1, 3][j]}</div></div>` : '<div></div>').join('')}</div>
-    ${f.myLast ? `<p style="margin:12px 0 0;font-weight:700">Ваш результат: ${f.myLast.rank} место · ${f.myLast.total} баллов</p>${JSON.parse(f.myLast.awards || '[]').map((a) => `<span class="medal">${esc(a.label)}</span>`).join(' ')}` : ''}
+    ${f.myLast ? `<p style="margin:12px 0 0;font-weight:700">Вы: ${f.myLast.rank} место · ${f.myLast.total}</p>${JSON.parse(f.myLast.awards || '[]').map((a) => `<span class="medal">${esc(a.label)}</span>`).join(' ')}` : ''}
   </div>` : ''}
-  <div class="card"><h3>📖 Как проходит выставка</h3>
-    <p class="muted" style="margin:0">Весь месяц: записывайтесь и голосуйте в «Кто милее?». 1-го числа следующего месяца жюри подводит итоги по 4 категориям.<br><br>
-    🥇🥈🥉 Топ-3 по итоговому баллу — медали и 1000/600/400 🪙<br>✨🐾😸💞 Лучший в каждой категории — свой титул и 250 🪙<br>❤️ «Народный любимец» — лидер голосования<br>Каждый участник получает 50 🪙. Медали навсегда остаются у кошки.</p></div>`;
+  <div class="card"><div class="row between" style="margin-bottom:10px"><h3 style="margin:0">🎁 Призы, 🪙</h3><span class="muted">итоги 1-го числа</span></div>
+    <div class="prizes">${[['🥇', 1000], ['🥈', 600], ['🥉', 400]].map(([e, n]) => `<div><span>${e}</span><b>${n}</b></div>`).join('')}</div>
+    <div class="prize-row"><span>✨ 🐾 😸 💞 Лучшие в категории</span><b>по 250</b></div>
+    <div class="prize-row"><span>❤️ Народный любимец</span><b>250</b></div>
+    <div class="prize-row"><span>🐈 Каждому участнику</span><b>50</b></div>
+    <p class="muted" style="margin:8px 0 0">Медали остаются у {кота|кошки} навсегда</p></div>`;
 }
 
 function voteBlock() {
@@ -576,7 +641,7 @@ function voteBlock() {
   if (!p.pair && p.allVoted) return '<p class="center">Ты оценил(а) все пары кошек ✨ Новые появятся, когда на выставку запишутся ещё кошки.</p>';
   if (!p.pair) return `<p class="muted center">Пока мало участников из других чатов. Позовите друзей завести кошек! 🐈</p><button class="btn secondary block" data-a="shareFair">📣 Пригласить</button>`;
   if (S.fair.votesToday >= S.fair.votesMax) return '<p class="center">На сегодня голоса закончились — возвращайся завтра! 💤</p>';
-  return `<div class="vote">${p.pair.map((c) => `<button class="vote-card" data-a="vote" data-v="${c.chat_id}">${catPic({ ...c, status: 'alive', sleeping: false }, { size: 120, animate: false })}<span class="vn">${esc(c.name)}</span><span class="vc">${esc(breedInfo(c.breed).title)}${(c.medals || []).length ? ` · ${c.medals.map((m) => MEDAL_ICON[m.type] || '🏅').slice(-6).join('')}` : ''}</span></button>`).join('')}</div>`;
+  return `<div class="vote"><span class="vs">VS</span>${p.pair.map((c) => `<button class="vote-card" data-a="vote" data-v="${c.chat_id}">${catPic({ ...c, status: 'alive', sleeping: false }, { size: 120, animate: false })}<span class="vn">${esc(c.name)}</span><span class="vc">${esc(breedInfo(c.breed).title)}${(c.medals || []).length ? ` · ${c.medals.map((m) => MEDAL_ICON[m.type] || '🏅').slice(-6).join('')}` : ''}</span></button>`).join('')}</div>`;
 }
 
 function ownedInfo(pet, id, it) {
@@ -662,13 +727,33 @@ const handlers = {
       toy: async (toy) => after(await api('/api/toy', { chat: S.chat, toy })),
       ...(DEV ? { devToys: async () => after(await api('/api/dev/v3toys', { chat: S.chat })) } : { devLooks: false }),
     };
-    openSheet('<div data-wd-preview></div>', el => { clearWardrobePreview = mountWardrobePreview(el.firstElementChild, petData(pet), closeSheet, actions); });
+    openSheet('<div data-wd-preview></div>', el => {
+      el.classList.add('tall'); // the fitting room takes almost the whole screen: room for the things
+      clearWardrobePreview = mountWardrobePreview(el.firstElementChild, petData(pet), closeSheet, actions);
+    });
     document.querySelector('#sheet .sheet-body').scrollTop = 0;
   }),
   pickChat: (v) => guarded(async () => { S.chat = Number(v); S.ctor = null; S.boxLook = null; S.tour = S.fair = S.pair = null; S.tab = 'pet'; await loadState(); }),
   openChannel: () => { const u = `https://t.me/${S.me.bot}?start=sub`; haptic(); u.startsWith('https://t.me/') && tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u, '_blank'); },
   toggleSound: () => { sound.on = !sound.on; haptic(); render(); toast(sound.on ? '🔊 Звук включён' : '🔇 Без звука'); },
   switchChat: () => { S.chat = null; S.state = null; render(); },
+  // the heart of the home names the house: «Луна из дома «…»» in the top
+  nameHouse: (v) => {
+    const c = S.me.chats.find((x) => String(x.chat_id) === String(v));
+    if (!c) return;
+    openSheet(`<h3>🏠 Название дома</h3><p class="muted center" style="margin:-6px 0 10px">В топе кошек будет «${esc(c.pet_name || 'Кошка')} из дома «…»». Назвать может только сердце дома.</p>
+      <input class="name-input" id="houseName" maxlength="24" placeholder="Например: Тёплая лежанка" value="${esc(c.house || '')}">
+      <button class="btn block" style="margin-top:12px" data-x="ok">Сохранить</button>${c.house ? '<button class="btn secondary block" style="margin-top:8px" data-x="clear">Убрать название</button>' : ''}`, (el) => {
+      const inp = el.querySelector('#houseName'); setTimeout(() => inp.focus(), 50);
+      const save = (name) => guarded(async () => {
+        await api('/api/house', { chat: c.chat_id, name });
+        S.me = await api('/api/me');
+        closeSheet(); hapticN('success'); toast(name ? `🏠 Дом «${name}»` : 'Название убрано'); render();
+      });
+      el.querySelector('[data-x=ok]').onclick = () => save(inp.value.trim());
+      el.querySelector('[data-x=clear]')?.addEventListener('click', () => save(''));
+    });
+  },
   addToGroup: () => {
     const url = `https://t.me/${S.me.bot}?startgroup=cat`;
     if (!S.me.bot) return toast('Бот не запущен');
@@ -701,7 +786,13 @@ const handlers = {
     S.me = await api('/api/me');
     S.me.invite = null;
     S.chat = r.chat; S.tab = 'pet';
-    await loadState(); hapticN('success'); toast('💞 Теперь у вас общий котёнок!');
+    await loadState();
+    // the button said «Открыть коробку»: if nobody has opened it yet, open it now (the kitten jumps out)
+    if (S.state.chat?.kind === 'pair' && !S.state.pet) {
+      S.state = await api('/api/create', { chat: S.chat, random: true });
+      S.boxLook = null; S.jump = true; render(); rareToast(); catSfx.hatch();
+    }
+    hapticN('success'); toast('💞 Теперь у вас общий котёнок!');
   }),
   sharePair: async () => {
     // Telegram 8.0+: send a card with a button that opens the game right in the private chat
@@ -852,6 +943,8 @@ const handlers = {
   play: (game) => startGame(game),
   buy: (id) => guarded(async () => { const r = await api('/api/buy', { chat: S.chat, item: id }); S.state = r.state; hapticN('success'); toast(`Куплено: ${r.got} ✨`); render(); }),
   equip: (v) => guarded(async () => { const [id, on] = v.split('|'); S.state = { ...S.state, ...(await api('/api/equip', { chat: S.chat, item: id, on: on === '1' })) }; haptic(); render(); }),
+  fairGo: (v) => { const [tab, kind] = v.split(':'); if (kind) S.shopTab = kind; handlers.tab(tab); },
+  shareCare: () => share(g(S.state.pet.gender, `🐈 ${S.state.pet.name} на выставке! Зайди {его|её} погладить: чем больше нас, тем больше очков`)),
   fairRegister: () => guarded(async () => { S.fair = await api('/api/fair/register', { chat: S.chat }); hapticN('success'); toast('Записаны на выставку! 🏆'); render(); }),
   vote: (v, el) => guarded(async () => {
     el.classList.add('win'); haptic('medium');

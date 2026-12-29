@@ -20,13 +20,13 @@
   inset: calc(var(--safe) + 2.2cqw) 4cqw auto;
   margin: 0;
 }
-.live-screen .chat-title, .live-screen .coins, .live-screen .sound-btn, .live-screen .wish-btn,
+.live-screen .chat-back, .live-screen .coins, .live-screen .sound-btn, .live-screen .wish-btn,
 .room-identity, .room-clock, .room-speech {
   background: var(--cream);
   box-shadow: var(--pill);
   border-radius: 10cqw;
 }
-.live-screen .chat-title, .live-screen .coins, .live-screen .sound-btn, .live-screen .wish-btn {
+.live-screen .chat-back, .live-screen .coins, .live-screen .sound-btn, .live-screen .wish-btn {
   height: 9cqw;
   font-size: 3.6cqw;
   line-height: 9cqw;
@@ -34,9 +34,11 @@
 }
 .live-screen .coins { background: #fff3c4 }
 .live-screen .wish-btn { font-family: inherit; font-weight: 800; color: var(--ink) }
-.live-screen .chat-title { padding-left: 0 }
-.live-screen .chat-title span { padding: 2cqw; font-weight: 900; cursor: pointer; color: #bc5360 }
-.live-screen .chat-title b { color: var(--ink) }
+/* over the room the back button is a pill like its neighbours; the tap area stays 44 px tall */
+.live-screen .chat-back { position: relative; min-height: 0; border: 0; gap: 1.5cqw; padding: 0 3cqw 0 1cqw; font-weight: 900; color: var(--ink) }
+.live-screen .chat-back::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 44px; translate: 0 -50% }
+.live-screen .chat-back:active { transform: translateY(.5cqw); box-shadow: var(--pill) }
+.live-screen .chat-back .cb-ic { width: 7cqw; height: 7cqw; padding: 1.5cqw; border-radius: 50% }
 .live-screen .sound-btn { width: 9cqw; padding: 0; font-size: 4.4cqw }
 .room-stage {
   --base-height: clamp(126cqw, calc(100svh - var(--tabbar) - 40cqw - var(--safe) - env(safe-area-inset-bottom)), 146cqw);
