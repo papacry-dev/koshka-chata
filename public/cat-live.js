@@ -1,6 +1,7 @@
 import { visibleGear, piece, isDressed, gearScale, frontGear, tailoring, sleeve, stitchSleeve, v2Key, wrapCollar } from './wardrobe-v2/render.js';
 // The live cat has no dependency on the room or the DOM until mountCat().
 import { BREEDS, LOOK } from './shared.js';
+import { moveFrame, planReturn, rootStyle, STEPS } from './cat-moves.js';
 
 export const REACTIONS = {
   feed: { pose: 'eat', duration: 2350 },
@@ -8,8 +9,11 @@ export const REACTIONS = {
   pet: { pose: 'pet', duration: 2600 },
   litter: { pose: 'litter', duration: 2350 },
 };
+// Poses of her own moves (cat-moves.js): a trot, a stretch with a yawn, washing, a squat before and
+// after a jump, the jump itself, lying on her back. poseFor() never picks them.
+export const MOVE_POSES = ['walk', 'stretch', 'wash', 'crouch', 'leap', 'roll'];
 export const POSES = ['idle', 'happy', 'hungry', 'sad', 'sick', 'sleep', 'want',
-  ...Object.values(REACTIONS).map(r => r.pose)];
+  ...Object.values(REACTIONS).map(r => r.pose), ...MOVE_POSES];
 
 export function poseFor(pet, action) {
   if (pet.sleeping) return 'sleep';
@@ -499,28 +503,41 @@ const pose = (x,y,a=0,sx=1,sy=sx) =>
 // written to the mounted SVG. No string parsing or layout reads per frame.
 function draw(cat, weight, motion, set) {
   const { l, head, height, width, scale } = cat;
-  const { t=0, elapsed=0, blink=0, twitch=0, aimX=0, aimY=0, rub=.7, moving=false } = motion;
+  const { t=0, elapsed=0, blink=0, twitch=0, aimX=0, aimY=0, rub=.7, moving=false, dir=-1 } = motion;
   const tr = (key,value) => set(key,'transform',value);
   const show = (key,visible) => set(key,'visibility',visible?'visible':'hidden');
   const { idle, happy, hungry, sleep, play, pet, eat, sad, sick, want, litter } = weight;
+  const { walk=0, stretch=0, wash=0, crouch=0, leap=0, roll=0 } = weight;
   const f = +moving;
   const sway = f*sin(t*2);
   const breath = f*sin(t*2.85);
   const reach = .5 + .5*f*cos(elapsed*2*Math.PI/1.34);
   const bob = f*cos(t*6.4);
   const nibble = f*sin(t*10);
+  // Her own moves run on the time since the pose began; a still picture shows a telling moment.
+  const ramp = (x,a,b) => clamp((x-a)/(b-a));
+  const stride = moving ? sin(elapsed*2*Math.PI*STEPS) : .85; // +1 the left paw is up, -1 the right
+  const hop = Math.abs(stride);
+  const bow = (moving ? ramp(elapsed,0,.55)*(1-ramp(elapsed,1.7,2.3)) : 1)*stretch; // front down, tail up
+  const yawn = (moving ? ramp(elapsed,1,1.35)*(1-ramp(elapsed,2.05,2.45)) : .75)*stretch;
+  // Washing: lick the paw, wipe it twice up over the cheek to the ear, lick again.
+  const wiping = moving ? sin(Math.PI*ramp(elapsed,.9,1.9)) + sin(Math.PI*ramp(elapsed,2,3)) : 0;
+  const wipe = wiping*wash, lick = wash*(1-Math.min(1,1.6*wiping));
+  const pedal = f*sin(elapsed*9)*roll; // paws in the air, pedalling
   const down = hungry+sad+sick;
   const follow = idle+.55*play+.25*hungry+want+happy;
-  const gx = clamp(aimX*follow + .87*play - .76*hungry - .45*eat + .11*sway*idle,-1,1);
-  const gy = clamp(aimY*follow + .94*play + .28*hungry + eat + .64*sad - .46*want,-1,1);
-  const hx = gx*6 + pet*rub*27 - sleep*36 + play*(22+reach*7) - hungry*18 - eat*61 + sick*9;
+  const gx = clamp(aimX*follow + .87*play - .76*hungry - .45*eat + .11*sway*idle + .85*dir*walk,-1,1);
+  const gy = clamp(aimY*follow + .94*play + .28*hungry + eat + .64*sad - .46*want + .5*crouch - .5*leap,-1,1);
+  const hx = gx*6 + pet*rub*27 - sleep*36 + play*(22+reach*7) - hungry*18 - eat*61 + sick*9 + 9*dir*walk - 7*wash;
   const baseY = -85*head - 95*height;
   const hy = baseY + gy*4 + 2*breath - happy*(6+bob*3) + down*26 + sick*12 - want*8 +
-    sleep*(-78-baseY) + play*(23+reach*14) - pet*(5+4*sway) + eat*(-83-baseY+nibble*5) - litter*(12+bob*5);
+    sleep*(-78-baseY) + play*(23+reach*14) - pet*(5+4*sway) + eat*(-83-baseY+nibble*5) - litter*(12+bob*5) -
+    walk*(6+7*hop) + 22*crouch - 10*leap + 64*bow - 8*yawn + wash*(8+5*wipe) - 6*roll;
   const tilt = gx*4+idle*(-3+1.7*sway) + pet*(-14*rub+3*breath) + happy*4 + litter*6 +
-    want*(-7+2*sway) - sleep*11 + hungry*(-9+2*sway) + sad*7 + sick*13 + play*(10+reach*4) - 6*eat;
+    want*(-7+2*sway) - sleep*11 + hungry*(-9+2*sway) + sad*7 + sick*13 + play*(10+reach*4) - 6*eat +
+    walk*(7*dir+4*stride) - 6*yawn - 13*wash - 7*wipe + roll*(9+6*pedal);
   const open = .52*idle + .77*happy + .91*litter + .36*play + hungry*(.93+.14*bob) +
-    eat*clamp(.28+nibble) + .17*pet + want*(.83+.16*bob);
+    eat*clamp(.28+nibble) + .17*pet + want*(.83+.16*bob) + .3*walk + .25*leap + 1.6*yawn + .42*lick + .85*roll;
   const hs = head*(1-.14*sleep-.11*eat);
   tr('head',pose(hx,hy,tilt,hs,hs*(1-.04*sleep)));
   tr('features',pose(gx*4.5,gy*3.6+down*2-pet*3));
@@ -536,11 +553,12 @@ function draw(cat, weight, motion, set) {
     tr('neck',pose(0,COLLAR_Y+NECK_DROP*(1-tuck)-squash*COLLAR_Y,0,band,squash));
   } else if (cat.wardrobe && cat.equipped.chest) tr('neck',pose(6*tuck,17*tuck,0,1-.09*tuck,1-.38*tuck));
   else tr('neck',pose(0,32*tuck,0,1-.3*tuck,1-.54*tuck));
-  const closure = clamp(sleep + pet + litter + .46*sick + .15*sad + blink);
+  const closure = clamp(sleep + pet + litter + .46*sick + .15*sad + blink + wash + .35*bow + yawn);
   const shut = closure > .86;
   for (let i=0;i<2;i++) {
     const s = i ? 1 : -1;
-    tr('ear'+s,`rotate(${number(-10*down-17*sleep-10*pet+4*happy+s*4*play+(i ? -.34 : 1)*twitch)} -70 -43)`);
+    tr('ear'+s,`rotate(${number(-10*down-17*sleep-10*pet+4*happy+s*4*play+(i ? -.34 : 1)*twitch +
+      3*walk-9*crouch-15*leap-6*bow-14*yawn-6*wash-30*roll)} -70 -43)`);
     show('blink'+i,!shut);
     show('lid'+i,shut);
     if (shut) {
@@ -549,7 +567,7 @@ function draw(cat, weight, motion, set) {
       set('lashes'+i,'d',lid);
     } else {
       tr('blink'+i,pose(0,closure*3,0,1,1-closure));
-      tr('pupil'+i,pose(gx*4.1,gy*3.1,0,1+.08*down+.04*play+.15*want,1));
+      tr('pupil'+i,pose(gx*4.1,gy*3.1,0,1+.08*down+.04*play+.15*want+.14*crouch+.1*leap+.12*roll,1));
     }
     tr('brow'+i,`translate(0 ${number(-6*down+5*sleep+3*play-5*want+s*1.2)}) rotate(${number(s*(down*30-play*24+4))} 0 -44)`);
   }
@@ -560,28 +578,37 @@ function draw(cat, weight, motion, set) {
   function foreleg(s) {
     const wave = s < 0 ? litter + want*.68 + happy*(.48+.11*sway) : 0;
     const ask = s < 0 ? want : 0, bat = s > 0 ? play : 0;
-    const x = s*24*width - 24*sleep + bat*(54+reach*25) - 31*wave - 12*eat - 14*ask;
-    const y = -4*sleep - (43+9*bob)*wave - (31-reach*32)*bat - (52+5*bob)*ask;
+    // Washing, the left paw goes up to the mouth with the forearm hanging below it (turned over),
+    // then wipes up the cheek: the paw's place is taken from the head of this very frame.
+    const groom = s < 0 ? wash : 0, swipe = s < 0 ? wipe : 0;
+    const step = walk*Math.max(0,-s*stride);
+    const x = s*24*width - 24*sleep + bat*(54+reach*25) - 31*wave - 12*eat - 14*ask +
+      dir*10*step + s*(5*crouch+16*bow) + groom*(hx-15*hs-s*24*width) - 21*swipe*hs;
+    const y = -4*sleep - (43+9*bob)*wave - (31-reach*32)*bat - (52+5*bob)*ask -
+      24*step - 26*leap - 8*roll + groom*(hy+38*hs) - 44*swipe*hs;
     return {
-      x:number(x), y:number(y), angle:number(29*wave-bat*41+18*ask),
-      sx:number(1+sleep*.12), sy:number(height*(1-.4*sleep-.17*eat)),
+      x:number(x), y:number(y),
+      angle:number(29*wave-bat*41+18*ask - s*(12*leap+15*bow) + 10*s*pedal + groom*190 - 16*swipe),
+      sx:number(1+sleep*.12),
+      sy:number(height*(1-.4*sleep-.17*eat)*(1-.18*crouch-.3*bow-.25*roll-.3*groom+.55*swipe)),
       px:number(1+.16*wave), py:number((1+.45*wave+.15*bat)/height),
-      lift:s<0 ? Math.min(1,wave+.32*ask) : 0, wave, ask, bat, reach,
+      lift:s<0 ? Math.min(1,wave+.32*(ask+groom)) : 0, wave, ask:ask+groom, bat, reach, groom,
     };
   }
   const left=foreleg(-1), right=foreleg(1);
   // Remove translations shared with feeding and sleep before transferring load.
-  const liftUp=cat.cut ? Math.max(0, -left.y-4*sleep)/81 : 0;
+  // A paw raised higher than asking (washing) or both paws up (a jump) lift the suit no further.
+  const liftUp=cat.cut ? Math.min(1.15, Math.max(0, -left.y-4*sleep)/81) : 0;
   const reachOut=cat.cut ? Math.max(0, right.x-24*width+24*sleep+12*eat-54*play)/25 : 0;
-  const reachUp=cat.cut ? Math.max(0, -right.y-4*sleep)/31 : 0;
+  const reachUp=cat.cut ? Math.min(1, Math.max(0, -right.y-4*sleep)/31) : 0;
   const lean=cat.cut ? play : 0;
   const impulse=liftUp + .46*reachUp;
-  const dy=-1.75*impulse;
+  const dy=-1.75*impulse - walk*(4+7*hop);
   const dx=32*sleep+9*play+pet*8*rub - 6.6*liftUp + 6.5*reachOut - 2*reachUp;
-  const turn=-7*sleep+play*5-6*eat + 3.1*liftUp + 1.8*reachOut - 4.4*reachUp;
-  const span=width*(1+sleep*.36+eat*.13+.012*breath+.023*lean+.022*liftUp);
+  const turn=-7*sleep+play*5-6*eat + 3.1*liftUp + 1.8*reachOut - 4.4*reachUp + walk*(4*stride+3*dir);
+  const span=width*(1+sleep*.36+eat*.13+.012*breath+.023*lean+.022*liftUp)*(1+.07*crouch-.06*leap+.16*bow+.1*roll);
   const bodyScale=height*(1-.32*sleep-.31*eat-.16*play+.075*(happy+litter)-breath*.024
-    +.057*liftUp+.039*reachUp-.017*reachOut);
+    +.057*liftUp+.039*reachUp-.017*reachOut)*(1-.18*crouch+.1*leap-.3*bow-.16*roll+.04*walk*hop);
   tr('body',pose(dx,dy,turn,span,bodyScale));
   let jersey;
   if (cat.wardrobe) {
@@ -608,19 +635,21 @@ function draw(cat, weight, motion, set) {
     const {x,y,angle,sx,sy,px,py,wave}=limb;
     tr('leg'+s,pose(x,y,angle,sx,sy));
     tr('paw'+s,pose(0,0,0,px,py));
-    show('pads'+s,wave>.32);
+    show('pads'+s,wave>.32 || limb.groom>.5 || roll>.5);
     if (cat.cut) stitchSleeve(cat.cut,s,limb,jersey,set);
   }
   tr('target',pose(hx*.25,0,0,width*(1+.5*sleep),bodyScale));
-  tr('shadow',pose(5+sleep*15,0,0,width*(1+.46*sleep),1));
+  // In the air the shadow stays small; on her back it would hang over her paws, so it goes.
+  const ground = (1-.45*leap)*(1-roll);
+  tr('shadow',pose(5+sleep*15,0,0,width*(1+.46*sleep)*ground,ground));
   const curlLow = cat.wardrobe && (cat.equipped.body || cat.equipped.back) ? sleep : 0;
   tr('tail',pose(10*curlLow,0,0,Math.min(1,1.02/scale)*(1-.12*curlLow),1-.20*curlLow));
   // Progressively later phases towards the tip produce a travelling flick.
   const tempo = t*2.25;
   const lower = 4*sin(tempo);
   const mid = 9*sin(tempo-.66) + happy*9;
-  const tip = 12*sin(tempo-1.23) + 5*sin(t*4.8)*pet;
-  const lift = 26*play + 9*happy;
+  const tip = 12*sin(tempo-1.23) + 5*sin(t*4.8)*pet + 18*walk*stride + 10*pedal;
+  const lift = 26*play + 9*happy + 10*walk - 10*crouch - 18*leap + 46*bow - 14*roll;
   const up = [49,-29, 107,-14, 151+lower,-37, 139+lower,-89,
     133+mid,-118-lift, 151+tip,-161-lift, 161+tip,-137-lift+mid];
   const curled = l.tail === 'short' ? [55,-63, 87,-69, 114,-48, 101,-31, 95,-25, 84,-20, 76,-21] : [66,-63, 139,-85, 148,-20, 94,-10,
@@ -723,7 +752,7 @@ export function catSVG(pet, state = poseFor(pet), prefix = 'live', emo = pet.emo
   });
   if (E?.tweak) E.tweak(attrs, p);
   const front = state === 'sleep';
-  const ask = state === 'want'; // the begging paw is raised in front of the chin
+  const ask = state === 'want' || state === 'wash'; // the begging or washing paw is raised in front of the chin
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-200 -340 400 370"
     stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
     <defs>${paints(l,p)}
@@ -748,10 +777,13 @@ export function catSVG(pet, state = poseFor(pet), prefix = 'live', emo = pet.emo
     .replace(/data-part="([^"]+)"/g, (match, key) => match + Object.entries(attrs[key] || {}).map(([n, v]) => ` ${n}="${v}"`).join(''));
 }
 
-export function mountCat(host, pet, { onStroke, onError, prefix }) { // several cats on one page need different prefixes
+export function mountCat(host, pet, { onStroke, onError, prefix, onMove, onMoveEnd }) { // several cats on one page need different prefixes
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
-  let state = poseFor(pet);
+  let state = poseFor(pet), base = state;
   let emo = null;
+  // A move of her own (cat-moves.js): the plan and how far into it she is. It takes over the pose
+  // and carries the whole actor over the room: translate, rotate and scale about her paws.
+  let move = null;
   const weight = weights(state);
   const motion = { t: 0, elapsed: 0, rub: .7, aimX: 0, aimY: 0 };
   let cat, parts, appearance;
@@ -775,7 +807,7 @@ export function mountCat(host, pet, { onStroke, onError, prefix }) { // several 
     const before = weight.sleep > .72 ? parts.target : parts.body;
     if (parts.tail.nextElementSibling !== before) before.parentNode.insertBefore(parts.tail, before);
     // The palm and cuff can pass in front of the chin. The shoulder stays on the chest.
-    const paw = weight.want > .5 ? parts.target : parts.leg1;
+    const paw = weight.want + weight.wash > .5 ? parts.target : parts.leg1;
     if (parts['leg-1'].nextElementSibling !== paw) paw.parentNode.insertBefore(parts['leg-1'], paw);
   }
 
@@ -795,18 +827,51 @@ export function mountCat(host, pet, { onStroke, onError, prefix }) { // several 
       motion.moving = true;
       motion.elapsed += dt;
       const t = motion.t += dt;
-      const follow = t-lastPoint < 2.7;
-      motion.aimX = lerp(motion.aimX, follow ? aimX : 0, ease);
-      motion.aimY = lerp(motion.aimY, follow ? aimY : 0, ease);
+      const follow = t-lastPoint < 2.7, look = move?.frame?.look;
+      motion.aimX = lerp(motion.aimX, follow ? aimX : look ? look[0] : 0, ease);
+      motion.aimY = lerp(motion.aimY, follow ? aimY : look ? look[1] : 0, ease);
       motion.rub = lerp(motion.rub,lean,ease);
       if (t-blinkAt > .2) blinkAt = t+2.9+Math.random()*2.6;
       if (t-twitchAt > .32) twitchAt = t+3.3+Math.random()*3;
       motion.blink = sin(Math.PI*clamp((t-blinkAt)/.19))**1.2;
       const phase = Math.PI*clamp((t-twitchAt)/.29);
       motion.twitch = -16*sin(phase*2)*sin(phase);
-      try { paint(); } catch (error) { onError(error); return; }
+      try {
+        if (move) step(dt);
+        paint();
+      } catch (error) { onError(error); return; }
     }
     frame = requestAnimationFrame(tick);
+  }
+
+  // How tall she is from the paws to the top of the head, in the units of the SVG: rolling over turns round the middle.
+  const tall = () => (185*cat.head + 95*cat.height)*gearScale(cat);
+  function step(dt) {
+    move.t += dt;
+    const now = moveFrame(move.plan, move.t, tall());
+    setState(now.pose);
+    motion.dir = now.dir || motion.dir;
+    move.frame = now;
+    const style = rootStyle(now.root);
+    for (const key of ['translate', 'rotate', 'scale']) if (host.style[key] !== style[key]) host.style[key] = style[key];
+    onMove?.(now, move.plan.kind);
+    if (now.done) finish();
+  }
+  function finish() {
+    if (!move) return;
+    const { kind } = move.plan;
+    move = null;
+    for (const key of ['translate', 'rotate', 'scale']) host.style[key] = '';
+    setState(base);
+    onMove?.(null, kind);
+    onMoveEnd?.(kind);
+  }
+  function setState(next) {
+    if (next === state) return;
+    state = next;
+    // Finish the current reach during the blend out of play. Rewinding it
+    // made the wrist and the fabric snap on the first frame of a new action.
+    if (!cat?.cut || weight.play < .01) motion.elapsed = 0;
   }
 
   function syncMotion() {
@@ -814,6 +879,7 @@ export function mountCat(host, pet, { onStroke, onError, prefix }) { // several 
     last = null;
     if (destroyed || paused) return;
     if (reduce.matches) {
+      finish();
       Object.assign(weight, weights(state));
       Object.assign(motion, { moving:false, blink:0, twitch:0, aimX:0, aimY:0 });
       paint();
@@ -827,12 +893,8 @@ export function mountCat(host, pet, { onStroke, onError, prefix }) { // several 
     next = { ...next, emotion };
     emo = emotion;
     const key = JSON.stringify([next.look,next.breed,next.big,next.stage,next.branch,next.equipped,emotion]);
-    if (pose !== state) {
-      state = pose;
-      // Finish the current reach during the blend out of play. Rewinding it
-      // made the wrist and the fabric snap on the first frame of a new action.
-      if (!cat?.cut || weight.play < .01) motion.elapsed = 0;
-    }
+    base = pose;
+    if (!move) setState(pose);
     if (appearance !== key) {
       appearance = key;
       cat = model(next);
@@ -880,6 +942,7 @@ export function mountCat(host, pet, { onStroke, onError, prefix }) { // several 
   ];
   function destroy() {
     destroyed = true;
+    move = null;
     cancelAnimationFrame(frame);
     for (const [el,type,fn] of events) el.removeEventListener(type,fn,capture);
     host.replaceChildren();
@@ -899,5 +962,21 @@ export function mountCat(host, pet, { onStroke, onError, prefix }) { // several 
       if (paused) pointer = null;
       syncMotion();
     },
+    /** Play a plan from cat-moves.js. False when motion is reduced: she stays where she is. */
+    move(plan) {
+      if (destroyed || reduce.matches) return false;
+      move = { plan, t: 0, frame: null };
+      return true;
+    },
+    /** Something needs her: she hurries home from wherever the move took her, then takes the room's pose. */
+    stop() {
+      if (!move || move.plan.kind === 'return') return;
+      const at = move.frame?.root;
+      if (!at || Math.abs(at.x) + Math.abs(at.y) + Math.abs(at.r) < 1) return finish();
+      move = { plan: planReturn(move.frame), t: 0, frame: move.frame };
+    },
+    moving: () => !!move,
+    /** Her height from the paws to the tips of the ears, in the units of the SVG. */
+    height: () => tall() + 50*cat.head*gearScale(cat),
   };
 }
