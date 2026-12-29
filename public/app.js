@@ -266,9 +266,19 @@ function render(reaction, playedItem) {
   fitIdentity();
   document.querySelectorAll('[data-keep]').forEach((el) => { if (keep[el.dataset.keep]) el.scrollLeft = keep[el.dataset.keep]; });
   window.scrollTo(0, y);
+  fitTopbar();
   bind();
   clicker.sync();
 }
+
+/** The chat name in the back button matters more than the word «Идея»: when the name is cut, 💡 stays alone. */
+function fitTopbar() {
+  const bar = $app.querySelector('.topbar'), name = bar?.querySelector('.chat-back b');
+  if (!name || !bar.querySelector('.wish-word')) return;
+  bar.classList.remove('tight');
+  bar.classList.toggle('tight', name.scrollWidth > name.clientWidth + 1);
+}
+addEventListener('resize', fitTopbar);
 
 // event delegation: data-a="action" data-v="value"
 function bind(root = $app) {
@@ -433,7 +443,7 @@ function mainScreen() {
   const body = { pet: petTab, games: gamesTab, fair: fairTab, shop: shopTab }[S.tab]();
   const tabs = [['pet', '🐈', 'Кошка'], ['games', '🎮', 'Игры'], ['fair', '🏆', 'Выставка'], ['shop', '🛍️', 'Магазин']];
   return `<div class="screen${S.tab === 'pet' ? ' live-screen' : ''}">
-    <div class="topbar">${backBtn(S.state.me?.canNameHouse && !S.state.chat?.house ? '<i class="house-dot" title="Можно назвать дом"></i>' : '')}<div class="row" style="gap:6px;align-items:center"><button class="wish-btn" data-a="wish">💡 Идея</button><button class="sound-btn" data-a="toggleSound" title="Звук">${sound.on ? '🔊' : '🔇'}</button><div class="coins">🪙 ${S.state.pet.coins}</div></div></div>
+    <div class="topbar">${backBtn(S.state.me?.canNameHouse && !S.state.chat?.house ? '<i class="house-dot" title="Можно назвать дом"></i>' : '')}<div class="row" style="gap:6px;align-items:center"><button class="wish-btn" data-a="wish" aria-label="Идея">💡<span class="wish-word"> Идея</span></button><button class="sound-btn" data-a="toggleSound" title="Звук">${sound.on ? '🔊' : '🔇'}</button><div class="coins">🪙 ${S.state.pet.coins}</div></div></div>
     ${body}
   </div>
   <nav class="tabbar">${tabs.map(([k, e, t]) => `<button class="tab ${S.tab === k ? 'on' : ''}" data-a="tab" data-v="${k}"><span class="em">${e}</span>${t}</button>`).join('')}</nav>`;
@@ -644,7 +654,7 @@ function fairTab() {
   const gone = Math.min(100, Math.max(0, 100 - (f.endsAt - Date.now()) / monthMs * 100));
   const gap = Math.max(1, Math.ceil(f.gapUp || 0));
   const status = !f.registered ? `<div class="big">Ждём вас!</div><div class="sub">Соперников: ${f.participants}</div>`
-    : f.place ? `<div class="sub">Сейчас</div><div class="big">${f.place}-е из ${f.participants}</div><div class="sub">${f.place > 1 ? `Ещё ${gap} ${pointsWord(gap)}, и вы ${f.place - 1}-е` : f.participants > 1 ? 'Впереди всех! Держитесь 🔥' : 'Пока без соперников'}</div>`
+    : f.place ? `<div class="sub">Сейчас</div><div class="big">${f.place}-е <span class="of">из ${f.participants}</span></div><div class="sub">${f.place > 1 ? `Ещё ${gap} ${pointsWord(gap)}, и вы ${f.place - 1}-е` : f.participants > 1 ? 'Впереди всех! Держитесь 🔥' : 'Пока без соперников'}</div>`
       : `<div class="big">В игре</div><div class="sub">Участников: ${f.participants}</div>`;
   return `
   <div class="hero fair">

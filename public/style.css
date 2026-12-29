@@ -205,6 +205,19 @@ input { font: inherit; }
 .fair-cat .pts { font-size: 14px; }
 .fair-cat .pts b { font-size: 21px; }
 @media (max-width: 359px) {
+  /* 320 px: the title, the place and «До финала» each stay on one line */
+  .hero.fair { padding: 14px; }
+  .hero.fair .row { gap: 8px; }
+  .hero.fair h2 { font-size: 18px; }
+  .fair-live { gap: 4px; padding: 3px 7px; font-size: 11px; }
+  .fair-now { gap: 12px; margin: 12px 0; }
+  .fair-pic { width: 84px; height: 84px; border-radius: 21px; }
+  .fair-now .big { font-size: 28px; }
+  .fair-now .big .of { font-size: 18px; } /* «999-е из 999» fits one line */
+  .fair-now .sub { font-size: 13px; }
+  .fair-final { gap: 6px; font-size: 14px; }
+  .fair-clock { gap: 4px; }
+  .fair-clock span { min-width: 38px; }
   .fair-score { padding-inline: 12px; }
   .fair-cat { gap: 8px; }
   .fair-cat .ring { width: 36px; height: 36px; font-size: 20px; }
@@ -378,7 +391,10 @@ input { font: inherit; }
 .channel-btn { margin-top: 12px; font-size: 15px; }
 
 /* sound on/off */
-.wish-btn { background: #fff; border: 0; border-radius: 20px; padding: 6px 10px; font: inherit; font-size: 14px; font-weight: 800; color: var(--text); white-space: nowrap; cursor: pointer; }
+.wish-btn { position: relative; background: #fff; border: 0; border-radius: 20px; padding: 6px 10px; font: inherit; font-size: 14px; font-weight: 800; color: var(--text); white-space: nowrap; cursor: pointer; }
+/* the pill stays small, the tap area is 44 px; a cut chat name takes the word «Идея» away (fitTopbar in app.js) */
+.wish-btn::after { content: ""; position: absolute; inset: -8px -3px -8px -7px; }
+.topbar.tight .wish-word { display: none; }
 .sound-btn { background: none; border: 0; font-size: 20px; padding: 4px; cursor: pointer; line-height: 1; }
 .lb-cats li { padding: 6px 10px; }
 .lb .lb-pic { width: 34px; height: 32px; display: flex; align-items: center; justify-content: center; flex: none; }
