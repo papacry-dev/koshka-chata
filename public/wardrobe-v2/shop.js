@@ -4,7 +4,7 @@ import { mountCat } from '../cat-live.js';
 import { visibleGear, thumbnail } from './render.js';
 import { choices, categories } from './preview-data.js';
 import { LOOKS } from './looks.js';
-import { ITEMS } from '../shared.js';
+import { ITEMS, rewardLevel } from '../shared.js';
 
 // Price pictures instead of «мон.» and a black «★»: a gold coin and a Telegram-style gold star.
 const COIN='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="17" r="14" fill="#c8811c"/><circle cx="16" cy="15" r="14" fill="#ffc83a"/><circle cx="16" cy="15" r="10.5" fill="#ffdc6a" stroke="#e39b22" stroke-width="2"/><path d="M11 12.5c0-2 2.3-3.4 5-3.4s5 1.4 5 3.4" fill="none" stroke="#fff3b8" stroke-width="2.2" stroke-linecap="round"/><path d="M16 10.5v9" stroke="#d48a1d" stroke-width="2.6" stroke-linecap="round"/></svg>');
@@ -89,7 +89,7 @@ export function mountWardrobePreview(target,own,close,actions={}){
  const coinOf=c=>c==='coins'?COIN:STAR;
  // a price as a picture and a number
  const price=(n,currency)=>{const w=add('span','','price');const i=add('img');i.src=coinOf(currency);i.alt=currency==='coins'?'монет':'звёзд';w.append(String(n),i);return w};
- const priceOf=x=>!x.price?add('span','Игрушка'):price(x.price,x.currency);
+ const priceOf=x=>rewardLevel(x.id)?add('span','🏆 ур. '+rewardLevel(x.id),'price'):!x.price?add('span','Игрушка'):price(x.price,x.currency); // a level reward is not sold
  const image=x=>{
    const n=add('img');n.alt='';n.loading='lazy';
    n.src=x.slot==='toy'?new URL('./svg/toys/'+x.id+'.svg',import.meta.url).href:
@@ -206,6 +206,8 @@ export function mountWardrobePreview(target,own,close,actions={}){
      b.disabled=!worn&&blocked;
      b.onclick=()=>run(()=>actions.equip(x.id,!worn),worn?'Снято':'Надето');
      row.append(b);
+   }else if(rewardLevel(x.id)){
+     deal.append(add('div','Награда за '+rewardLevel(x.id)+'-й уровень тапов — её не купить. Тапайте кошку всем чатом!'));
    }else{
      const b=add('button','','buy');b.append('Купить за ',price(x.price,x.currency));b.setAttribute('aria-label','Купить за '+cost(x));
      const why=blocked?'Костюм закрывает это место':!art?'Рисунок не загрузился':x.currency==='coins'&&pet.coins<x.price?'Не хватает монет':'';

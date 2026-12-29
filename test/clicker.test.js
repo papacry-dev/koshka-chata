@@ -43,10 +43,11 @@ test('made-up numbers are refused and change nothing', () => {
 test('levels follow earned purrs, add power and survive spending', () => {
   const { game } = setup();
   CLICK_LEVELS.forEach((l, i) => { assert.equal(clickLevel(l.from), i + 1); if (i) assert.equal(clickLevel(l.from - 1), i); });
-  const up = game.tap(-1, 1, { n: 100 }, T).clicker;
-  assert.deepEqual([up.level, up.power, up.next], [2, 2, 500]);
+  rich(game, 42050);
+  const up = game.tap(-1, 1, { n: 50 }, T).clicker;
+  assert.deepEqual([up.level, up.power, up.next], [2, 2, 90500]);
   const after = game.clickUpgrade(-1, 1, 'paw', 0, T).clicker;
-  assert.deepEqual([after.level, after.power, after.purrs, after.total], [2, 3, 50, 100]);
+  assert.deepEqual([after.level, after.power, after.purrs, after.total], [2, 3, 42050, 42100]);
 });
 
 test('an upgrade costs what the person saw, or is refused', () => {
@@ -100,6 +101,7 @@ test('two people share the counter, not the energy; care, coins and the chat are
 
 test('a moved cat keeps its level but not the names of its former chat', () => {
   const { game } = setup();
+  rich(game, 42000);
   game.tap(-1, 1, { n: 100 }, T);
   game.upsertChat(-2, 'Другой');
   game.touchMember(-2, { id: 1, first_name: 'U1' });
@@ -178,15 +180,15 @@ test('purr stats are totals only and count cats by level', async () => {
   const s0 = purrStats(db);
   assert.equal(s0.cats, 0);
   assert.equal(s0.avg, 0);
-  for (const [i, total] of [[1, 50], [2, 150], [3, 3000]]) {
+  for (const [i, total] of [[1, 50], [2, 50000], [3, 100000]]) {
     db.prepare("INSERT INTO pets (chat_id, name, status, look, breed, created_at, updated_at) VALUES (?, 'А', 'alive', '{}', '', 0, 0)").run(-i);
     const id = db.prepare('SELECT id FROM pets WHERE chat_id = ?').get(-i).id;
     db.prepare('INSERT INTO clicker (pet_id, purrs, total, paw, stamina, motor, idle_at) VALUES (?, 0, ?, 0, 0, 0, 0)').run(id, total);
   }
   const s = purrStats(db);
   assert.equal(s.cats, 3);
-  assert.equal(s.avg, 1067);
-  assert.equal(s.max, 3000);
-  assert.deepEqual(s.levels.slice(0, 4), [1, 1, 0, 1]);
+  assert.equal(s.avg, 50017);
+  assert.equal(s.max, 100000);
+  assert.deepEqual(s.levels.slice(0, 4), [1, 1, 1, 0]);
   assert.ok(!JSON.stringify(s).includes('-1'), 'no chat ids');
 });

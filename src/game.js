@@ -5,7 +5,7 @@ import {
 } from './config.js';
 import {
   ITEMS, TRAITS, LIMITS, REWARDED_GAMES_PER_DAY, CARE_KINDS, BRANCHES, GAMES, FAIR_WEIGHTS,
-  sanitizeLook, randomLook, randomName, randomGender, isStockName, rollBreed, breedInfo, g, gameCoins, nextCoinStep, TRAIT_PERKS,
+  sanitizeLook, randomLook, randomName, randomGender, isStockName, rollBreed, breedInfo, g, gameCoins, nextCoinStep, TRAIT_PERKS, rewardLevel,
 } from '../public/shared.js';
 
 import { GameError, fail, clamp, pick, isPairId } from './util.js';
@@ -561,6 +561,7 @@ export class Game {
   checkBuyable(pet, itemId, currency) {
     const item = itemOf(itemId);
     if (!item || !item.price) fail('Это не продаётся');
+    if (rewardLevel(itemId)) fail(`Это награда за ${rewardLevel(itemId)}-й уровень тапов — её не купить`);
     if (item.originPack === 'wardrobe-v2') {
       if (!v3OnSale()) fail('Скоро в продаже');
       if (!fitsGender(item, pet)) fail(item.gender === 'm' ? 'Эта вещь только для котов' : 'Эта вещь только для кошек');

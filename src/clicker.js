@@ -1,8 +1,9 @@
 // Tapping: the chat's cat has one purr counter and level, each person has their own energy.
-// Purrs live apart from coins and needs: tapping changes no needs, prices or chat messages.
+// Purrs live apart from needs: tapping changes no needs, prices or chat messages. Only a new level gives coins and things
+// (levelRewards: 50 🪙 a level, a thing nobody can buy on 3, 6 … 27, a set on 10, 20, 30), shown in the chat's feed.
 import { tx } from './db.js';
 import { fail, HOUR_MS } from './util.js';
-import { CARE_PURRS, CLICK_LEVELS, CLICK_UPGRADES } from '../public/shared.js';
+import { CARE_PURRS, CLICK_LEVELS, CLICK_UPGRADES, CLICK_REWARD_COINS, CLICK_REWARDS } from '../public/shared.js';
 
 export const ENERGY = 300;
 export const ENERGY_REFILL = 30 * 60e3; // empty → full
@@ -11,10 +12,12 @@ export const GOLDEN_PAUSE = 90e3;
 export const GOLDEN_TAPS = 30; // a golden paw is worth this many taps
 export const MAX_BATCH = 100;
 
-export const clickLevel = (total) => CLICK_LEVELS.findLastIndex((l) => total >= l.from) + 1;
+/** The level by every purr ever, never below the level the cat had on the old scale (floor, set once on 29.12). */
+export const clickLevel = (total, floor = 0) => Math.max(floor, CLICK_LEVELS.findLastIndex((l) => total >= l.from) + 1);
+
 export const upgradeCost = (id, level) => Math.round(CLICK_UPGRADES[id].cost * CLICK_UPGRADES[id].growth ** level);
 
-const power = (c) => clickLevel(c.total) + c.paw;
+const power = (c) => clickLevel(c.total, c.floor) + c.paw;
 const energyMax = (c) => ENERGY + CLICK_UPGRADES.stamina.step * c.stamina;
 const energyNow = (c, u, now) => Math.min(energyMax(c), u.energy + Math.max(0, now - u.energy_at) * energyMax(c) / ENERGY_REFILL);
 
@@ -27,15 +30,15 @@ export function installClicker(Game) {
   Object.assign(Game.prototype, {
     clickRow(petId, now) {
       return this.db.prepare('SELECT * FROM clicker WHERE pet_id = ?').get(petId)
-        || { pet_id: petId, purrs: 0, total: 0, paw: 0, stamina: 0, motor: 0, idle_at: now };
+        || { pet_id: petId, purrs: 0, total: 0, paw: 0, stamina: 0, motor: 0, idle_at: now, floor: 0, rewarded: 1 };
     },
     clickUser(petId, chatId, userId, c, now) {
       return this.db.prepare('SELECT * FROM clicker_users WHERE pet_id = ? AND chat_id = ? AND user_id = ?').get(petId, chatId, userId)
         || { pet_id: petId, chat_id: chatId, user_id: userId, energy: energyMax(c), energy_at: now, taps: 0, golden_at: 0 };
     },
     saveClick(c) {
-      this.db.prepare('INSERT OR REPLACE INTO clicker (pet_id, purrs, total, paw, stamina, motor, idle_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-        .run(c.pet_id, c.purrs, c.total, c.paw, c.stamina, c.motor, c.idle_at);
+      this.db.prepare('INSERT OR REPLACE INTO clicker (pet_id, purrs, total, paw, stamina, motor, idle_at, floor, rewarded) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(c.pet_id, c.purrs, c.total, c.paw, c.stamina, c.motor, c.idle_at, c.floor || 0, c.rewarded || 1);
     },
     /** Move what the cat purred on its own into the counter. */
     collectIdle(c, now) {
@@ -49,7 +52,9 @@ export function installClicker(Game) {
       const c = this.clickRow(pet.id, now);
       c.purrs += CARE_PURRS;
       c.total += CARE_PURRS;
+      const got = this.levelRewards(pet, c);
       this.saveClick(c);
+      if (got) this.rewarded(pet, userId, got);
       this.db.prepare(`INSERT INTO clicker_users (pet_id, chat_id, user_id, energy, energy_at, taps, golden_at, care) VALUES (?, ?, ?, 0, 0, 0, 0, ?)
         ON CONFLICT(pet_id, chat_id, user_id) DO UPDATE SET care = care + excluded.care`).run(pet.id, pet.chat_id, userId, CARE_PURRS);
     },
@@ -60,6 +65,43 @@ export function installClicker(Game) {
       const set = this.db.prepare('UPDATE clicker_users SET energy = ?, energy_at = ? WHERE pet_id = ? AND chat_id = ? AND user_id = ?');
       for (const u of rows) set.run(Math.min(energyMax(c), energyNow(c, u, now) + add), now, u.pet_id, u.chat_id, u.user_id);
       return rows.length;
+    },
+    /** Coins and things for every level the cat reached since the last reward; mutates pet and c, the caller saves c.
+     *  Returns { from, to, coins, items } or null. A thing the cat already has is not given twice. */
+    levelRewards(pet, c) {
+      const level = clickLevel(c.total, c.floor);
+      const last = c.rewarded || 1;
+      if (level <= last) return null;
+      const got = { from: last + 1, to: level, coins: 0, items: [] };
+      for (let lv = last + 1; lv <= level; lv++) {
+        got.coins += CLICK_REWARD_COINS;
+        for (const id of CLICK_REWARDS[lv] || []) if (!pet.items.includes(id)) { pet.items.push(id); got.items.push(id); }
+      }
+      pet.coins += got.coins;
+      c.rewarded = level;
+      return got;
+    },
+    /** Save the cat with its reward and show it in the chat's feed («🎁 уровень 8»). userId: who reached it (0: the catch-up). */
+    rewarded(pet, userId, got) {
+      this.savePet(pet);
+      this.logAction(pet, userId ?? 0, 'level', got.from === got.to ? String(got.to) : `${got.from}-${got.to}`);
+    },
+    /** Levels a cat already has without their rewards: on 29.12 every cat gets them for its old level (the gift from the letter). */
+    catchUpLevelRewards(now = Date.now()) {
+      let cats = 0;
+      for (const { chat_id: chatId, id } of this.db.prepare(`SELECT p.chat_id, p.id FROM pets p JOIN clicker c ON c.pet_id = p.id WHERE p.status = 'alive'`).all()) {
+        tx(this.db, () => {
+          const pet = this.getPet(chatId, now);
+          if (pet?.id !== id) return;
+          const c = this.clickRow(id, now);
+          const got = this.levelRewards(pet, c);
+          if (!got) return;
+          this.saveClick(c);
+          this.rewarded(pet, 0, got);
+          cats++;
+        });
+      }
+      return cats;
     },
     clickPet(chatId) {
       const pet = this.getPet(chatId);
@@ -85,11 +127,13 @@ export function installClicker(Game) {
         const slept = this.collectIdle(c, now);
         c.purrs += taps * per + gold;
         c.total += taps * per + gold;
+        const got = this.levelRewards(pet, c);
         this.saveClick(c);
+        if (got) this.rewarded(pet, userId, got);
         this.db.prepare(`INSERT INTO clicker_users (pet_id, chat_id, user_id, energy, energy_at, taps, golden_at) VALUES (?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT(pet_id, chat_id, user_id) DO UPDATE SET energy = excluded.energy, energy_at = excluded.energy_at, taps = excluded.taps, golden_at = excluded.golden_at`)
           .run(pet.id, chatId, userId, energy - taps, now, u.taps + taps, u.golden_at);
-        return { taps, gold, idle: slept, clicker: this.clickerView(pet, chatId, userId, now) };
+        return { taps, gold, idle: slept, reward: got, clicker: this.clickerView(pet, chatId, userId, now) };
       });
     },
 
@@ -106,7 +150,9 @@ export function installClicker(Game) {
         if (c.purrs < cost) fail('Не хватает мурр, потапайте ещё');
         c.purrs -= cost;
         c[id] += 1;
+        const got = this.levelRewards(pet, c); // what the cat purred on its own may have reached a level
         this.saveClick(c);
+        if (got) this.rewarded(pet, userId, got);
         return { clicker: this.clickerView(pet, chatId, userId, now) };
       });
     },
@@ -114,7 +160,7 @@ export function installClicker(Game) {
     clickerView(pet, chatId, userId, now = Date.now()) {
       const c = this.clickRow(pet.id, now);
       const u = this.clickUser(pet.id, chatId, userId, c, now);
-      const level = clickLevel(c.total);
+      const level = clickLevel(c.total, c.floor);
       return {
         purrs: c.purrs, total: c.total, level, from: CLICK_LEVELS[level - 1].from, next: CLICK_LEVELS[level]?.from ?? null,
         power: power(c), energy: energyNow(c, u, now), energyMax: energyMax(c), refill: ENERGY_REFILL,
@@ -139,7 +185,7 @@ export function purrStats(db) {
     cats: totals.length,
     avg: totals.length ? Math.round(sum / totals.length) : 0,
     p25: at(0.25), median: at(0.5), p75: at(0.75), p90: at(0.9), max: totals.at(-1) ?? 0,
-    levels: CLICK_LEVELS.map((l, i) => totals.filter((t) => clickLevel(t) === i + 1).length),
+    levels: CLICK_LEVELS.map((l, i) => totals.filter((t) => clickLevel(t) === i + 1).length), // by purrs alone, without the old floor
     taps_people: db.prepare('SELECT COUNT(*) n FROM clicker_users WHERE taps > 0').get().n,
     taps_avg: Math.round(db.prepare('SELECT AVG(taps) a FROM clicker_users WHERE taps > 0').get().a || 0),
   };

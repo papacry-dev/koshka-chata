@@ -1,6 +1,6 @@
 // The tapping layer of the pet tab: counter, level, energy, upgrades, golden paw.
 // Numbers change at once on the screen; taps go to the server in batches and the server's answer wins.
-import { CLICK_LEVELS, CLICK_UPGRADES } from './shared.js';
+import { CLICK_LEVELS, CLICK_UPGRADES, CLICK_REWARD_COINS, CLICK_REWARDS } from './shared.js';
 
 const BATCH_MS = 1500;
 const MAX_BATCH = 100;
@@ -45,7 +45,7 @@ export function createClicker(io) {
 
   function adopt(view, sameCat = true) {
     base = view; at = Date.now();
-    if (sameCat && level && view.level > level) celebrate();
+    if (sameCat && level && view.level > level) celebrate(level);
     level = view.level;
   }
 
@@ -59,7 +59,8 @@ export function createClicker(io) {
     text('level', `Ур. ${base.level}`);
     text('title', CLICK_LEVELS[base.level - 1].name);
     text('left', base.next ? `ещё ${big(Math.max(0, base.next - total))}` : 'максимум');
-    put('progress', (el) => { el.style.width = `${base.next ? Math.min(100, (total - base.from) / (base.next - base.from) * 100) : 100}%`; });
+    // a cat that kept its old level may have fewer purrs than the level starts with: the bar waits at 0
+    put('progress', (el) => { el.style.width = `${base.next ? Math.max(0, Math.min(100, (total - base.from) / (base.next - base.from) * 100)) : 100}%`; });
     text('energy', `${Math.floor(energy())} / ${base.energyMax}`);
     put('energybar', (el) => { el.style.width = `${energy() / base.energyMax * 100}%`; });
     put('can', (el) => { el.hidden = !Object.values(base.upgrades).some((u) => u.cost !== null && u.cost <= purrs()); });
@@ -173,14 +174,25 @@ export function createClicker(io) {
     }, wait + 8e3 + Math.random() * 15e3);
   }
 
-  function celebrate() {
+  /** What the levels after `from` gave: «+50 🪙», a thing nobody can buy or a whole set (CLICK_REWARDS). */
+  function rewardLine(from) {
+    let coins = 0, things = 0, set = false;
+    for (let lv = from + 1; lv <= base.level; lv++) {
+      coins += CLICK_REWARD_COINS;
+      things += (CLICK_REWARDS[lv] || []).length;
+      if ((CLICK_REWARDS[lv] || []).length > 1) set = true;
+    }
+    return `+${coins} 🪙${things ? ` · 🎁 ${set ? 'комплект' : 'вещь'}, которую не купить` : ''}`;
+  }
+
+  function celebrate(from = base.level - 1) {
     const host = stage();
     if (!host) return;
     host.querySelector('.click-levelup')?.remove();
     const el = document.createElement('div');
     el.className = 'click-levelup';
     el.setAttribute('role', 'status');
-    el.innerHTML = `<b>Уровень ${base.level}!</b><span>${esc(CLICK_LEVELS[base.level - 1].name)}</span><small>теперь +${big(base.power)} за тап</small>`;
+    el.innerHTML = `<b>Уровень ${base.level}!</b><span>${esc(CLICK_LEVELS[base.level - 1].name)}</span><small>${rewardLine(from)}</small><small>теперь +${big(base.power)} за тап</small>`;
     host.appendChild(el);
     io.hapticN('success');
     setTimeout(() => el.remove(), 2600);

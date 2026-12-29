@@ -285,9 +285,31 @@ export function openDb(file = config.dbPath) {
   addColumn('subscribers', 'fb_never', 'INTEGER NOT NULL DEFAULT 0');
   addColumn('feedback', 'status', "TEXT NOT NULL DEFAULT ''"); // the author's decision, see STATUSES in wishes.js
   addColumn('clicker_users', 'care', 'INTEGER NOT NULL DEFAULT 0'); // purrs for the care given before tapping existed
+  addColumn('clicker', 'floor', 'INTEGER NOT NULL DEFAULT 0'); // the level a cat had on the old 10-level scale: never below it
+  addColumn('clicker', 'rewarded', 'INTEGER NOT NULL DEFAULT 1'); // the last level whose coins and things were given
   creditOldCare(db);
+  keepOldClickLevels(db);
   moveToWardrobeV3(db);
   return db;
+}
+
+/** The 10-level tapping scale before 29.12 (src/clicker.js has the 30-level one): only to know which level a cat had. */
+export const OLD_CLICK_LEVELS = [0, 100, 500, 2000, 8000, 30000, 100000, 400000, 1500000, 5000000];
+export const oldClickLevel = (total) => OLD_CLICK_LEVELS.findLastIndex((from) => total >= from) + 1;
+
+/** Once (29.12): the 30-level scale starts steeper, so every cat keeps the level it had; rewards for it come at start
+ *  (game.catchUpLevelRewards: the gift promised in the letter of 28.12). */
+function keepOldClickLevels(db) {
+  tx(db, () => {
+    if (db.prepare(`SELECT 1 FROM kv WHERE k = 'click_levels_30'`).get()) return;
+    const set = db.prepare('UPDATE clicker SET floor = ? WHERE pet_id = ?');
+    let kept = 0;
+    for (const r of db.prepare('SELECT pet_id, total FROM clicker').all()) {
+      const level = oldClickLevel(r.total);
+      if (level > 1) { set.run(level, r.pet_id); kept++; }
+    }
+    db.prepare(`INSERT INTO kv (k, v) VALUES ('click_levels_30', ?)`).run(String(kept));
+  });
 }
 
 /** Everything people did for the cat before the clicker becomes purrs once, by the same rule as in creditCare. */

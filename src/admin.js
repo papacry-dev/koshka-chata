@@ -54,7 +54,7 @@ export function adminStats(db, { now = Date.now(), days = 14 } = {}) {
   const people = (list) => list.reduce((all, day) => all.union(byDay.get(day).played), new Set()).size;
   const since = (name) => { const at = db.prepare('SELECT MIN(at) at FROM events WHERE name = ?').get(name).at; return at ? dayKey(at) : null; };
 
-  const pets = db.prepare(`SELECT p.*, COALESCE(c.total, 0) purrs FROM pets p JOIN chats h ON h.chat_id = p.chat_id
+  const pets = db.prepare(`SELECT p.*, COALESCE(c.total, 0) purrs, COALESCE(c.floor, 0) click_floor FROM pets p JOIN chats h ON h.chat_id = p.chat_id
     LEFT JOIN clicker c ON c.pet_id = p.id WHERE p.status != 'gone' ORDER BY p.status, purrs DESC, p.id`).all().map(parse);
   const wishes = listWishes(db);
   const count = (sql) => db.prepare(sql).get().n;
@@ -73,7 +73,7 @@ export function adminStats(db, { now = Date.now(), days = 14 } = {}) {
     week: { people: people(keys.slice(-7)), before: people(keys.slice(-14, -7)), newcomers, stars },
     hours, games, meow, errors,
     cats: pets.slice(0, 60).map((p) => ({
-      ...petView(p, now), name: p.name, clean: p.clean, visitors: visitors.get(pseudonym(db, 'c', p.chat_id))?.size || 0, level: clickLevel(p.purrs),
+      ...petView(p, now), name: p.name, clean: p.clean, visitors: visitors.get(pseudonym(db, 'c', p.chat_id))?.size || 0, level: clickLevel(p.purrs, p.click_floor),
       days: p.hatched_at ? Math.floor((now - p.hatched_at) / DAY) : 0,
     })),
     wishes, task: wishTask(wishes),

@@ -315,18 +315,31 @@ export const FAIR_WEIGHTS = { beauty: 0.3, fitness: 0.25, joy: 0.3, friendship: 
 /** Purrs for each act of care and each rewarded game; taps give their own. */
 export const CARE_PURRS = 10;
 export const CARE_KINDS = ['warm', 'feed', 'play', 'pet', 'litter', 'heal', 'want'];
+// 30 levels by every purr the chat's cat ever got (clicker.total). The owner's scale (28–29.12): the average cat of 29.12
+// (31 565 purrs) stands at level 1.75, and each next level needs ×1.15 more purrs than the one before (three significant
+// digits). Nobody went down: a cat keeps the level it had on the old 10-level scale until this one catches up (clicker.floor).
 export const CLICK_LEVELS = [
-  { from: 0, name: 'Присматривается' },
-  { from: 100, name: 'Подставляет ушко' },
-  { from: 500, name: 'Тёплый бок' },
-  { from: 2000, name: 'Трётся о ноги' },
-  { from: 8000, name: 'Спит на клавиатуре' },
-  { from: 30000, name: 'Пузо не ловушка' },
-  { from: 100000, name: 'Хозяйская подушка' },
-  { from: 400000, name: 'Мурчит на весь дом' },
-  { from: 1500000, name: 'Трактор' },
-  { from: 5000000, name: 'Божество чата' },
+  { from: 0, name: 'Присматривается' }, { from: 42100, name: 'Подставляет ушко' }, { from: 90500, name: 'Тёплый бок' },
+  { from: 146000, name: 'Трётся о ноги' }, { from: 210000, name: 'Спит на клавиатуре' }, { from: 284000, name: 'Пузо не ловушка' },
+  { from: 368000, name: 'Хозяйская подушка' }, { from: 466000, name: 'Мурчит на весь дом' }, { from: 578000, name: 'Встречает у двери' },
+  { from: 706000, name: 'Хвост трубой' }, { from: 855000, name: 'Мурчит громче будильника' }, { from: 1020000, name: 'Трактор' },
+  { from: 1220000, name: 'Ловит солнечных зайчиков' }, { from: 1450000, name: 'Владыка подоконника' }, { from: 1700000, name: 'Тепло на коленях' },
+  { from: 2000000, name: 'Мурчит на весь подъезд' }, { from: 2340000, name: 'Пушистый талисман' }, { from: 2740000, name: 'Душа компании' },
+  { from: 3190000, name: 'Мурчит на весь двор' }, { from: 3710000, name: 'Легенда двора' }, { from: 4310000, name: 'Пушистое величество' },
+  { from: 5000000, name: 'Мурчит на весь квартал' }, { from: 5790000, name: 'Звезда чата' }, { from: 6700000, name: 'Мурчащий вулкан' },
+  { from: 7750000, name: 'Мурчит на весь город' }, { from: 8960000, name: 'Кошачья мудрость' }, { from: 10300000, name: 'Мурчит на всю страну' },
+  { from: 11900000, name: 'Пушистая вселенная' }, { from: 13800000, name: 'Мурчит на всю планету' }, { from: 15900000, name: 'Божество чата' },
 ];
+/** Every new level gives the chat's cat coins; levels 3, 6 … 27 a thing nobody can buy; 10, 20 and 30 a set (clothes, hat, collar). */
+export const CLICK_REWARD_COINS = 50;
+export const CLICK_REWARDS = {
+  3: ['glasses_23_01'], 6: ['jewelry_23_01'], 9: ['leashes_24_01'], 10: ['clothes_24_03', 'hats_22_03', 'collars_21_03'],
+  12: ['backs_21_01'], 15: ['glasses_22_02'], 18: ['jewelry_21_02'], 20: ['clothes_22_02', 'hats_23_02', 'collars_23_02'],
+  21: ['leashes_21_02'], 24: ['backs_23_02'], 27: ['costumes_22_02'], 30: ['clothes_23_01', 'hats_24_01', 'collars_24_01'],
+};
+const REWARD_LEVEL = new Map(Object.entries(CLICK_REWARDS).flatMap(([lv, ids]) => ids.map((id) => [id, Number(lv)])));
+/** The tapping level that gives this thing, or 0. Such things are not sold: the shop shows «🏆 ур. N» instead of a price. */
+export const rewardLevel = (id) => REWARD_LEVEL.get(id) || 0;
 export const CLICK_UPGRADES = {
   paw: { emoji: '🤲', name: 'Мягкая ладонь', desc: '+1 мурр за тап', cost: 50, growth: 1.6, step: 1, max: 30 },
   stamina: { emoji: '👆', name: 'Терпение', desc: '+100 тапов каждому', cost: 80, growth: 1.8, step: 100, max: 10 },
