@@ -1,6 +1,6 @@
 /* Museum layer for «Кошка чата» (from Koshka_Museum.zip; sizes in cqh so it can fill a wider screen). No API calls or game state changes.
    Game additions: settings.extra(i) → [{text, onClick}] adds buttons on the open exhibit; settings.emptyButton=false hides the eye;
-   exhibits[i].badge (an emoji) → the award in a round badge like the crown, on a side portrait. */
+   exhibits[i].badge (an emoji) → the award in a round badge like the crown, on a side portrait; a long heading of the open exhibit shrinks to fit. */
 (function(global){
 'use strict'
 let nextId=0
@@ -19,6 +19,8 @@ const pos=(n,x,y,w,h)=>{
  Object.assign(n.style,{left:'calc('+x/10.8+'% - '+w/48+'cqh)',top:(y-h/2)/24+'%',width:w/24+'cqh',height:h/24+'%'})
  return n
 }
+// a long heading (a full name, «🤲 Мастер почёсываний» on a 320 px phone) gets smaller before it loses its end
+const fitLine=el=>{let k=1;el.style.removeProperty('--fit');while(k>.6&&el.scrollWidth>el.clientWidth+1){k=Math.round((k-.05)*100)/100;el.style.setProperty('--fit',k)}}
 const add=(parent,cls,tag='div',text)=>{
  const node=document.createElement(tag)
  node.className=cls
@@ -184,7 +186,7 @@ function mount(host,settings={}){
   art(artwork,curr,true)
   label.replaceChildren()
   if(!proof){
-    add(label,'','strong',it.title||it.name)
+    fitLine(add(label,'','strong',it.title||it.name))
     add(label,'','small',it.note)
   }
   const more=proof?[]:[].concat(settings.extra?.(curr)||[])

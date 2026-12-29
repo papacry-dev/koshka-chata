@@ -137,7 +137,7 @@ export async function openGallery(ctx) {
         badge: p.award.emoji,
         // the name is the heading; the award and its count fit one line under it
         title: p.user_id ? p.name : `${p.award.emoji} ${p.award.title}`,
-        note: p.user_id ? `${p.award.emoji} ${p.award.title}: ${p.award.line.split(': ').pop()}` : 'Позаботьтесь о кошке — и рама займётся',
+        note: p.user_id ? `${p.award.emoji} ${p.award.title}: ${p.award.line.split(': ').pop()}` : say('Позаботьтесь о {коте|кошке} — и рама займётся'),
       })),
       ...ages.map((a, i) => (a
         ? { name: a.title.slice(0, a.title.length - pet.name.length).trim(), title: a.title.slice(0, a.title.length - pet.name.length).trim(),
