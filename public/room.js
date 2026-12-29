@@ -1,6 +1,6 @@
 // The room owns the background, inventory and feedback. The actor only draws
 // the cat and reports strokes. Nothing here writes game state.
-import { mountCat, poseFor, emotionFor, REACTIONS } from './cat-live.js';
+import { mountCat, poseFor, emotionFor, headAnchor, REACTIONS, EMOTIONS } from './cat-live.js';
 import { ITEMS, breedInfo } from './shared.js';
 import { mountToyScene } from './wardrobe-v2/toy-scene.js';
 
@@ -32,6 +32,20 @@ const scene = `<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidd
     <g id="room-heart">
       <path d="M0 -6C6 -15 18 -7 9 3Q6 7 0 11Q-6 7 -9 3C-18 -7 -6 -15 0 -6" fill="url(#room-heartPink)" stroke="#c63660" stroke-width="1.4"/>
       <path d="M-8 -4q0 -2 2 -2" fill="none" stroke="#ffecdc" stroke-width="2.4" stroke-linecap="round"/>
+    </g>
+    <g id="room-note" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M-4 7V-10L11 -13V4M-4 -5L11 -8" fill="none" stroke="#fff8ec" stroke-width="7.5"/>
+      <ellipse cx="-8.5" cy="7.5" rx="5.8" ry="4.4" transform="rotate(-20 -8.5 7.5)" fill="#fff8ec" stroke="#fff8ec" stroke-width="5"/>
+      <ellipse cx="6.5" cy="4.5" rx="5.8" ry="4.4" transform="rotate(-20 6.5 4.5)" fill="#fff8ec" stroke="#fff8ec" stroke-width="5"/>
+      <path d="M-4 7V-10L11 -13V4M-4 -5L11 -8" fill="none" stroke="#6c3fb4" stroke-width="3"/>
+      <ellipse cx="-8.5" cy="7.5" rx="5.8" ry="4.4" transform="rotate(-20 -8.5 7.5)" fill="#a47cf4" stroke="#6c3fb4" stroke-width="2"/>
+      <ellipse cx="6.5" cy="4.5" rx="5.8" ry="4.4" transform="rotate(-20 6.5 4.5)" fill="#a47cf4" stroke="#6c3fb4" stroke-width="2"/>
+      <path d="M-11 6q1 -2.5 3.5 -3" fill="none" stroke="#efe4ff" stroke-width="1.6"/>
+    </g>
+    <g id="room-drop">
+      <path d="M0 -13C5 -5 8 -1 8 4A8 8 0 0 1 -8 4C-8 -1 -5 -5 0 -13Z" fill="#aee8ff" stroke="#fff" stroke-width="5" stroke-linejoin="round"/>
+      <path d="M0 -13C5 -5 8 -1 8 4A8 8 0 0 1 -8 4C-8 -1 -5 -5 0 -13Z" fill="#aee8ff" stroke="#3f7fb5" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M-3.6 1.5Q-4.2 5.6 -1 7.6" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>
     </g>
     <g id="room-sun">
       <circle r="6.7" fill="#ffbd3d" stroke="#ed8325" stroke-width="1.5"/>
@@ -262,6 +276,12 @@ const scene = `<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidd
 </div>
 
 <button type="button" class="pet-wrap live-actor" data-a="poke" aria-label="Коснуться питомца"></button>
+<div class="room-fx" aria-hidden="true">
+  ${[[-1.3,-.4,0],[1.2,-.95,-.8],[-1.1,.95,-1.6],[1.35,.6,-2.4]].map(([x,y,d]) =>
+    `<i class="fx-spark" style="--x:${x};--y:${y};animation-delay:${d}s"><svg viewBox="-12 -12 24 24"><use href="#room-star"/></svg></i>`).join('')}
+  <i class="fx-sweat" style="--x:-.78;--y:-.42"><svg viewBox="-16 -16 32 32"><use href="#room-drop"/></svg></i>
+  <i class="fx-sweat" style="--x:-.92;--y:-.05;animation-delay:-1.5s"><svg viewBox="-16 -16 32 32"><use href="#room-drop"/></svg></i>
+</div>
 <svg class="room-gear" viewBox="0 0 402 580" preserveAspectRatio="none" aria-hidden="true"></svg>
 <button type="button" class="prop dish" data-a="act" data-v="feed" aria-label="Кормить">
   <svg viewBox="-50 -30 100 68" aria-hidden="true">
@@ -269,6 +289,13 @@ const scene = `<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidd
     <use href="#room-dishBack"/>
     <g class="portion"><use href="#room-kibble"/></g>
     <use href="#room-dishFront"/>
+    <g class="crumbs" fill="#c56f35" stroke="#6f3132" stroke-width="1.4">
+      <circle cx="-9" cy="-4" r="4.4" style="--cx:-24px;--cy:-24px"/>
+      <circle cx="6" cy="-5" r="3.8" style="--cx:21px;--cy:-29px;animation-delay:.22s"/>
+      <circle cx="-2" cy="-6" r="3.4" style="--cx:-9px;--cy:-33px;animation-delay:.41s" fill="#f2a95b"/>
+      <circle cx="12" cy="-3" r="4.1" style="--cx:30px;--cy:-19px;animation-delay:.58s"/>
+      <circle cx="-14" cy="-2" r="3.2" style="--cx:-31px;--cy:-15px;animation-delay:.33s" fill="#f2a95b"/>
+    </g>
   </svg>
 </button>
 <button type="button" class="prop yarn" data-a="act" data-v="play" aria-label="Играть">
@@ -291,6 +318,11 @@ const scene = `<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidd
     <path d="M5 55Q59 61 115 55L108 78Q106 85 95 85H25Q13 85 12 78Z" fill="url(#room-metal)" stroke="#383c62" stroke-width="3"/>
     <path d="M5 55Q59 61 115 55" stroke="#d4fffa" stroke-width="5" stroke-linecap="round"/>
     <use href="#room-paw" transform="translate(60 72) scale(.73)" fill="#ebffff"/>
+    <g class="stink" fill="none" stroke-linecap="round">
+      <path d="M38 34q-7 -7 0 -14t0 -14t0 -14" style="animation-delay:-1.7s"/>
+      <path d="M60 30q7 -7 0 -14t0 -14t0 -14" style="animation-delay:-.6s"/>
+      <path d="M82 34q-7 -7 0 -14t0 -14t0 -14" style="animation-delay:-2.3s"/>
+    </g>
     <g class="spark" fill="#fff9c6" stroke="#de9447">
       <use href="#room-star" transform="translate(15 21) scale(1.2)"/>
       <use href="#room-star" transform="translate(35 10) scale(.72)"/>
@@ -477,6 +509,45 @@ const requests = {
   sleep:'Хочу спать…', door:'Открой дверь!', stuck:'Мяу! Спасай!', praise:'Похвали меня!',
 };
 
+// ---------- effects over the cat: drawing only, nothing here changes the game ----------
+// Content: the mood at which she is drawn happy (poseFor).
+const content = pet => pet.mood > 75;
+
+/**
+ * Quiet effects that last as long as the state: sparkles while she looks content, sweat while she is
+ * hungry (even with a stronger face, say disgust at the tray), a smell over a dirty tray.
+ */
+export function ambientFx(pet, pose, emotion = null) {
+  const awake = !pet.sleeping && pose !== 'sleep';
+  return {
+    sparkle: awake && (EMOTIONS[emotion]?.base || pose) === 'happy',
+    sweat: awake && pose === 'hungry',
+    stink: pet.clean != null && pet.clean <= 25,
+  };
+}
+
+/**
+ * A short burst when she is stroked: hearts rise from the head; content, she purrs and notes go up as well.
+ * They start by the ears and drift outwards, round the speech bubble over the head.
+ * Each particle: [kind, x and y from the centre of the head in head radii, delay in ms, which way it sways].
+ */
+export function petBurst(pet) {
+  if (pet.sleeping) return [];
+  const hearts = [['heart', -.72, -.6, 0, -1], ['heart', .74, -.66, 260, 1], ['heart', -.92, -.18, 560, -1]];
+  return content(pet) ? [hearts[0], hearts[1], ['note', .98, -.2, 140, 1], ['note', -1, -.12, 430, -1]] : hearts;
+}
+
+/** One particle for a tap on the cat: a note when she purrs, a heart otherwise, nothing while she sleeps. */
+export function tapBurst(pet, random = Math.random) {
+  if (pet.sleeping) return null;
+  const side = random() < .5 ? -1 : 1;
+  return [content(pet) ? 'note' : 'heart', side * (.55 + .3 * random()), -.55, 0, side];
+}
+
+const SYMBOL = { heart: 'room-heart', note: 'room-note' };
+const TAP_GAP = 300; // ms between two tap particles, however fast the taps
+const MAX_POPS = 8;
+
 // A surprise (a thing put on, a gift found) is news once on this phone: the room shows it the first time it sees it.
 const SURPRISE_SHOW = 4000;
 const seenSurprise = new Map(); // if the storage is refused
@@ -500,6 +571,8 @@ export function mountRoom(host, initial, options) {
   decorate(find);
   let pet = initial, inventory, actor, clock, timer, action, until, remaining;
   let surprisedUntil = 0, surpriseTimer;
+  const fx = find('.room-fx'), still = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  let anchor, lastTap = -TAP_GAP;
   function display() {
     const state = poseFor(pet, action);
     const emotion = emotionFor({ ...pet, surprised: performance.now() < surprisedUntil }, action);
@@ -511,6 +584,40 @@ export function mountRoom(host, initial, options) {
     if (find('.room-speech span').textContent !== text) find('.room-speech span').textContent = text;
     host.classList.toggle('show-tray', action === 'litter' || (pet.clean <= 25 && state !== 'play'));
     host.classList.toggle('sweeping', action === 'litter');
+    const ambient = ambientFx(pet, state, emotion);
+    host.classList.toggle('fx-sparkle', ambient.sparkle);
+    host.classList.toggle('fx-sweat', ambient.sweat);
+    host.classList.toggle('dirty', ambient.stink);
+    aim(EMOTIONS[emotion]?.base || state);
+  }
+  // The effects layer has the box of the cat's SVG: 400 × 370 units, the paws at (200, 340).
+  const across = x => number((x + 200) / 4) + '%', down = y => number((y + 340) / 3.7) + '%';
+  function aim(pose) {
+    anchor = headAnchor(pet, pose);
+    const { x, y, r } = anchor;
+    for (const [key, value] of [['--hx', across(x)], ['--hy', down(y)], ['--rw', number(r / 4) + '%'], ['--rh', number(r / 3.7) + '%']]) {
+      if (fx.style.getPropertyValue(key) !== value) fx.style.setProperty(key, value);
+    }
+  }
+  function pop([kind, x, y, delay, sway]) {
+    if (still?.matches || document.hidden) return;
+    const old = fx.querySelectorAll('.fx-pop');
+    if (old.length >= MAX_POPS) old[0].remove();
+    const el = document.createElement('i');
+    el.className = 'fx-pop fx-' + kind;
+    // The place is fixed at birth, so a heart flies on when the cat changes pose.
+    el.style.cssText = `left:${across(anchor.x + x * anchor.r)};top:${down(anchor.y + y * anchor.r)};--s:${sway};animation-delay:${delay}ms`;
+    el.innerHTML = `<svg viewBox="-16 -16 32 32"><use href="#${SYMBOL[kind]}"/></svg>`;
+    el.addEventListener('animationend', () => el.remove(), { once: true });
+    fx.append(el);
+  }
+  function tapped() {
+    const now = performance.now();
+    if (now - lastTap < TAP_GAP) return;
+    const particle = tapBurst(pet);
+    if (!particle) return;
+    lastTap = now;
+    pop(particle);
   }
   function update(next, reaction, item) {
     pet = next;
@@ -540,6 +647,7 @@ export function mountRoom(host, initial, options) {
       surpriseTimer = setTimeout(() => { try { display(); } catch (error) { options.onError(error); } }, SURPRISE_SHOW);
     }
     display();
+    if (reaction === 'pet') petBurst(pet).forEach(pop);
   }
   function scheduleReset() {
     clearTimeout(timer);
@@ -572,6 +680,7 @@ export function mountRoom(host, initial, options) {
   }
   function destroy() {
     document.removeEventListener('visibilitychange',visibility);
+    find('.live-actor')?.removeEventListener('click',tapped);
     clearTimeout(clock);
     clearTimeout(timer);
     clearTimeout(surpriseTimer);
@@ -583,6 +692,7 @@ export function mountRoom(host, initial, options) {
   try {
     host.classList.toggle('paused', document.hidden);
     actor = mountCat(find('.live-actor'), pet, options);
+    find('.live-actor').addEventListener('click',tapped);
     update(pet);
     localTime();
     document.addEventListener('visibilitychange',visibility);

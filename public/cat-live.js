@@ -633,6 +633,21 @@ function draw(cat, weight, motion, set) {
   set('spine','d',`M${path.slice(0,2).join(' ')}C${path.slice(2,8).join(' ')}C${path.slice(8).join(' ')}`);
 }
 
+/**
+ * Where the head is in a pose, in the units of catSVG's viewBox (x to the right, y down, the paws at 0):
+ * the centre of the face and its radius. The room puts hearts, notes and drops around it.
+ */
+export function headAnchor(pet, state = poseFor(pet)) {
+  const cat = model(pet);
+  let head = '';
+  draw(cat, weights(POSES.includes(state) ? state : 'idle'), {}, (key, name, value) => {
+    if (key === 'head' && name === 'transform') head = value;
+  });
+  const [x, y, , s] = head.match(/-?\d+(?:\.\d+)?/g).map(Number);
+  const k = gearScale(cat);
+  return { x: number(x * k), y: number(y * k), r: number(100 * s * k) };
+}
+
 // Pass a distinct prefix for each simultaneous instance (e.g. the preview grid).
 // ---------- emotions: drawn over a base pose (tweak = change parts, face/head = extra shapes that move with the head) ----------
 const hide = (a, ...keys) => { for (const k of keys) (a[k] ??= {}).visibility = 'hidden'; };
