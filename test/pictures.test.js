@@ -232,6 +232,84 @@ test('kitten for two: an unanswered «мяу» leaves both private chats', async
   assert.deepEqual(calls.map((c) => [c.method, c.params.chat_id, c.params.message_id]).sort(), sent.map((m) => ['deleteMessage', m.c, m.m]).sort());
 });
 
+test('an event comes with the cat\'s sticker: quietly first, then the words with the button, as one post', async () => {
+  const { game, calls } = setup();
+  adopt(game);
+  await idle();
+  calls.length = 0;
+  const left = game.postsLeft(-1);
+  game.gift(game.getChat(-1), game.getPet(-1), Date.now());
+  await idle();
+  assert.deepEqual(calls.map((c) => c.method), ['sendSticker', 'sendMessage'], 'no big picture');
+  const [sticker, words] = calls;
+  assert.equal(sticker.params.sticker.type, 'image/webp');
+  assert.equal(sticker.params.disable_notification, 'true', 'one ping, for the words');
+  assert.equal(sticker.params.reply_markup, undefined);
+  assert.match(words.params.text, /подарок/);
+  assert.deepEqual(game.postsLeft(-1), { ...left, total: left.total - 1, extra: left.extra - 1 }, 'the sticker is not a post of its own');
+
+  calls.length = 0;
+  game.grow(game.getPet(-1), Date.now() + 5 * 86400e3 + 60e3);
+  await idle();
+  assert.deepEqual(calls.map((c) => c.method), ['sendSticker', 'sendMessage']);
+  assert.match(calls[1].params.text, /см/);
+  assert.match(calls[1].params.reply_markup.inline_keyboard[0][0].text, /Посмотреть/, 'the button is under the words');
+});
+
+test('an event without a sticker (refused, or no pictures) is the usual picture card', async () => {
+  const api = async (method) => { if (method === 'sendSticker') throw tgError(400, 'Bad Request: not enough rights to send stickers to the chat'); };
+  const { game, calls } = setup(api);
+  adopt(game);
+  await idle();
+  calls.length = 0;
+  game.gift(game.getChat(-1), game.getPet(-1), Date.now());
+  await idle();
+  assert.deepEqual(calls.map((c) => c.method), ['sendSticker', 'sendPhoto']);
+  assert.match(calls[1].params.caption, /подарок/);
+
+  const bare = setup(null, { sticker: async () => null });
+  adopt(bare.game);
+  await idle();
+  bare.calls.length = 0;
+  bare.game.gift(bare.game.getChat(-1), bare.game.getPet(-1), Date.now());
+  await idle();
+  assert.deepEqual(bare.calls.map((c) => c.method), ['sendPhoto']);
+});
+
+test('a 429 after the event sticker sends only the words again', async () => {
+  let fail = [];
+  const { game, calls } = setup(async (method) => { if (method === 'sendMessage') { const e = fail.shift(); if (e) throw e; } });
+  adopt(game);
+  await idle();
+  calls.length = 0;
+  fail = [tgError(429, 'Too Many Requests', { retry_after: 1 })];
+  game.gift(game.getChat(-1), game.getPet(-1), Date.now());
+  await idle();
+  assert.deepEqual(calls.map((c) => c.method), ['sendSticker', 'sendMessage', 'sendMessage']);
+});
+
+test('growth, a gift, illness and a move go with a sticker; other news do not', () => {
+  const sent = [];
+  const game = new Game(openDb(':memory:'), { notify: (c, t, o) => sent.push(o), edit: () => {} });
+  const pet = adopt(game);
+  const t0 = Date.now();
+  game.grow(pet, t0 + 5 * 86400e3 + 60e3);
+  game.announceUnlocks(game.getPet(-1), t0 + 7 * 86400e3 + 60e3); // «взрослеет»: a new habit between growth days
+  game.db.prepare('UPDATE chats SET post_n = 0, post_extra = 0').run();
+  game.gift(game.getChat(-1), game.getPet(-1), t0);
+  game.upsertChat(-2, 'Дача');
+  game.touchMember(-2, { id: 1, first_name: 'Маша' });
+  game.addAffinity(-1, 1, 50);
+  game.movePet(-1, -2, 1);
+  const p = game.getPet(-2);
+  p.health = 30;
+  game.savePet(p);
+  game.getPet(-2, Date.now() + 60e3);
+  const kinds = (on) => sent.filter((o) => !!o.withSticker === on).map((o) => o.moment.kind + (o.moment.away ? ':away' : ''));
+  assert.deepEqual(kinds(true), ['growth', 'growth', 'gift', 'moved:away', 'moved', 'sick']);
+  assert.deepEqual(kinds(false), ['adopted']);
+});
+
 test('no sticker rights: the «мяу» is one line of text with the same button', async () => {
   const api = async (method) => { if (method === 'sendSticker') throw tgError(400, 'Bad Request: not enough rights to send stickers to the chat'); };
   const { game, calls } = setup(api);

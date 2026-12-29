@@ -389,7 +389,7 @@ export function installLife(Game) {
       pet.last_gift = now;
       this.savePet(pet);
       this.addAffinity(chat.chat_id, to.user_id, 3);
-      this.notify(chat.chat_id, `🎁 ${pet.name} {принёс|принесла} подарок! ${to.name}, это тебе: ${pick(GIFTS, this.rnd)}.\n«${voice.own('gift', pet, this.rnd)}»\n\nЭто знак большой любви 💞 (+10 🪙)${extra}`, { pet, moment: { kind: 'gift' } });
+      this.notify(chat.chat_id, `🎁 ${pet.name} {принёс|принесла} подарок! ${to.name}, это тебе: ${pick(GIFTS, this.rnd)}.\n«${voice.own('gift', pet, this.rnd)}»\n\nЭто знак большой любви 💞 (+10 🪙)${extra}`, { pet, moment: { kind: 'gift' }, withSticker: true });
     },
 
     /** May the cat answer someone in the chat now? One pause for every kind of answer, and a daily cap. Takes the slot. */

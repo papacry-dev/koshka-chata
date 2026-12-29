@@ -254,16 +254,34 @@ export function sceneSVG(pet, moment = {}) {
 /** Telegram stickers are 512 px on the long side. */
 export const STICKER = 512;
 
+/** What the cat feels on the sticker that comes with an event (see `withSticker` in bot.js). */
+const EVENT_FACES = {
+  growth: (cat) => (cat.sleeping ? 'sleep' : 'happy'), // proud of every centimetre, or grows in her sleep
+  gift: () => 'surprised', // look what I found
+  sick: () => 'sick',
+  moved: (cat, m) => (m.away ? 'sad' : 'surprised'), // carried away / a new home
+};
+
 /**
- * The «мяу» sticker: just this cat, head and chest, on a transparent square, no room and no words.
+ * The sticker of a «мяу» or of an event: just this cat, head and chest, on a transparent square, no room and no words.
  * Pure like sceneSVG: same cat and moment → same string.
  */
 export function stickerSVG(pet, moment = {}) {
   const cat = pet || { stage: 3, mood: 80, health: 100, hunger: 100, look: {} };
-  // the strongest feeling shows (a dirty tray → disgust, offended → «хмф»), otherwise it asks with a raised paw
-  const emo = emotionFor({ ...cat, want: true }) ?? 'want';
-  return catSVG(cat, 'want', 'st', moment.want === 'food' && emo === 'want' ? 'hungry' : emo)
+  // «мяу»: the strongest feeling shows (a dirty tray → disgust, offended → «хмф»), otherwise it asks with a raised paw
+  const event = EVENT_FACES[moment.kind];
+  let emo = event?.(cat, moment);
+  if (!emo) {
+    emo = emotionFor({ ...cat, want: true }) ?? 'want';
+    if (moment.want === 'food' && emo === 'want') emo = 'hungry';
+  }
+  const svg = catSVG(cat, 'want', 'st', emo);
+  // an event's face may draw marks over the head («!!»): a cat bigger than an average adult gets a frame as big as she is
+  const scale = Number(svg.match(/<\/defs>\s*<g transform="scale\(([\d.]+)\)">/)?.[1]) || 1.025;
+  const k = event ? Math.max(1, scale / 1.025) : 1;
+  const frame = (x, y, size) => `viewBox="${[x, y, size, size].map((n) => Math.round(n * k)).join(' ')}"`;
+  return svg
     .replace(/<ellipse[^>]*aura\)"\/>/, '') // the old cat's glow is a square once cropped
-    .replace(/viewBox="[^"]*"/, isDressed(cat.equipped) ? 'viewBox="-205 -360 410 410"' : cat.sleeping ? 'viewBox="-215 -330 430 430"' : 'viewBox="-170 -385 340 340"')
+    .replace(/viewBox="[^"]*"/, isDressed(cat.equipped) ? frame(-205, -360, 410) : cat.sleeping ? frame(-215, -330, 430) : frame(-170, -385, 340))
     .replace('<svg ', `<svg width="${STICKER}" height="${STICKER}" `);
 }

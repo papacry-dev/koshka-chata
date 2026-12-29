@@ -270,7 +270,7 @@ export class Game {
     if (pet.status === 'alive') {
       if (pet.health < 35 && !pet.alerted_sick) {
         pet.alerted_sick = 1;
-        this.notify(pet.chat_id, `${voice.variant(voice.SICK_HEAD, { name: pet.name }, this.rnd)}\n«${voice.own('sick', pet, this.rnd)}»\n\nКаждый может раз в день дать лекарство. Нужно несколько разных людей, чтобы вылечить.`, { button: 'Вылечить', kind: 'always', pet, moment: { kind: 'sick' } });
+        this.notify(pet.chat_id, `${voice.variant(voice.SICK_HEAD, { name: pet.name }, this.rnd)}\n«${voice.own('sick', pet, this.rnd)}»\n\nКаждый может раз в день дать лекарство. Нужно несколько разных людей, чтобы вылечить.`, { button: 'Вылечить', kind: 'always', pet, moment: { kind: 'sick' }, withSticker: true });
       } else if (pet.health > 60) pet.alerted_sick = 0;
     }
   }
