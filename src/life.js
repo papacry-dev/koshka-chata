@@ -62,6 +62,10 @@ export function stickerButtons(pet, w, status) {
   return { link: names.length ? '😿 Не набралось. Помириться' : '😿 Никто не пришёл. Помириться' };
 }
 
+/** An event's sticker (growth, a gift, illness, a move) has one button: what happened, then what to do, if it fits. */
+export const EVENT_BUTTON_MAX = 40;
+export const eventButton = (line, action) => (action && [...`${line} — ${action}`].length <= EVENT_BUTTON_MAX ? `${line} — ${action}` : line);
+
 export function installLife(Game) {
   Object.assign(Game.prototype, {
     openWant(chatId) {
@@ -394,7 +398,10 @@ export function installLife(Game) {
       this.surprise(pet, now);
       this.savePet(pet);
       this.addAffinity(chat.chat_id, to.user_id, 3);
-      this.notify(chat.chat_id, `🎁 ${pet.name} {принёс|принесла} подарок! ${to.name}, это тебе: ${pick(GIFTS, this.rnd)}.\n«${voice.own('gift', pet, this.rnd)}»\n\nЭто знак большой любви 💞 (+10 🪙)${extra}`, { pet, moment: { kind: 'gift' } });
+      const what = pick(GIFTS, this.rnd);
+      // the button: first name, the thing without its story («🎁 Маша, это тебе: 🧦 носок»)
+      const button = eventButton(`🎁 ${to.name.split(' ')[0]}, это тебе: ${what.replace(/\s*[(,].*$/, '')}`);
+      this.notify(chat.chat_id, `🎁 ${pet.name} {принёс|принесла} подарок! ${to.name}, это тебе: ${what}.\n«${voice.own('gift', pet, this.rnd)}»\n\nЭто знак большой любви 💞 (+10 🪙)${extra}`, { pet, moment: { kind: 'gift' }, stickerButton: button });
     },
 
     /** May the cat answer someone in the chat now? One pause for every kind of answer, and a daily cap. Takes the slot. */

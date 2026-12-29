@@ -2,6 +2,7 @@
 import { DAY } from './config.js';
 import * as voice from './voice.js';
 import { STAGES, BRANCHES, HABITS, GAMES, ITEMS, GROW_DAYS, stageForGrowth, g } from '../public/shared.js';
+import { eventButton } from './life.js';
 
 const START_SIZE = 10; // см
 const FORTUNES = [
@@ -64,7 +65,8 @@ export function installAge(Game) {
         const items = Object.values(ITEMS).filter((it) => it.day > prevDay && it.day <= dayNow);
         if (items.length) t += `\n\n🛍 В магазине появилось: ${items.map((it) => `${it.emoji} ${it.name}`).join(', ')}`;
         if (c.grown > startedAt + 3) continue; // after a long downtime don't spam the chat with every missed week
-        this.notify(pet.chat_id, g(pet.gender, t), { button: 'Посмотреть', kind: 'always', pet, moment: { kind: 'growth' } }); // once in 5 days
+        const news = pet.stage !== oldStage ? `🎉 ${pet.name} теперь ${STAGES[pet.stage].name.toLowerCase()}` : `📏 ${pet.name} подрос{|ла} на ${cm} см`;
+        this.notify(pet.chat_id, g(pet.gender, t), { button: 'Посмотреть', kind: 'always', pet, moment: { kind: 'growth' }, stickerButton: eventButton(g(pet.gender, news), 'посмотреть') }); // once in 5 days
       }
       return true;
     },
@@ -83,7 +85,7 @@ export function installAge(Game) {
       if (newItems.length) items.push(`🛍 В магазине появилось: ${newItems.map((it) => `${it.emoji} ${it.name}`).join(', ')}`);
       if (items.length && !this.canPost(pet.chat_id, 'extra', now)) return; // no free post today — tell tomorrow
       c.seenDay = day;
-      if (items.length) this.notify(pet.chat_id, g(pet.gender, `🐾 ${pet.name} взрослеет!\n\n${items.join('\n')}`), { button: 'Посмотреть', pet, moment: { kind: 'growth' } });
+      if (items.length) this.notify(pet.chat_id, g(pet.gender, `🐾 ${pet.name} взрослеет!\n\n${items.join('\n')}`), { button: 'Посмотреть', pet, moment: { kind: 'growth' }, stickerButton: eventButton(`🐾 ${pet.name} взрослеет`, 'посмотреть') });
     },
 
     fortune() { return FORTUNES[Math.floor(this.rnd() * FORTUNES.length)]; },

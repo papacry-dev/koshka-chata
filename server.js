@@ -35,8 +35,9 @@ const devLog = new Map();
 if (config.dev && !config.botToken) {
   const keep = (chatId, text) => { const l = devLog.get(chatId) || []; l.unshift({ text, at: Date.now() }); devLog.set(chatId, l.slice(0, 40)); };
   const { notify, edit } = io;
-  // a sticker has no words in the chat: show its buttons instead
-  const shown = (text, opts) => (opts.sticker ? `🖼 стикер [${[...(opts.buttons || []).map((b) => b.text), opts.link].filter(Boolean).join(' | ')}]` : text);
+  // a sticker has no words in the chat: show its buttons instead (an event's sticker has one, with the news)
+  const shown = (text, opts) => (opts.sticker ? `🖼 стикер [${[...(opts.buttons || []).map((b) => b.text), opts.link].filter(Boolean).join(' | ')}]`
+    : opts.stickerButton ? `🖼 стикер [${opts.stickerButton}]` : text);
   io.notify = (chatId, text, opts = {}) => { keep(chatId, shown(text, opts)); notify(chatId, text, opts); };
   io.edit = (chatId, messageId, text, opts = {}) => { keep(chatId, `✏️ ${shown(text, opts)}`); edit(chatId, messageId, text, opts); };
   const { remove } = io;
