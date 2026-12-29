@@ -62,8 +62,8 @@ async function guarded(fn) {
   try { await fn(); } catch (e) { hapticN('error'); toast(e.message); } finally { S.busy = false; }
 }
 
-function share(text) {
-  const link = S.state?.link;
+// link: this home by default; an invitation to other chats gets the game without a home (homeLink), or they land in a stranger's
+function share(text, link = S.state?.link) {
   if (!link) { toast('Ссылка появится, когда бот запущен'); return; }
   const url = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`;
   if (tg?.openTelegramLink) tg.openTelegramLink(url); else window.open(url, '_blank');
@@ -132,12 +132,12 @@ async function boot() {
   try {
     S.me = await api(`/api/me${DEV && qs.get('invite') ? `?invite=${encodeURIComponent(qs.get('invite'))}` : ''}`);
     if (PAIRS && S.me.invite && !S.me.invite.mine) { $app.innerHTML = inviteScreen(); bind(); return; }
-    if (S.me.invite?.mine) { S.chat = S.me.invite.chat; await loadState(); return; }
+    if (S.me.invite?.mine) { S.chat = S.me.invite.chat; await openFirstChat(); return; }
     if (PAIRS && (S.me.goPair || (DEV && qs.get('go') === 'pair'))) { history.replaceState(null, '', location.pathname); return handlers.createPair(); }
     const fromUrl = Number(qs.get('chat')) || null;
     const last = Number(localStorage.getItem('chat')) || null;
     S.chat = fromUrl || S.me.startChat || (S.me.chats.find((c) => c.chat_id === last) ? last : null) || (S.me.chats.length === 1 ? S.me.chats[0].chat_id : null);
-    if (S.chat) await loadState(); else render();
+    if (S.chat) await openFirstChat(); else render();
   } catch (e) {
     window.bootScreen(e instanceof TypeError ? 'Нет связи с кошкой' : e.message, 'retry');
   } finally {
@@ -150,6 +150,19 @@ async function loadState() {
   S.state = await api(`/api/state?chat=${S.chat}`);
   localStorage.setItem('chat', S.chat);
   render();
+}
+
+/** The first cat at start. A button from someone else's home (a forwarded «мяу», a shared score, a chat the bot left)
+ * must not end on an error whose «Позвать ещё раз» opens the same home again: show the player's own cats and why. */
+async function openFirstChat() {
+  try {
+    await loadState();
+  } catch (e) {
+    if (e.status !== 400) throw e;
+    if (Number(localStorage.getItem('chat')) === S.chat) localStorage.removeItem('chat');
+    S.chat = null; S.state = null; S.notice = e.message;
+    render();
+  }
 }
 
 // ------------------------------------------------------------------ render dispatcher (keeps scroll positions)
@@ -253,9 +266,10 @@ const backBtn = (dot = '') => {
 
 function chatsScreen() {
   const chats = S.me.chats;
+  const notice = S.notice ? `<p class="notice" role="status">🐾 ${esc(S.notice)}</p>` : '';
   if (!chats.length) {
     // first visit: the whole screen is one action — send the box with a kitten to a group
-    return `<div class="screen"><div class="card pet-stage box-stage" style="margin-top:20px">
+    return `<div class="screen">${notice}<div class="card pet-stage box-stage" style="margin-top:20px">
       <div class="pet-wrap rustle" data-a="addToGroup">${catPic({ status: 'egg', look: randomLook() }, { size: 210, warmers: 0 })}</div>
       <h2 class="pet-name">В коробке кто-то шуршит…</h2>
       <p class="muted" style="margin:4px 0 16px">Это котёнок, и ему нужен дом. Отправь коробку в свою группу — там котёнка приютят всем чатом: будете кормить, играть и откликаться на его «мяу».</p>
@@ -267,7 +281,7 @@ function chatsScreen() {
       ${DEV ? `<button class="btn secondary block" style="margin-top:10px" data-a="pickChat" data-v="-100500">🧪 Тестовый чат</button>` : ''}
     </div></div>`;
   }
-  return `<div class="screen">
+  return `<div class="screen">${notice}
     <div class="center" style="margin:20px 0 10px">${catPic({ look: randomLook(), stage: 3, mood: 90 }, { size: 150 })}</div>
     <h2 class="center" style="margin:0 0 6px">Кошка чата</h2>
     <p class="center muted" style="margin:0 0 18px">Общая кошка для вашей группы. Она мяукает в чат, когда ей что-то нужно — выхаживайте её вместе и соревнуйтесь с другими чатами!</p>
@@ -733,10 +747,11 @@ const handlers = {
     });
     document.querySelector('#sheet .sheet-body').scrollTop = 0;
   }),
-  pickChat: (v) => guarded(async () => { S.chat = Number(v); S.ctor = null; S.boxLook = null; S.tour = S.fair = S.pair = null; S.tab = 'pet'; await loadState(); }),
+  // a home that does not open (the bot was removed from the group) leaves the player where they were, with the reason in a toast
+  pickChat: (v) => guarded(async () => { const back = S.chat; S.chat = Number(v); S.ctor = null; S.boxLook = null; S.tour = S.fair = S.pair = null; S.tab = 'pet'; S.notice = null; try { await loadState(); } catch (e) { S.chat = back; throw e; } }),
   openChannel: () => { const u = `https://t.me/${S.me.bot}?start=sub`; haptic(); u.startsWith('https://t.me/') && tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u, '_blank'); },
   toggleSound: () => { sound.on = !sound.on; haptic(); render(); toast(sound.on ? '🔊 Звук включён' : '🔇 Без звука'); },
-  switchChat: () => { S.chat = null; S.state = null; render(); },
+  switchChat: () => { S.chat = null; S.state = null; S.notice = null; render(); },
   // the heart of the home names the house: «Луна из дома «…»» in the top
   nameHouse: (v) => {
     const c = S.me.chats.find((x) => String(x.chat_id) === String(v));
@@ -912,7 +927,7 @@ const handlers = {
     toast(r.hatched ? '🏠 Приютили! Теперь это {кот|кошка} чата' : `🤲 Мрр! ${r.warmers}/${r.need}`);
   }),
   shareEgg: () => share(`🥺 К нашему чату прибился котёнок «${S.state.pet.name}»! Зайди приласкать — нужно, чтобы он решился остаться 🐈`),
-  shareFair: () => share('🐈 Заведи кошку своему чату и приходи на кошачью выставку!'),
+  shareFair: () => share('🐈 Заведи кошку своему чату и приходи на кошачью выставку!', S.state?.homeLink),
 
   act: (kind) => {
     const pet = S.state.pet;

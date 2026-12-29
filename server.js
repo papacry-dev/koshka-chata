@@ -127,7 +127,7 @@ async function requireChat(chatIdRaw, user) {
   let ok = false;
   if (game.isPair(chatId)) {
     ok = game.isMember(chatId, user.id); // a pair is ours, not Telegram's: membership is by invitation
-    if (!ok) throw new GameError('Это чужой котёнок на двоих');
+    if (!ok) { log.info('member_check', { pair: true }); throw new GameError('Это чужой котёнок на двоих'); }
   } else if (config.dev && !config.botToken) {
     if (!game.getChat(chatId)) game.upsertChat(chatId, `Тестовый чат ${String(-chatId).slice(-3)}`);
     ok = true;
@@ -297,7 +297,8 @@ const routes = {
     return { id: r.id };
   },
   'POST /api/pair/join': async ({ user, body }) => game.joinPair(String(body.code || ''), user),
-  'GET /api/state': async ({ user, q }) => { const c = await requireChat(q.chat, user); return { ...game.state(c, user.id), link: getBotUsername() ? appLink(c) : null, inviteLink: game.isPair(c) && getBotUsername() ? inviteLink(game.getChat(c).invite) : null }; },
+  // link opens this home; homeLink opens the game on one's own cats (for invitations to other chats)
+  'GET /api/state': async ({ user, q }) => { const c = await requireChat(q.chat, user); return { ...game.state(c, user.id), link: getBotUsername() ? appLink(c) : null, homeLink: getBotUsername() ? appLink(null) : null, inviteLink: game.isPair(c) && getBotUsername() ? inviteLink(game.getChat(c).invite) : null }; },
   'POST /api/create': async ({ user, body }) => {
     const c = await requireChat(body.chat, user);
     game.createPet(c, user.id, body);

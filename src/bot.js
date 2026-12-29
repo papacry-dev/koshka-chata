@@ -2,6 +2,7 @@ import { config, localHour } from './config.js';
 import { tg, appLink, newPairLink, setBotUsername, getBotUsername } from './telegram.js';
 import { STAGES, BRANCHES, TRAITS, breedInfo, g } from '../public/shared.js';
 import { GameError, isPairId } from './util.js';
+import { log } from './log.js';
 import { handleFeedbackUpdate } from './feedback.js';
 import { isAdmin } from './admin.js';
 import { sceneSVG, petView } from './scene.js';
@@ -408,13 +409,15 @@ export async function verifyMembership(game, chatId, user) {
   if (!config.botToken) return config.dev;
   try {
     const m = await tg('getChatMember', { chat_id: chatId, user_id: user.id });
-    if (!['creator', 'administrator', 'member', 'restricted'].includes(m.status)) return false;
+    if (!['creator', 'administrator', 'member', 'restricted'].includes(m.status)) { log.info('member_check', { status: m.status }); return false; }
     if (!game.getChat(chatId)) {
       const chat = await tg('getChat', { chat_id: chatId });
       game.upsertChat(chatId, chat.title);
     }
     return true;
-  } catch {
+  } catch (err) {
+    // why a home did not open: «chat not found», «bot is not a member», «group chat was upgraded to a supergroup chat»
+    log.warn('member_check', { err: err.message });
     return false;
   }
 }
