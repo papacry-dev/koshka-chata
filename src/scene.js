@@ -254,7 +254,7 @@ export function sceneSVG(pet, moment = {}) {
 /** Telegram stickers are 512 px on the long side. */
 export const STICKER = 512;
 
-/** What the cat feels on the sticker that comes with an event (see `withSticker` in bot.js). */
+/** What the cat feels on an event's sticker (see `stickerButton` in bot.js). */
 const EVENT_FACES = {
   growth: (cat) => (cat.sleeping ? 'sleep' : 'happy'), // proud of every centimetre, or grows in her sleep
   gift: () => 'surprised', // look what I found

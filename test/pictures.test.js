@@ -7,7 +7,7 @@ import { BREEDS, ITEMS, LOOK, randomLook } from '../public/shared.js';
 import { sceneSVG, petView, MOMENTS, WANT_KINDS } from '../src/scene.js';
 import { renderPNG, CACHE_MAX } from '../src/picture.js';
 import { createIO, sendCard, editCard } from '../src/bot.js';
-import { CLEAR_AFTER } from '../src/life.js';
+import { CLEAR_AFTER, eventButton } from '../src/life.js';
 
 const hasResvg = await import('@resvg/resvg-js').then(() => true, () => false);
 
@@ -232,7 +232,9 @@ test('kitten for two: an unanswered «мяу» leaves both private chats', async
   assert.deepEqual(calls.map((c) => [c.method, c.params.chat_id, c.params.message_id]).sort(), sent.map((m) => ['deleteMessage', m.c, m.m]).sort());
 });
 
-test('an event comes with the cat\'s sticker: quietly first, then the words with the button, as one post', async () => {
+const buttonsOf = (call) => JSON.parse(call.params.reply_markup).inline_keyboard;
+
+test('an event is one message, as a «мяу»: the cat\'s sticker with one button that says what happened', async () => {
   const { game, calls } = setup();
   adopt(game);
   await idle();
@@ -240,32 +242,33 @@ test('an event comes with the cat\'s sticker: quietly first, then the words with
   const left = game.postsLeft(-1);
   game.gift(game.getChat(-1), game.getPet(-1), Date.now());
   await idle();
-  assert.deepEqual(calls.map((c) => c.method), ['sendSticker', 'sendMessage'], 'no big picture');
-  const [sticker, words] = calls;
-  assert.equal(sticker.params.sticker.type, 'image/webp');
-  assert.equal(sticker.params.disable_notification, 'true', 'one ping, for the words');
-  assert.equal(sticker.params.reply_markup, undefined);
-  assert.match(words.params.text, /подарок/);
-  assert.deepEqual(game.postsLeft(-1), { ...left, total: left.total - 1, extra: left.extra - 1 }, 'the sticker is not a post of its own');
+  assert.deepEqual(calls.map((c) => c.method), ['sendSticker'], 'one message: no words, no big picture');
+  assert.equal(calls[0].params.sticker.type, 'image/webp');
+  assert.equal(calls[0].params.caption, undefined);
+  const kb = buttonsOf(calls[0]);
+  assert.equal(kb.length, 1, 'one button');
+  assert.match(kb[0][0].text, /^🎁 (Маша|Дима), это тебе: /);
+  assert.ok(kb[0][0].url, 'it opens the game');
+  assert.deepEqual(game.postsLeft(-1), { ...left, total: left.total - 1, extra: left.extra - 1 }, 'one post of the limit');
 
   calls.length = 0;
   game.grow(game.getPet(-1), Date.now() + 5 * 86400e3 + 60e3);
   await idle();
-  assert.deepEqual(calls.map((c) => c.method), ['sendSticker', 'sendMessage']);
-  assert.match(calls[1].params.text, /см/);
-  assert.match(calls[1].params.reply_markup.inline_keyboard[0][0].text, /Посмотреть/, 'the button is under the words');
+  assert.deepEqual(calls.map((c) => c.method), ['sendSticker']);
+  assert.match(buttonsOf(calls[0])[0][0].text, /^🎉 Пельмень теперь подросток/);
 });
 
-test('an event without a sticker (refused, or no pictures) is the usual picture card', async () => {
+test('an event without a sticker (refused, or no pictures) is the usual card with all its words', async () => {
   const api = async (method) => { if (method === 'sendSticker') throw tgError(400, 'Bad Request: not enough rights to send stickers to the chat'); };
   const { game, calls } = setup(api);
   adopt(game);
   await idle();
   calls.length = 0;
-  game.gift(game.getChat(-1), game.getPet(-1), Date.now());
+  game.grow(game.getPet(-1), Date.now() + 5 * 86400e3 + 60e3);
   await idle();
   assert.deepEqual(calls.map((c) => c.method), ['sendSticker', 'sendPhoto']);
-  assert.match(calls[1].params.caption, /подарок/);
+  assert.match(calls[1].params.caption, /Уже 5 дн\., теперь .* см/);
+  assert.match(buttonsOf(calls[1])[0][0].text, /Посмотреть/, 'the card keeps its own button');
 
   const bare = setup(null, { sticker: async () => null });
   adopt(bare.game);
@@ -274,40 +277,74 @@ test('an event without a sticker (refused, or no pictures) is the usual picture 
   bare.game.gift(bare.game.getChat(-1), bare.game.getPet(-1), Date.now());
   await idle();
   assert.deepEqual(bare.calls.map((c) => c.method), ['sendPhoto']);
+  assert.match(bare.calls[0].params.caption, /подарок/);
 });
 
-test('a 429 after the event sticker sends only the words again', async () => {
-  let fail = [];
-  const { game, calls } = setup(async (method) => { if (method === 'sendMessage') { const e = fail.shift(); if (e) throw e; } });
-  adopt(game);
+test('429 on an event: the sticker is tried again; a refused one is not', async () => {
+  let fail = [tgError(429, 'Too Many Requests', { retry_after: 1 })];
+  const one = setup(async (method) => { if (method === 'sendSticker') { const e = fail.shift(); if (e) throw e; } });
+  adopt(one.game);
   await idle();
-  calls.length = 0;
-  fail = [tgError(429, 'Too Many Requests', { retry_after: 1 })];
-  game.gift(game.getChat(-1), game.getPet(-1), Date.now());
+  one.calls.length = 0;
+  one.game.gift(one.game.getChat(-1), one.game.getPet(-1), Date.now());
   await idle();
-  assert.deepEqual(calls.map((c) => c.method), ['sendSticker', 'sendMessage', 'sendMessage']);
+  assert.deepEqual(one.calls.map((c) => c.method), ['sendSticker', 'sendSticker']);
+
+  const two = setup(async (method) => {
+    if (method === 'sendSticker') throw tgError(400, 'Bad Request: not enough rights to send stickers to the chat');
+    if (method === 'sendPhoto') { const e = fail.shift(); if (e) throw e; }
+  });
+  adopt(two.game);
+  await idle();
+  fail = [tgError(429, 'Too Many Requests', { retry_after: 1 })]; // for the gift's card, not the adoption's
+  two.calls.length = 0;
+  two.game.gift(two.game.getChat(-1), two.game.getPet(-1), Date.now());
+  await idle();
+  assert.deepEqual(two.calls.map((c) => c.method), ['sendSticker', 'sendPhoto', 'sendPhoto']);
 });
 
-test('growth, a gift, illness and a move go with a sticker; other news do not', () => {
-  const sent = [];
-  const game = new Game(openDb(':memory:'), { notify: (c, t, o) => sent.push(o), edit: () => {} });
-  const pet = adopt(game);
-  const t0 = Date.now();
-  game.grow(pet, t0 + 5 * 86400e3 + 60e3);
-  game.announceUnlocks(game.getPet(-1), t0 + 7 * 86400e3 + 60e3); // «взрослеет»: a new habit between growth days
-  game.db.prepare('UPDATE chats SET post_n = 0, post_extra = 0').run();
-  game.gift(game.getChat(-1), game.getPet(-1), t0);
-  game.upsertChat(-2, 'Дача');
-  game.touchMember(-2, { id: 1, first_name: 'Маша' });
-  game.addAffinity(-1, 1, 50);
-  game.movePet(-1, -2, 1);
-  const p = game.getPet(-2);
-  p.health = 30;
-  game.savePet(p);
-  game.getPet(-2, Date.now() + 60e3);
-  const kinds = (on) => sent.filter((o) => !!o.withSticker === on).map((o) => o.moment.kind + (o.moment.away ? ':away' : ''));
-  assert.deepEqual(kinds(true), ['growth', 'growth', 'gift', 'moved:away', 'moved', 'sick']);
-  assert.deepEqual(kinds(false), ['adopted']);
+test('growth, a gift, illness and a move: a sticker with a short line, for a кот and a кошка; other news stay cards', () => {
+  for (const gender of ['m', 'f']) {
+    const sent = [];
+    const game = new Game(openDb(':memory:'), { notify: (c, t, o) => sent.push(o), edit: () => {} });
+    game.upsertChat(-1, 'A');
+    game.touchMember(-1, { id: 1, first_name: 'Маша', last_name: 'Иванова' });
+    game.touchMember(-1, { id: 2, first_name: 'Дима' });
+    game.createPet(-1, 1, { name: 'Пельмень', look: { fur: '#f39a4c' }, gender });
+    for (let i = 1; i <= config.hatchWarmers; i++) game.warmEgg(-1, i);
+    const t0 = Date.now();
+    const pet = game.getPet(-1);
+    game.grow(pet, t0 + 5 * 86400e3 + 60e3);
+    game.grow(pet, t0 + 10 * 86400e3 + 60e3);
+    game.announceUnlocks(game.getPet(-1), t0 + 7 * 86400e3 + 60e3); // «взрослеет»: a new habit between growth days
+    game.db.prepare('UPDATE chats SET post_n = 0, post_extra = 0').run();
+    game.gift(game.getChat(-1), game.getPet(-1), t0);
+    game.upsertChat(-2, 'Дача');
+    game.touchMember(-2, { id: 1, first_name: 'Маша' });
+    game.addAffinity(-1, 1, 50);
+    game.movePet(-1, -2, 1);
+    const p = game.getPet(-2);
+    p.health = 30;
+    game.savePet(p);
+    game.getPet(-2, Date.now() + 60e3);
+    assert.deepEqual(sent.filter((o) => !o.stickerButton).map((o) => o.moment.kind), ['adopted']);
+    const lines = sent.filter((o) => o.stickerButton).map((o) => o.stickerButton);
+    const [a, b] = gender === 'm' ? ['', 'Кота'] : ['ла', 'Кошку'];
+    assert.equal(lines.length, 7);
+    assert.equal(lines[0], '🎉 Пельмень теперь подросток — посмотреть');
+    assert.match(lines[1], new RegExp(`^📏 Пельмень подрос${a} на [\\d.]+ см( — посмотреть)?$`), 'over 40 letters: the news without «посмотреть»');
+    assert.equal(lines[2], '🐾 Пельмень взрослеет — посмотреть');
+    assert.match(lines[3], /^🎁 (Маша|Дима), это тебе: \S+ [а-яё -]+$/, 'first name only, the thing without its story');
+    assert.equal(lines[4], `🧳 ${b} Пельмень унесли — узнать, кто`);
+    assert.equal(lines[5], '📦 Пельмень теперь у вас — познакомиться');
+    assert.equal(lines[6], `🤒 Пельмень заболел${gender === 'm' ? '' : 'а'} — вылечить`);
+    for (const l of lines) assert.ok([...l].length <= 40 && !/[{}]/.test(l), l);
+  }
+});
+
+test('a long name keeps the news and drops what to do', () => {
+  assert.equal(eventButton('🤒 Пельмень заболел', 'вылечить'), '🤒 Пельмень заболел — вылечить');
+  assert.equal(eventButton('🤒 Принцесса Анастасия заболела', 'вылечить'), '🤒 Принцесса Анастасия заболела');
 });
 
 test('no sticker rights: the «мяу» is one line of text with the same button', async () => {

@@ -9,7 +9,7 @@ import {
 } from '../public/shared.js';
 
 import { GameError, fail, clamp, pick, isPairId } from './util.js';
-import { installLife } from './life.js';
+import { installLife, eventButton } from './life.js';
 import * as voice from './voice.js';
 import { installTravel } from './travel.js';
 import { installAge } from './age.js';
@@ -275,7 +275,7 @@ export class Game {
     if (pet.status === 'alive') {
       if (pet.health < 35 && !pet.alerted_sick) {
         pet.alerted_sick = 1;
-        this.notify(pet.chat_id, `${voice.variant(voice.SICK_HEAD, { name: pet.name }, this.rnd)}\n«${voice.own('sick', pet, this.rnd)}»\n\nКаждый может раз в день дать лекарство. Нужно несколько разных людей, чтобы вылечить.`, { button: 'Вылечить', kind: 'always', pet, moment: { kind: 'sick' }, withSticker: true });
+        this.notify(pet.chat_id, `${voice.variant(voice.SICK_HEAD, { name: pet.name }, this.rnd)}\n«${voice.own('sick', pet, this.rnd)}»\n\nКаждый может раз в день дать лекарство. Нужно несколько разных людей, чтобы вылечить.`, { button: 'Вылечить', kind: 'always', pet, moment: { kind: 'sick' }, stickerButton: eventButton(this.say(pet, `🤒 ${pet.name} заболел{|а}`), 'вылечить') });
       } else if (pet.health > 60) pet.alerted_sick = 0;
     }
   }

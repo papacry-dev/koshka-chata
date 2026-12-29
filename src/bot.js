@@ -116,21 +116,22 @@ export function createIO(getGame, { api = tg, render = renderPNG, sticker = rend
   };
   async function run(job) {
     const { kind, chatId } = job;
-    if (!job.opts?.withSticker) await pngOf(job); // an event with a sticker needs the picture only if the sticker fails
+    if (!job.opts?.stickerButton) await pngOf(job); // an event's sticker needs the picture only if the sticker is refused
     if (job.stickerSvg && job.webp === undefined) job.webp = await sticker(job.stickerSvg).catch(() => null);
-    if (kind === 'send' && job.opts.withSticker) {
-      // An event (growth, a gift, illness, a move): the cat's sticker, quietly, then the words with the buttons.
-      // One record of the queue and one post of the day's limit. No sticker (no pictures, stickers refused): the picture card.
-      if (job.stickered === undefined) {
-        job.stickered = !!job.webp && await api('sendSticker', upload({ chat_id: chatId, disable_notification: true }, job.webp, 'sticker'))
-          .then(() => true, (e) => { if (refused(e)) return false; throw e; });
+    if (kind === 'send' && job.opts.stickerButton) {
+      // An event (growth, a gift, illness, a move) as a «мяу»: one message, the cat's sticker with one button that says
+      // what happened and opens the game. No sticker (no pictures, stickers refused): the usual card with all the words.
+      let message = null;
+      if (job.webp && !job.stickerRefused) {
+        const reply_markup = markup(chatId, { link: job.opts.stickerButton, linkChat: job.opts.linkChat });
+        message = await api('sendSticker', upload({ chat_id: chatId, reply_markup }, job.webp, 'sticker'))
+          .catch((e) => { if (!refused(e)) throw e; job.stickerRefused = true; return null; }); // a 429 retries the sticker
       }
-      const params = {
-        chat_id: chatId, text: job.text, reply_markup: markup(chatId, job.opts),
-        reply_parameters: job.opts.replyTo ? { message_id: job.opts.replyTo, allow_sending_without_reply: true } : undefined,
-      };
-      const { message, photo } = job.stickered ? { message: await api('sendMessage', params), photo: false } : await sendCard(api, await pngOf(job), params);
-      job.opts.onSent?.(message.message_id, chatId, photo);
+      if (message) job.opts.onSent?.(message.message_id, chatId, false, true);
+      else {
+        const card = await sendCard(api, await pngOf(job), { chat_id: chatId, text: job.text, reply_markup: markup(chatId, job.opts) });
+        job.opts.onSent?.(card.message.message_id, chatId, card.photo);
+      }
     } else if (kind === 'send' && job.opts.sticker) {
       const { message, sticker: isSticker } = await sendSticker(api, job.webp, {
         chat_id: chatId, text: job.text, reply_markup: markup(chatId, job.opts),
@@ -177,14 +178,14 @@ export function createIO(getGame, { api = tg, render = renderPNG, sticker = rend
   }
   const push = (job) => {
     if (!config.botToken) {
-      if (job.kind !== 'react') console.log(`[${job.kind} ${job.chatId}]${job.opts?.sticker ? ' (стикер)' : job.opts?.withSticker ? ' (стикер и текст)' : ''} ${(job.text || '').replace(/\n/g, ' | ')}${job.opts?.buttons ? ` [${job.opts.buttons.map((b) => b.text).join(', ')}]` : ''}${job.opts?.link ? ` [${job.opts.link}]` : ''}`);
-      if (job.kind === 'send') job.opts.onSent?.(Math.floor(Math.random() * 1e6), job.chatId, false, !!job.opts.sticker);
+      if (job.kind !== 'react') console.log(`[${job.kind} ${job.chatId}]${job.opts?.sticker || job.opts?.stickerButton ? ' (стикер)' : ''} ${(job.text || '').replace(/\n/g, ' | ')}${job.opts?.buttons ? ` [${job.opts.buttons.map((b) => b.text).join(', ')}]` : ''}${job.opts?.link ? ` [${job.opts.link}]` : ''}${job.opts?.stickerButton ? ` [${job.opts.stickerButton}]` : ''}`);
+      if (job.kind === 'send') job.opts.onSent?.(Math.floor(Math.random() * 1e6), job.chatId, false, !!(job.opts.sticker || job.opts.stickerButton));
       return;
     }
     // the picture is drawn now, from the cat as it is at this moment; rendering waits for the queue
     if (job.kind === 'send' && job.opts.sticker) job.stickerSvg = drawSticker(job.opts.pet ?? null, job.opts.moment);
     else if (job.kind === 'send' || (job.opts?.photo && !job.opts.sticker)) job.svg = drawScene(job.opts.pet ?? null, job.opts.moment);
-    if (job.kind === 'send' && job.opts.withSticker) job.stickerSvg = drawSticker(job.opts.pet ?? null, job.opts.moment);
+    if (job.kind === 'send' && job.opts.stickerButton) job.stickerSvg = drawSticker(job.opts.pet ?? null, job.opts.moment); // the card stays for a refusal
     queue.push(job);
     pump();
   };

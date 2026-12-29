@@ -4,7 +4,7 @@ import { tx } from './db.js';
 import { HOUR } from './config.js';
 import { MOVE } from '../public/shared.js';
 import { fail } from './util.js';
-import { stickerButtons } from './life.js';
+import { stickerButtons, eventButton } from './life.js';
 
 export function installTravel(Game) {
   Object.assign(Game.prototype, {
@@ -55,8 +55,8 @@ export function installTravel(Game) {
         this.addAffinity(toChat, userId, 5);
 
         const stays = this.petHistory(pet, null).stays.length;
-        this.notify(fromChat, `🧳 {Кота|Кошку} ${pet.name} унесли в другую группу — «${to.title}»!\n\nКто унёс — секрет 🤫 Узнать можно в игре за ⭐. А у вас теперь пусто: можно взять нового котёнка.`, { button: 'Узнать, кто унёс', gender: pet.gender, kind: 'always', pet, moment: { kind: 'moved', away: true }, withSticker: true });
-        this.notify(toChat, `📦 К вам принесли {кота|кошку} ${pet.name}!\n\n${stays > 2 ? `{Он|Она} уже пожил{|а} в ${stays - 1} группах.` : `Раньше {он жил|она жила} в «${from?.title || 'другом чате'}».`} Кто принёс — секрет 🤫\n{Он|Она} пока никого тут не знает: гладьте, кормите и откликайтесь на «мяу», чтобы подружиться.`, { button: 'Познакомиться', gender: pet.gender, kind: 'always', pet, moment: { kind: 'moved' }, withSticker: true });
+        this.notify(fromChat, `🧳 {Кота|Кошку} ${pet.name} унесли в другую группу — «${to.title}»!\n\nКто унёс — секрет 🤫 Узнать можно в игре за ⭐. А у вас теперь пусто: можно взять нового котёнка.`, { button: 'Узнать, кто унёс', gender: pet.gender, kind: 'always', pet, moment: { kind: 'moved', away: true }, stickerButton: eventButton(this.say(pet, `🧳 {Кота|Кошку} ${pet.name} унесли`), 'узнать, кто') });
+        this.notify(toChat, `📦 К вам принесли {кота|кошку} ${pet.name}!\n\n${stays > 2 ? `{Он|Она} уже пожил{|а} в ${stays - 1} группах.` : `Раньше {он жил|она жила} в «${from?.title || 'другом чате'}».`} Кто принёс — секрет 🤫\n{Он|Она} пока никого тут не знает: гладьте, кормите и откликайтесь на «мяу», чтобы подружиться.`, { button: 'Познакомиться', gender: pet.gender, kind: 'always', pet, moment: { kind: 'moved' }, stickerButton: eventButton(`📦 ${pet.name} теперь у вас`, 'познакомиться') });
         return { ok: true, to: toChat };
       });
     },
