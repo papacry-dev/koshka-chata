@@ -266,12 +266,12 @@ async function handleUpdate(game, u) {
       const existed = game.getChat(chat.id);
       game.upsertChat(chat.id, chat.title);
       if (!existed) {
-        const { message } = await sendCard(tg, await picture(null, { kind: 'box', hour: localHour() }), {
+        const { message, photo } = await sendCard(tg, await picture(null, { kind: 'box', hour: localHour() }), {
           chat_id: chat.id,
           text: '🐾 В ваш чат забрёл бездомный котёнок… Сидит, дрожит и тихонько мяукает 🥺\n\nПриютите его всем чатом! Загляните в коробку — посмотрим, кто там прячется. А потом приласкайте вместе — тогда он решится остаться. А дальше растите кошку всем чатом:\n🐾 она будет писать сюда «мяу», когда ей что-то нужно — откликайтесь\n🍗 кормите, играйте, убирайте лоток — у каждого свой лимит в день\n🏆 соревнуйтесь с другими чатами и побеждайте на кошачьей выставке\n\nЕсли кошку забросить — она уйдёт. Заботьтесь вместе!',
           reply_markup: openButton(chat.id, '📦 Заглянуть в коробку'),
         });
-        game.rememberBoxMessages(chat.id, [message.message_id]); // gone once the box is opened
+        game.rememberBoxCard(chat.id, message.message_id, photo); // «🧶 Поиграть» for two hours once the box is opened, then gone
       }
     } else if (['left', 'kicked'].includes(m.status)) {
       game.setBotActive(chat.id, false);

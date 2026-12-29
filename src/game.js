@@ -23,6 +23,7 @@ import { v3Item, v3OnSale, coveredSlots, fitsGender } from './wardrobe-v3.js';
 const itemOf = (id) => (Object.hasOwn(ITEMS, id) ? ITEMS[id] : v3Item(id));
 
 export { GameError };
+const BOX_CARD_HOURS = 2; // the opened box stays in the group with «🧶 Поиграть» (the owner, 27.12)
 const JSON_FIELDS = ['look', 'counters', 'items', 'equipped', 'medals', 'prev_stats', 'inv', 'toys', 'boosts', 'traits'];
 const MUTABLE = ['status', 'name', 'look', 'hatched_at', 'gone_at', 'updated_at', 'hunger', 'mood', 'clean', 'energy',
   'health', 'sleep_until', 'xp', 'stage', 'branch', 'strength', 'agility', 'coins', 'counters', 'items', 'equipped',
@@ -289,9 +290,35 @@ export class Game {
     for (const id of kept) this.remove(chatId, id); // someone else's /start goes only if the bot is an admin
   }
 
+  /** The welcome card with the box. Once the box is opened it stays two more hours with «🧶 Поиграть», so the next person
+   *  in the chat notices the kitten (the owner, 27.12), and then goes away (expireBoxCards). */
+  rememberBoxCard(chatId, id, photo) {
+    if (id) this.kvSet(`box_card:${chatId}`, JSON.stringify({ id, photo: !!photo }));
+  }
+  playBoxCard(chatId, now = Date.now()) {
+    let card = null;
+    try { card = JSON.parse(this.kvGet(`box_card:${chatId}`)); } catch {}
+    const pet = this.loadPet(chatId);
+    if (!card?.id || card.until || !pet) return;
+    this.kvSet(`box_card:${chatId}`, JSON.stringify({ ...card, until: now + BOX_CARD_HOURS * HOUR }));
+    // «котёнок … он»: the word is masculine for a kitten of either sex, as in «Позвать»; the name stays as it is (no case endings)
+    this.edit(chatId, card.id, `📦 Коробку открыли, а там котёнок «${pet.name}»!\nПриласкайте его всем чатом, чтобы он остался 🐾`,
+      { photo: card.photo, link: `🧶 Поиграть с котёнком «${pet.name}»` });
+  }
+  expireBoxCards(now = Date.now()) {
+    for (const { k, v } of this.db.prepare(`SELECT k, v FROM kv WHERE k LIKE 'box_card:%'`).all()) {
+      let card = null;
+      try { card = JSON.parse(v); } catch {}
+      if (card?.until && card.until > now) continue;
+      if (!card?.until && card?.id) continue; // the box is not opened yet: the invitation stays
+      this.db.prepare('DELETE FROM kv WHERE k = ?').run(k);
+      if (card?.id) this.remove(Number(k.slice('box_card:'.length)), card.id);
+    }
+  }
+
   createPet(chatId, userId, { name, look, random, gender } = {}) {
     this.clearBoxMessages(chatId);
-    return tx(this.db, () => {
+    const made = tx(this.db, () => {
       if (this.loadPet(chatId)) fail('У этого чата уже есть питомец');
       // from the box comes a random kitten (maybe a rare breed); a hand-made one has no breed
       const rolled = random || !look ? rollBreed(this.rnd) : { breed: '', look: sanitizeLook(look) };
@@ -309,6 +336,8 @@ export class Game {
       this.logAction(this.loadPet(chatId), userId, 'create');
       return this.loadPet(chatId);
     });
+    this.playBoxCard(chatId);
+    return made;
   }
 
   /** «Приютить»: котёнок остаётся в чате, когда его приласкают несколько разных людей. */
@@ -1046,6 +1075,7 @@ export class Game {
     this.finalizeMonthIfNeeded();
     this.expireWants(now);
     this.clearAnsweredWants(now);
+    this.expireBoxCards(now);
     const chats = this.db.prepare('SELECT * FROM chats WHERE bot_active = 1').all();
     const hourLocal = new Date(now + config.tzOffset * HOUR).getUTCHours();
     const daytime = hourLocal >= 9 && hourLocal < 23;

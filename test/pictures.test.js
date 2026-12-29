@@ -285,6 +285,43 @@ test('PNG is 1280×720, cached, and the cache is bounded', { skip: !hasResvg && 
   assert.equal(await renderPNG('<svg'), null);
 });
 
+test('the opened box stays two hours with «🧶 Поиграть», then goes away; a box nobody opened stays', async () => {
+  const { game, calls } = setup();
+  // an edit with a new picture goes as a form: the id is a string there and the caption sits in «media»
+  const id = (c) => String(c.params.message_id);
+  const caption = (c) => c.params.caption ?? JSON.parse(c.params.media || '{}').caption;
+  const keyboard = (c) => (typeof c.params.reply_markup === 'string' ? JSON.parse(c.params.reply_markup) : c.params.reply_markup);
+  const gone = (n) => calls.some((c) => c.method === 'deleteMessage' && id(c) === String(n));
+  game.upsertChat(-6, 'Группа');
+  game.rememberBoxCard(-6, 21, true);
+  game.rememberBoxMessages(-6, [22, 23]); // someone's /start and the box shown again
+  game.expireBoxCards(Date.now() + 100 * 3600e3);
+  await idle();
+  assert.equal(calls.length, 0, 'the invitation stays until someone opens the box');
+  const t = Date.now();
+  game.createPet(-6, 1, { name: 'Мурка', random: true });
+  await idle();
+  assert.ok(gone(22) && gone(23), 'the extra boxes go at once');
+  assert.ok(!gone(21));
+  const edit = calls.find((c) => id(c) === '21');
+  assert.ok(edit && /^editMessage/.test(edit.method), 'the welcome card is edited, not deleted');
+  assert.match(caption(edit), /Коробку открыли, а там котёнок «Мурка»/);
+  assert.equal(keyboard(edit).inline_keyboard[0][0].text, '🧶 Поиграть с котёнком «Мурка»');
+  calls.length = 0;
+  for (let i = 1; i <= config.hatchWarmers; i++) game.warmEgg(-6, i);
+  game.expireBoxCards(t + 3600e3);
+  await idle();
+  assert.ok(!gone(21), 'still there after an hour, also when the kitten stays');
+  assert.ok(!calls.some((c) => id(c) === '21' && /^editMessage/.test(c.method)), 'edited once');
+  game.expireBoxCards(t + 2 * 3600e3 + 1000);
+  await idle();
+  assert.ok(gone(21), 'gone after two hours');
+  calls.length = 0;
+  game.expireBoxCards(t + 5 * 3600e3);
+  await idle();
+  assert.equal(calls.length, 0, 'removed once');
+});
+
 test('opening the box clears the welcome boxes and the /start under them', async () => {
   const { game, calls } = setup();
   game.upsertChat(-5, 'Группа');
