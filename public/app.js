@@ -4,9 +4,10 @@ import { runGame } from './games.js';
 import { createClicker, clickHud, clickRow } from './clicker.js';
 import { catSfx, sound } from './sfx.js';
 import {
-  LOOK, LOOK_LABELS, randomLook, randomName, randomGender, g, MOVE, ITEMS, SHOP_TABS, RARITY, TRAITS, WANTS, LIMITS, STAGES, HABITS, BRANCHES, GAMES, GROW_DAYS, breedInfo, FAIR_CATEGORIES, FAIR_WEIGHTS, REWARDED_GAMES_PER_DAY, plural,
+  LOOK, LOOK_LABELS, randomLook, randomName, randomGender, g, MOVE, ITEMS, SHOP_TABS, RARITY, TRAITS, WANTS, LIMITS, STAGES, HABITS, BRANCHES, GAMES, GROW_DAYS, breedInfo, FAIR_CATEGORIES, FAIR_WEIGHTS, REWARDED_GAMES_PER_DAY, plural, itemEffects,
 } from './shared.js';
 import { V3_TOYS } from './wardrobe-v2/toys.js';
+import { thumbnail } from './wardrobe-v2/render.js';
 
 const tg = window.Telegram?.WebApp;
 const qs = new URLSearchParams(location.search);
@@ -701,50 +702,71 @@ function voteBlock() {
   return `<div class="vote"><span class="vs">VS</span>${p.pair.map((c) => `<button class="vote-card" data-a="vote" data-v="${c.chat_id}">${catPic({ ...c, status: 'alive', sleeping: false }, { size: 120, animate: false })}<span class="vn">${esc(c.name)}</span><span class="vc">${esc(breedInfo(c.breed).title)}${(c.medals || []).length ? ` · ${c.medals.map((m) => MEDAL_ICON[m.type] || '🏅').slice(-6).join('')}` : ''}</span></button>`).join('')}</div>`;
 }
 
+/** What the cat already has of this thing (green, next to the effects). */
 function ownedInfo(pet, id, it) {
-  if (it.kind === 'food') return pet.inv[id] ? `в запасе: ${pet.inv[id]}` : '';
-  if (it.kind === 'toy') return pet.toys[id] === -1 ? 'есть навсегда' : pet.toys[id] ? `осталось игр: ${pet.toys[id]}` : '';
-  if (it.kind === 'boost') return pet.boosts[id] ? `действует ещё ${fmtLeft(pet.boosts[id] - Date.now())}` : '';
-  return pet.items.includes(id) ? 'есть' : '';
+  if (it.kind === 'food') return pet.inv[id] ? `в запасе ${pet.inv[id]}` : '';
+  if (it.kind === 'toy') return pet.toys[id] > 0 ? `ещё на ${pet.toys[id]} ${plural(pet.toys[id], 'игру', 'игры', 'игр')}` : '';
+  if (it.kind === 'boost') return pet.boosts[id] > Date.now() ? `ещё ${fmtLeft(pet.boosts[id] - Date.now())}` : '';
+  if (it.kind === 'wear') return pet.equipped[it.slot] === id ? 'надето' : '';
+  return '';
 }
+
+/** One of the three places of an outfit for «Красота»: a thing on the cat or an empty dashed circle. */
+function wornSlot(id) {
+  if (!id) return '<i></i>';
+  if (ITEMS[id]) return `<i class="on">${ITEMS[id].emoji}</i>`;
+  let art = '';
+  try { art = thumbnail(id); } catch {}
+  return `<i class="on">${art ? `<img src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(art)}" alt="">` : '✨'}</i>`;
+}
+
+// «самоочищающийся», «восстанавливается»: wider than the name column on a narrow phone, so they break with a hyphen
+const hyphenate = (text) => (/[а-яё]{13,}/i.test(text || '') ? 'hy' : '');
+
+const SHOP_WHY = {
+  food: '{Кот запоминает, кто его|Кошка запоминает, кто её} угостил 💛',
+  toy: 'С игрушкой веселее, а ловкость растёт быстрее',
+  tray: 'Меньше «мяу, уберите!» и испорченных тапок',
+  home: 'Мебель остаётся навсегда',
+};
 
 function shopTab() {
   const pet = S.state.pet;
   const kind = S.shopTab;
-  const list = Object.entries(ITEMS).filter(([, it]) => (it.kind === kind && !it.section) || (kind === 'tray' && it.kind === 'boost'));
-  const hints = {
-    food: 'Деликатесы поднимают настроение и здоровье — а {кот запоминает, кто его|кошка запоминает, кто её} угостил',
-    toy: 'С любимой игрушкой веселее, а ловкость растёт быстрее. Только со временем всё рвётся',
-    tray: 'Хороший лоток пачкается медленнее — меньше «мяу, уберите!» и испорченных тапок',
-    home: 'Мебель навсегда: меньше шалостей, крепче сон, лучше настроение',
-    wear: 'Наряд даёт баллы в категории «Красота» на выставке',
-  };
+  const all = Object.entries(ITEMS).filter(([, it]) => (it.kind === kind && !it.section) || (kind === 'tray' && it.kind === 'boost'));
+  const wait = (it) => (it.day ? it.day - pet.age.days : 0);
+  const open = all.filter(([, it]) => wait(it) <= 0);
+  const later = all.filter(([, it]) => wait(it) > 0).sort(([, a], [, b]) => a.day - b.day);
+  const worn = Object.values(pet.equipped);
+  const why = kind === 'wear'
+    ? `<b>✨ Красота на выставке</b><span class="shop-slots">${[0, 1, 2].map((i) => wornSlot(worn[i])).join('')}<em>надето ${Math.min(worn.length, 3)} из 3</em></span>`
+    : SHOP_WHY[kind];
   return `
-  <div class="card pet-stage"><div class="pet-wrap">${catPic(petData(pet), { size: 150 })}</div></div>
-  <div class="shop-tabs wrap" data-keep="shoptabs">${SHOP_TABS.map((t) => `<button class="chip ${t.kind === kind ? 'on' : ''}" data-a="shopTab" data-v="${t.kind}">${t.name}</button>`).join('')}</div>
-  <p class="muted" style="margin:0 4px 6px">${hints[kind]}</p>
-  ${kind === 'wear' && pet.status === 'alive' ? '<button class="btn block big-cta" style="margin-bottom:10px" data-a="previewWardrobe">👗 Гардероб</button>' : ''}
-  <p class="grow-note" style="margin:0 4px 10px">🌱 Подрастёт — появятся новые вещи</p>
-  <div class="shop2">${list.map(([id, it]) => {
+  <div class="card shop-head"><div class="shop-pic">${catFace(pet)}</div><div class="shop-why">${why}</div></div>
+  <div class="shop-tabs">${SHOP_TABS.map((t) => `<button class="shop-tab ${t.kind === kind ? 'on' : ''}" data-a="shopTab" data-v="${t.kind}"><span class="em">${t.emoji}</span>${t.name}</button>`).join('')}</div>
+  ${kind === 'wear' && pet.status === 'alive' ? '<button class="btn block big-cta shop-try" data-a="previewWardrobe">🪞 Примерить наряды</button>' : ''}
+  ${open.length ? `<div class="card shop-list">${open.map(([id, it]) => {
     const r = RARITY[it.rarity];
+    const fx = itemEffects(it);
     const info = ownedInfo(pet, id, it);
     const permanentOwned = ['wear', 'home', 'tray'].includes(it.kind) && pet.items.includes(id) || (it.kind === 'toy' && pet.toys[id] === -1);
-    const lockedDays = it.day ? it.day - pet.age.days : 0;
-    let btn;
-    if (lockedDays > 0) btn = `<span class="free">🔒 через ${lockedDays} дн</span>`;
-    else if (!it.price) btn = '<span class="free">✅ Есть</span>';
-    else btn = buyButton(pet, id, it, permanentOwned);
-    return `<div class="item2 ${lockedDays > 0 ? 'locked' : ''}" style="--rc:${r.color}"><span class="em">${it.emoji}</span><div class="nfo"><b>${it.name}${it.pack ? ` ×${it.pack}` : ''}</b>
-      <div class="rar">${r.name}</div><div class="muted">${esc(it.desc || '')}${it.uses ? ` · на\u00a0${it.uses}\u00a0${plural(it.uses, 'игру', 'игры', 'игр')}` : ''}</div>${info ? `<div class="own">${info}</div>` : ''}</div>${btn}</div>`;
-  }).join('')}</div>
-  <p class="muted center" style="margin-top:14px">🪙 Монетки общие для чата: за мини-игры, отклики на «мяу», турниры и выставку.<br>⭐ Покупки за звёзды — подарок {коту|кошке} от тебя, весь чат увидит 💛</p>`;
+    const btn = it.price ? buyButton(pet, id, it, permanentOwned) : '<span class="free">✓ есть</span>';
+    return `<div class="item2" style="--rt:${r.color}1f;--rb:${r.color}73"><span class="em">${it.emoji}</span>
+      <div class="nfo"><b class="${hyphenate(it.name)}">${it.name}${it.pack ? ` <small>×${it.pack}</small>` : ''}</b>
+      <div class="fx">${fx.length ? fx.map((f) => `<span>${f}</span>`).join('') : `<span class="say ${hyphenate(it.desc)}">${esc(it.desc || '')}</span>`}${info ? `<span class="own">${info}</span>` : ''}</div></div>${btn}</div>`;
+  }).join('')}</div>` : ''}
+  ${later.length ? `<div class="card shop-later"><b>🌱 Подрастёт — откроется</b><div>${later.map(([id, it]) => `<button data-a="soon" data-v="${id}"><span>${it.emoji}</span>${wait(it)} дн</button>`).join('')}</div></div>` : ''}
+  <button class="shop-coins" data-a="tab" data-v="games"><b>🪙 Монетки общие для чата</b><span>игры, «мяу», турнир, выставка ›</span></button>
+  <p class="muted center" style="margin:0">⭐ Звёзды — подарок {коту|кошке} от тебя, чат увидит 💛</p>`;
 }
 
-/** Buy (coins or stars), put on or take off: one button for a permanent thing. */
+/** Buy (coins or stars), put on or take off: one button for a permanent thing. Short of coins: the price says how many more. */
 function buyButton(pet, id, it, owned) {
   if (it.kind === 'wear' && owned) { const on = pet.equipped[it.slot] === id; return `<button class="btn small ${on ? 'secondary' : 'green'}" data-a="equip" data-v="${id}|${on ? 0 : 1}">${on ? 'Снять' : 'Надеть'}</button>`; }
-  if (owned) return '<span class="free">✅ Есть</span>';
-  if (it.price.coins) return `<button class="btn small" data-a="buy" data-v="${id}" ${pet.coins < it.price.coins ? 'disabled' : ''}>🪙 ${it.price.coins}</button>`;
+  if (owned) return '<span class="free">✓ есть</span>';
+  const short = (it.price.coins || 0) - pet.coins;
+  if (it.price.coins && short > 0) return `<button class="btn small secondary short" data-a="needCoins" data-v="${short}">🪙 ${it.price.coins}<small>ещё ${short}</small></button>`;
+  if (it.price.coins) return `<button class="btn small" data-a="buy" data-v="${id}">🪙 ${it.price.coins}</button>`;
   return `<button class="btn small star" data-a="buyStars" data-v="${id}" ${S.state.stars ? '' : 'disabled'}>⭐ ${it.price.stars}</button>`;
 }
 
@@ -832,6 +854,8 @@ const handlers = {
     if (clicker.tap(event) && taps % 10 === 0 && !pet.sleeping) liveRoom?.controller?.update(pet, 'pet');
   },
   shopTab: (v) => { S.shopTab = v; haptic(); render(); },
+  needCoins: (v) => { haptic(); toast(`Не хватает ${v} 🪙 — играйте в мини-игры и откликайтесь на «мяу»!`); },
+  soon: (id) => { const it = ITEMS[id], p = it.price || {}; haptic(); toast(`${it.emoji} ${it.name}${p.coins ? ` · 🪙 ${p.coins}` : p.stars ? ` · ⭐ ${p.stars}` : ''} — через ${it.day - S.state.pet.age.days} дн`); },
   createPair: () => guarded(async () => {
     askDm();
     const r = await api('/api/pair/create', {});

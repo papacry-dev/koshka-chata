@@ -188,9 +188,36 @@ export const ITEMS = {
   crown:   { day: 30, kind: 'wear', slot: 'head', rarity: 'legendary', name: 'Корона', emoji: '👑', price: { stars: 55 } },
 };
 export const SHOP_TABS = [
-  { kind: 'wear', name: '👗 Гардероб' }, { kind: 'food', name: '🍗 Еда' }, { kind: 'toy', name: '🧶 Игрушки' },
-  { kind: 'tray', name: '🚽 Лоток' }, { kind: 'home', name: '🏠 Дом' },
+  { kind: 'wear', emoji: '👗', name: 'Наряды' }, { kind: 'food', emoji: '🍗', name: 'Еда' }, { kind: 'toy', emoji: '🧶', name: 'Игрушки' },
+  { kind: 'tray', emoji: '🚽', name: 'Лоток' }, { kind: 'home', emoji: '🏠', name: 'Дом' },
 ];
+const WEAR_PLACE = { head: 'на голову', neck: 'на шею', face: 'на мордочку' };
+/**
+ * What a shop item does, in the units of the «Кошка» screen and from the numbers above: ['🍗 +30', '😸 +6'], ['😸 +15', '🐾 +0.2', 'на 20 игр'],
+ * ['🧹 реже вдвое']. Furniture and the plain tray get [] (their effect lives in game.js): the shop shows their `desc` instead.
+ */
+export function itemEffects(it) {
+  const num = (v) => String(+v.toFixed(2));
+  const out = [];
+  if (it.kind === 'food') {
+    if (it.hunger) out.push(`🍗 +${it.hunger}`);
+    if (it.mood) out.push(`😸 +${it.mood}`);
+    if (it.health) out.push(`❤️ +${it.health}`);
+    if (it.energy) out.push(`⚡ +${it.energy}`);
+    if (it.xp) out.push(`+${it.xp} опыта`);
+    if (it.feast) out.push('🎉 сутки праздник');
+  } else if (it.kind === 'toy') {
+    out.push(`😸 +${it.mood}`);
+    if (it.agility) out.push(`🐾 +${num(it.agility)}`);
+    if (it.strength) out.push(`💪 +${num(it.strength)}`);
+    if (it.uses) out.push(`на ${it.uses} ${plural(it.uses, 'игру', 'игры', 'игр')}`);
+    else if (it.uses === 0) out.push('навсегда');
+  } else if (it.dirt < 1) { // a tray or the filler: the box gets dirty slower, so it is cleaned less often
+    out.push(`🧹 реже ${it.dirt === 0.5 ? 'вдвое' : it.dirt === 0.25 ? 'вчетверо' : `на ${Math.round((1 - it.dirt) * 100)}%`}`);
+    if (it.days) out.push(`на ${it.days} ${plural(it.days, 'день', 'дня', 'дней')}`);
+  } else if (it.kind === 'wear' && WEAR_PLACE[it.slot]) out.push(WEAR_PLACE[it.slot]);
+  return out;
+}
 
 // Переезд в другую группу
 export const MOVE = { cooldownHours: 24, minAffinity: 10, revealStars: 5 };
