@@ -1,9 +1,9 @@
 // The room owns the background, inventory and feedback. The actor only draws
 // the cat and reports strokes. Nothing here writes game state.
 import { mountCat, poseFor, emotionFor, REACTIONS } from './cat-live.js';
-import { canMove, nextGap, pickMove, planMove, rootStyle, MOVE_GAP, ROLL_STROKES, ROLL_WINDOW } from './cat-moves.js';
 import { ITEMS, breedInfo } from './shared.js';
 import { mountToyScene } from './wardrobe-v2/toy-scene.js';
+import { canMove, nextGap, pickMove, planMove, rootStyle, MOVE_GAP, ROLL_STROKES, ROLL_WINDOW } from './cat-moves.js';
 
 const number = n => Math.round(n * 100) / 100;
 const lerp = (a,b,t) => a + (b-a)*t;
@@ -523,11 +523,13 @@ export function mountRoom(host, initial, options) {
   let playedToy;
   const find = selector => host.querySelector(selector);
   decorate(find);
-  let pet = initial, inventory, actor, clock, timer, action, until, remaining;
-  let surprisedUntil = 0, surpriseTimer;
-  // Her own moves (cat-moves.js): one at a time, 20–40 s of quiet in between.
+  // Her own moves (cat-moves.js): one at a time, 20–40 s of quiet in between. The actor tells the room
+  // every frame where she is (moved) and when she is back (settled).
   let moveTimer, lastMove = null, movedAt = -Infinity, asleep = !!initial.sleeping, strokes = [];
   const feeling = () => emotionFor({ ...pet, surprised: performance.now() < surprisedUntil }, action);
+  options = { ...options, onMove: moved, onMoveEnd: settled };
+  let pet = initial, inventory, actor, clock, timer, action, until, remaining;
+  let surprisedUntil = 0, surpriseTimer;
   function display() {
     const state = poseFor(pet, action);
     const emotion = feeling();
@@ -571,6 +573,17 @@ export function mountRoom(host, initial, options) {
     movedAt = seconds();
     later();
   }
+  // She stretches when she wakes up and rolls over after a few strokes in a row: not more often than a move in 20 s.
+  function react(reaction, woke) {
+    const now = seconds();
+    if (reaction === 'pet') strokes = [...strokes.filter(at => now - at < ROLL_WINDOW), now];
+    if (now - movedAt < MOVE_GAP[0] || actor.moving()) return;
+    if (woke) later(.6, 'stretch');
+    else if (strokes.length >= ROLL_STROKES) {
+      strokes = [];
+      later(REACTIONS.pet.duration / 1000 + .3, 'roll');
+    }
+  }
   function update(next, reaction, item) {
     const woke = asleep && !next.sleeping;
     asleep = !!next.sleeping;
@@ -595,21 +608,13 @@ export function mountRoom(host, initial, options) {
       remaining = REACTIONS[action].duration;
       scheduleReset();
     }
+    react(reaction, woke);
     if (surpriseNews(pet)) {
       surprisedUntil = performance.now() + SURPRISE_SHOW;
       clearTimeout(surpriseTimer);
       surpriseTimer = setTimeout(() => { try { display(); } catch (error) { options.onError(error); } }, SURPRISE_SHOW);
     }
     display();
-    // She stretches when she wakes up and rolls over after a few strokes in a row: not more often than a move in 20 s.
-    const now = seconds();
-    if (reaction === 'pet') strokes = [...strokes.filter(at => now - at < ROLL_WINDOW), now];
-    if (now - movedAt < MOVE_GAP[0] || actor.moving()) return;
-    if (woke) later(.6, 'stretch');
-    else if (strokes.length >= ROLL_STROKES) {
-      strokes = [];
-      later(REACTIONS.pet.duration / 1000 + .3, 'roll');
-    }
   }
   function scheduleReset() {
     clearTimeout(timer);
@@ -653,7 +658,7 @@ export function mountRoom(host, initial, options) {
   }
   try {
     host.classList.toggle('paused', document.hidden);
-    actor = mountCat(find('.live-actor'), pet, { ...options, onMove: moved, onMoveEnd: settled });
+    actor = mountCat(find('.live-actor'), pet, options);
     update(pet);
     later();
     localTime();
