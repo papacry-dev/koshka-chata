@@ -105,7 +105,7 @@ export async function openGallery(ctx) {
   }
 
   function askPost(p) {
-    const text = `Показать в группе портрет «${p.award.title}» — ${p.name}? Бот пришлёт картинку с кошкой.`;
+    const text = `Показать в группе портрет «${p.award.title}» — ${p.name}? ${say('Бот пришлёт картинку с {котом|кошкой}.')}`;
     const go = async (ok) => {
       if (!ok) return;
       try {
