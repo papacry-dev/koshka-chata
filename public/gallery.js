@@ -132,6 +132,9 @@ export async function openGallery(ctx) {
     const exhibits = [
       ...wall.map((p, i) => ({
         name: p.user_id ? p.name : '—', src: srcs[i],
+        // why this person hangs here: 🍗 on the left frame, 🤲 on the right (the centre keeps the drawn crown);
+        // one person may hang twice, and the plate is too narrow for more than the name
+        badge: p.award.emoji,
         // the name is the heading; the award and its count fit one line under it
         title: p.user_id ? p.name : `${p.award.emoji} ${p.award.title}`,
         note: p.user_id ? `${p.award.emoji} ${p.award.title}: ${p.award.line.split(': ').pop()}` : 'Позаботьтесь о кошке — и рама займётся',

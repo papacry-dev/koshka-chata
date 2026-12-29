@@ -1,11 +1,15 @@
 /* Museum layer for «Кошка чата» (from Koshka_Museum.zip; sizes in cqh so it can fill a wider screen). No API calls or game state changes.
-   Game additions: settings.extra(i) → [{text, onClick}] adds buttons on the open exhibit; settings.emptyButton=false hides the eye. */
+   Game additions: settings.extra(i) → [{text, onClick}] adds buttons on the open exhibit; settings.emptyButton=false hides the eye;
+   exhibits[i].badge (an emoji) → the award in a round badge like the crown, on a side portrait. */
 (function(global){
 'use strict'
 let nextId=0
 const svg=(body,view='0 0 100 100')=>'<svg xmlns="http://www.w3.org/2000/svg" viewBox="'+view+'" aria-hidden="true" fill="none" stroke-linejoin="round" stroke-linecap="round">'+body+'</svg>'
 const arrow=right=>svg('<path d="'+(right?'M20 7L67 55L20 103':'M52 7L5 55L52 103')+'" stroke="currentColor" stroke-width="11"/>','-3 -4 78 118')
-const crown=svg('<circle cx="50" cy="50" r="46" stroke="#873b0d" stroke-width="8" fill="#8e1629"/><circle cx="50" cy="50" r="45" stroke="#ffcf58" stroke-width="6"/><path d="M18 33L36 47L50 20L64 47L82 33L74 65H26Z" fill="#ffcb37" stroke="#fff3a8" stroke-width="3"/><path d="M30 73H70" stroke="#ffdd64" stroke-width="7"/><g fill="#fff2a1"><circle cx="18" cy="33" r="5"/><circle cx="50" cy="20" r="5"/><circle cx="82" cy="33" r="5"/></g>')
+const medal='<circle cx="50" cy="50" r="46" stroke="#873b0d" stroke-width="8" fill="#8e1629"/><circle cx="50" cy="50" r="45" stroke="#ffcf58" stroke-width="6"/>'
+const crown=svg(medal+'<path d="M18 33L36 47L50 20L64 47L82 33L74 65H26Z" fill="#ffcb37" stroke="#fff3a8" stroke-width="3"/><path d="M30 73H70" stroke="#ffdd64" stroke-width="7"/><g fill="#fff2a1"><circle cx="18" cy="33" r="5"/><circle cx="50" cy="20" r="5"/><circle cx="82" cy="33" r="5"/></g>')
+// the emoji is SVG text, so it grows with the frame on the wall and in the open portrait alike
+const badge=emoji=>svg(medal+'<text x="50" y="54" fill="#fff" font-size="60" text-anchor="middle" dominant-baseline="central">'+String(emoji).replace(/[<&>"]/g,'')+'</text>')
 const ornament=svg('<g stroke="#efbe63" stroke-width="2.1"><path d="M4 18H113C143 18 148 3 128 6C113 9 135 33 166 17M356 18H247C217 18 212 3 232 6C247 9 225 33 194 17"/><path d="M180 4L190 18L180 31L170 18Z" fill="#ffdf87"/></g><g fill="#ffe296"><circle cx="3" cy="18" r="3"/><circle cx="357" cy="18" r="3"/></g>','0 0 360 36')
 const eye=hidden=>svg('<path d="M5 50 Q48 -12 95 50 Q48 112 5 50Z" stroke="currentColor" stroke-width="7"/><circle cx="50" cy="50" r="14" fill="currentColor"/>'+(hidden?'<path d="M11 12 L89 88" stroke="currentColor" stroke-width="8"/>':''))
 const frameCrop=[[79,3,726,879],[928,82,769,724]]
@@ -89,6 +93,7 @@ function mount(host,settings={}){
    left:(-100*x/w)+'%',top:(-100*y/h)+'%',width:(177400/w)+'%',height:(88700/h)+'%'
   })
   if(i===1)add(mount,'crown','span').innerHTML=crown
+  else if(oval&&it.badge)add(mount,'crown award','span').innerHTML=badge(it.badge)
  }
  const buttons=[]
  const wire=(x,top,w,h)=>{

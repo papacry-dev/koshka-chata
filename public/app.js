@@ -4,7 +4,7 @@ import { runGame } from './games.js';
 import { createClicker, clickHud, clickRow } from './clicker.js';
 import { catSfx, sound } from './sfx.js';
 import {
-  LOOK, LOOK_LABELS, randomLook, randomName, randomGender, g, MOVE, ITEMS, SHOP_TABS, RARITY, TRAITS, WANTS, LIMITS, STAGES, HABITS, BRANCHES, GAMES, GROW_DAYS, breedInfo, FAIR_CATEGORIES, FAIR_WEIGHTS, REWARDED_GAMES_PER_DAY,
+  LOOK, LOOK_LABELS, randomLook, randomName, randomGender, g, MOVE, ITEMS, SHOP_TABS, RARITY, TRAITS, WANTS, LIMITS, STAGES, HABITS, BRANCHES, GAMES, GROW_DAYS, breedInfo, FAIR_CATEGORIES, FAIR_WEIGHTS, REWARDED_GAMES_PER_DAY, plural,
 } from './shared.js';
 import { V3_TOYS } from './wardrobe-v2/toys.js';
 
@@ -211,6 +211,27 @@ function showStaticCat(host, pet) {
   host.innerHTML = `<button class="pet-wrap" data-a="poke" aria-label="Коснуться питомца">${petSVG(petData(pet), { size: 210, animate: false })}</button>`;
 }
 
+/** The name over the room gets smaller until it fits its pill, so a word never breaks inside.
+ * A long name of several words may take two lines, broken between the words. The age line shrinks the same way. */
+function fitIdentity() {
+  const name = $app.querySelector('.room-identity .pet-name');
+  if (!name) return;
+  const lines = (el) => { const r = document.createRange(); r.selectNodeContents(el); return r.getClientRects().length; };
+  const fit = (el, min) => {
+    let k = 1;
+    el.style.removeProperty('--fit');
+    while (k > min && (el.scrollWidth > el.clientWidth + 1 || (el.classList.contains('two') && lines(el) > 2))) {
+      k = Math.round((k - 0.03) * 100) / 100;
+      el.style.setProperty('--fit', k);
+    }
+    return k;
+  };
+  name.classList.remove('two');
+  if (fit(name, 0.4) < 0.7 && /\s/.test(name.textContent.trim())) { name.classList.add('two'); fit(name, 0.4); }
+  fit(name.nextElementSibling, 0.6);
+}
+addEventListener('resize', fitIdentity);
+
 function render(reaction, playedItem) {
   const keep = {};
   document.querySelectorAll('[data-keep]').forEach((el) => { keep[el.dataset.keep] = el.scrollLeft; });
@@ -242,11 +263,22 @@ function render(reaction, playedItem) {
     const host = $app.querySelector('.live-room');
     if (host) startRoom(host, st.pet);
   }
+  fitIdentity();
   document.querySelectorAll('[data-keep]').forEach((el) => { if (keep[el.dataset.keep]) el.scrollLeft = keep[el.dataset.keep]; });
   window.scrollTo(0, y);
+  fitTopbar();
   bind();
   clicker.sync();
 }
+
+/** The chat name in the back button matters more than the word «Идея»: when the name is cut, 💡 stays alone. */
+function fitTopbar() {
+  const bar = $app.querySelector('.topbar'), name = bar?.querySelector('.chat-back b');
+  if (!name || !bar.querySelector('.wish-word')) return;
+  bar.classList.remove('tight');
+  bar.classList.toggle('tight', name.scrollWidth > name.clientWidth + 1);
+}
+addEventListener('resize', fitTopbar);
 
 // event delegation: data-a="action" data-v="value"
 function bind(root = $app) {
@@ -411,7 +443,7 @@ function mainScreen() {
   const body = { pet: petTab, games: gamesTab, fair: fairTab, shop: shopTab }[S.tab]();
   const tabs = [['pet', '🐈', 'Кошка'], ['games', '🎮', 'Игры'], ['fair', '🏆', 'Выставка'], ['shop', '🛍️', 'Магазин']];
   return `<div class="screen${S.tab === 'pet' ? ' live-screen' : ''}">
-    <div class="topbar">${backBtn(S.state.me?.canNameHouse && !S.state.chat?.house ? '<i class="house-dot" title="Можно назвать дом"></i>' : '')}<div class="row" style="gap:6px;align-items:center"><button class="wish-btn" data-a="wish">💡 Идея</button><button class="sound-btn" data-a="toggleSound" title="Звук">${sound.on ? '🔊' : '🔇'}</button><div class="coins">🪙 ${S.state.pet.coins}</div></div></div>
+    <div class="topbar">${backBtn(S.state.me?.canNameHouse && !S.state.chat?.house ? '<i class="house-dot" title="Можно назвать дом"></i>' : '')}<div class="row" style="gap:6px;align-items:center"><button class="wish-btn" data-a="wish" aria-label="Идея">💡<span class="wish-word"> Идея</span></button><button class="sound-btn" data-a="toggleSound" title="Звук">${sound.on ? '🔊' : '🔇'}</button><div class="coins">🪙 ${S.state.pet.coins}</div></div></div>
     ${body}
   </div>
   <nav class="tabbar">${tabs.map(([k, e, t]) => `<button class="tab ${S.tab === k ? 'on' : ''}" data-a="tab" data-v="${k}"><span class="em">${e}</span>${t}</button>`).join('')}</nav>`;
@@ -487,7 +519,7 @@ function petTab() {
     <div class="live-room"></div>
     <div class="room-identity">
       <svg viewBox="-22 -22 44 44" aria-hidden="true"><use href="#room-paw" transform="rotate(-12)"/></svg>
-      <div><h2 class="pet-name${pet.name.length > 10 ? ' long' : ''}">${esc(pet.name)}</h2>
+      <div><h2 class="pet-name">${esc(pet.name)}</h2>
       <div>${STAGES[pet.stage].name} · ${ageText(age.days)}</div></div>
     </div>
     ${clickHud()}
@@ -622,7 +654,7 @@ function fairTab() {
   const gone = Math.min(100, Math.max(0, 100 - (f.endsAt - Date.now()) / monthMs * 100));
   const gap = Math.max(1, Math.ceil(f.gapUp || 0));
   const status = !f.registered ? `<div class="big">Ждём вас!</div><div class="sub">Соперников: ${f.participants}</div>`
-    : f.place ? `<div class="sub">Сейчас</div><div class="big">${f.place}-е из ${f.participants}</div><div class="sub">${f.place > 1 ? `Ещё ${gap} ${pointsWord(gap)}, и вы ${f.place - 1}-е` : f.participants > 1 ? 'Впереди всех! Держитесь 🔥' : 'Пока без соперников'}</div>`
+    : f.place ? `<div class="sub">Сейчас</div><div class="big">${f.place}-е <span class="of">из ${f.participants}</span></div><div class="sub">${f.place > 1 ? `Ещё ${gap} ${pointsWord(gap)}, и вы ${f.place - 1}-е` : f.participants > 1 ? 'Впереди всех! Держитесь 🔥' : 'Пока без соперников'}</div>`
       : `<div class="big">В игре</div><div class="sub">Участников: ${f.participants}</div>`;
   return `
   <div class="hero fair">
@@ -692,7 +724,7 @@ function shopTab() {
     else if (!it.price) btn = '<span class="free">✅ Есть</span>';
     else btn = buyButton(pet, id, it, permanentOwned);
     return `<div class="item2 ${lockedDays > 0 ? 'locked' : ''}" style="--rc:${r.color}"><span class="em">${it.emoji}</span><div class="nfo"><b>${it.name}${it.pack ? ` ×${it.pack}` : ''}</b>
-      <div class="rar">${r.name}</div><div class="muted">${esc(it.desc || '')}</div>${info ? `<div class="own">${info}</div>` : ''}</div>${btn}</div>`;
+      <div class="rar">${r.name}</div><div class="muted">${esc(it.desc || '')}${it.uses ? ` · на\u00a0${it.uses}\u00a0${plural(it.uses, 'игру', 'игры', 'игр')}` : ''}</div>${info ? `<div class="own">${info}</div>` : ''}</div>${btn}</div>`;
   }).join('')}</div>
   <p class="muted center" style="margin-top:14px">🪙 Монетки общие для чата: за мини-игры, отклики на «мяу», турниры и выставку.<br>⭐ Покупки за звёзды — подарок {коту|кошке} от тебя, весь чат увидит 💛</p>`;
 }
@@ -943,7 +975,7 @@ const handlers = {
         v3.sort(([a], [b]) => (b === pet.activeToy) - (a === pet.activeToy));
         list.unshift(...v3);
       }
-      const cnt = (id) => (id === free ? '∞' : kind === 'feed' ? `×${pet.inv[id]}` : pet.toys[id] === -1 ? '∞' : `${pet.toys[id]} игр`);
+      const cnt = (id) => (id === free ? '∞' : kind === 'feed' ? `×${pet.inv[id]}` : pet.toys[id] === -1 ? '∞' : `${pet.toys[id]}\u00a0${plural(pet.toys[id], 'игра', 'игры', 'игр')}`);
       openSheet(`<h3>${kind === 'feed' ? `Что съест ${esc(pet.name)}?` : `С чем поиграет ${esc(pet.name)}?`}</h3>${list.map(([id, it]) => `<button class="food" data-it="${id}"><span class="em">${it.icon ? `<img src="${it.icon}" alt="" width="30" height="30" onerror="this.replaceWith('${it.emoji}')">` : it.emoji}</span><div style="flex:1"><b>${it.name}</b><div class="muted">${esc(it.desc || '')}</div></div><span class="muted">${cnt(id)}</span></button>`).join('')}
         <button class="btn secondary block" data-shop="1" style="margin-top:6px">🛍️ ${kind === 'feed' ? 'Деликатесы' : 'Игрушки'} в магазине</button>
         <p class="muted center">Осталось сегодня: ${S.state.me.limits[kind]}/${LIMITS[kind]}</p>`,
