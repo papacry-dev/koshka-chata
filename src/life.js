@@ -7,6 +7,7 @@ import * as voice from './voice.js';
 
 const MIN = 60e3;
 export const CLEAR_AFTER = MIN; // how long «✅ Спасибо» stays under an answered «мяу» sticker
+const DELETABLE = 47 * HOUR; // Telegram lets a bot delete its own messages for 48 hours
 
 const FAIL_TEXT = {
   food: ['Не дождал{ся|ась} и съел{|а} цветок с подоконника 🌱', '{Ушёл голодным|Ушла голодная}. Смотрит с укором.', 'Сам{|а} открыл{|а} шкаф с кормом. Теперь корм везде.'],
@@ -216,9 +217,30 @@ export function installLife(Game) {
           if (w.kind === 'sleep') pet.sleep_until = now + 90 * MIN;
           if (w.kind === 'litter') pet.mood = clamp(pet.mood - 5);
           this.savePet(pet);
+          // nobody came: the «мяу» leaves the chat. Someone did: it stays and thanks them
+          if (!w.responders.length && now - w.created_at < DELETABLE && this.removeWant(w)) return;
           this.editWant(w, wantMessage(pet, w, 'failed'), { button: 'Помириться', pet, moment: { kind: 'ignored', want: w.kind } }, stickerButtons(pet, w, 'failed'));
         });
       }
+    },
+
+    /**
+     * Delete the copies of a «мяу» from the chat (a pair has one in each private chat), each once: it gets d:1.
+     * keep(copy) leaves a copy where it is. Returns whether anything was deleted.
+     */
+    removeWant(w, keep = () => false) {
+      let msgs = [];
+      try { msgs = JSON.parse(w.messages || '[]'); } catch { /* old rows */ }
+      if (!msgs.length && w.message_id) msgs = [{ c: w.chat_id, m: w.message_id }];
+      let changed = false;
+      for (const m of msgs) {
+        if (m.d || keep(m)) continue;
+        this.remove(m.c, m.m);
+        m.d = 1;
+        changed = true;
+      }
+      if (changed) this.db.prepare('UPDATE wants SET messages = ? WHERE id = ?').run(JSON.stringify(msgs), w.id);
+      return changed;
     },
 
     /**
@@ -226,19 +248,9 @@ export function installLife(Game) {
      * Only sticker copies: old photo «мяу» stay. Telegram lets a bot delete its own messages for 48 hours.
      */
     clearAnsweredWants(now = Date.now()) {
-      const rows = this.db.prepare(`SELECT id, messages FROM wants WHERE status = 'done' AND closed_at BETWEEN ? AND ? AND messages LIKE '%"s":1%'`)
-        .all(now - 47 * HOUR, now - CLEAR_AFTER);
-      for (const w of rows) {
-        const msgs = JSON.parse(w.messages);
-        let changed = false;
-        for (const m of msgs) {
-          if (!m.s || m.d) continue;
-          this.remove(m.c, m.m);
-          m.d = 1;
-          changed = true;
-        }
-        if (changed) this.db.prepare('UPDATE wants SET messages = ? WHERE id = ?').run(JSON.stringify(msgs), w.id);
-      }
+      const rows = this.db.prepare(`SELECT id, chat_id, messages FROM wants WHERE status = 'done' AND closed_at BETWEEN ? AND ? AND messages LIKE '%"s":1%'`)
+        .all(now - DELETABLE, now - CLEAR_AFTER);
+      for (const w of rows) this.removeWant(w, (m) => !m.s);
     },
 
     /** Called every minute for each live cat: sleep, wants, mischief, gifts. */

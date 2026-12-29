@@ -159,17 +159,77 @@ test('an answered «мяу» sticker leaves the chat a minute later; old photos 
   assert.ok(!calls.some((c) => c.method === 'deleteMessage'));
 });
 
-test('a «мяу» nobody answered: the sticker\'s button says so', async () => {
+const copies = (game, id) => JSON.parse(game.db.prepare('SELECT messages FROM wants WHERE id = ?').get(id).messages);
+
+test('a «мяу» nobody answered leaves the chat; the cat stays offended', async () => {
   const { game, calls } = setup();
   const pet = adopt(game);
   const w = game.spawnWant(pet, 'play');
   await idle();
+  const [sent] = copies(game, w.id);
   calls.length = 0;
-  assert.ok(w);
   game.expireWants(Date.now() + 3 * HOUR);
   await idle();
-  assert.equal(calls[0].method, 'editMessageReplyMarkup');
+  assert.deepEqual(calls.map((c) => [c.method, c.params.chat_id, c.params.message_id]), [['deleteMessage', -1, sent.m]], 'deleted, not edited');
+  assert.equal(copies(game, w.id)[0].d, 1);
+  assert.ok(game.loadPet(-1).offended_until > Date.now(), 'the cat is still offended');
+  assert.equal(game.db.prepare('SELECT status FROM wants WHERE id = ?').get(w.id).status, 'failed');
+  calls.length = 0;
+  game.expireWants(Date.now() + 4 * HOUR);
+  game.clearAnsweredWants(Date.now() + 4 * HOUR);
+  await idle();
+  assert.deepEqual(calls, [], 'deleted once');
+});
+
+test('a «мяу» someone came to stays: its button says there were too few', async () => {
+  const { game, calls } = setup();
+  const pet = adopt(game);
+  const w = game.spawnWant(pet, 'cuddle');
+  game.respondWant(-1, 2, w.id);
+  await idle();
+  calls.length = 0;
+  game.expireWants(Date.now() + 3 * HOUR);
+  await idle();
+  assert.deepEqual(calls.map((c) => c.method), ['editMessageReplyMarkup']);
+  assert.match(calls[0].params.reply_markup.inline_keyboard[0][0].text, /Не набралось/);
+});
+
+test('an unanswered text «мяу» goes too; one older than Telegram lets delete is edited instead', async () => {
+  const { game, calls } = setup();
+  const pet = adopt(game);
+  const w = game.spawnWant(pet, 'food');
+  await idle();
+  game.db.prepare('UPDATE wants SET messages = ? WHERE id = ?').run(JSON.stringify([{ c: -1, m: 7 }]), w.id); // stickers were refused
+  calls.length = 0;
+  game.expireWants(Date.now() + 3 * HOUR);
+  await idle();
+  assert.deepEqual(calls.map((c) => [c.method, c.params.message_id]), [['deleteMessage', 7]]);
+
+  const old = game.spawnWant(game.getPet(-1), 'play');
+  await idle();
+  const t = Date.now() - 48 * HOUR;
+  game.db.prepare('UPDATE wants SET created_at = ?, expires_at = ? WHERE id = ?').run(t, t + 40 * 60e3, old.id);
+  calls.length = 0;
+  game.expireWants();
+  await idle();
+  assert.deepEqual(calls.map((c) => c.method), ['editMessageReplyMarkup']);
   assert.match(calls[0].params.reply_markup.inline_keyboard[0][0].text, /Никто не пришёл/);
+});
+
+test('kitten for two: an unanswered «мяу» leaves both private chats', async () => {
+  const { game, calls } = setup();
+  const { chat, invite } = game.createPair({ id: 11, first_name: 'Маша' });
+  game.joinPair(invite, { id: 12, first_name: 'Дима' });
+  game.createPet(chat, 11, { random: true });
+  for (let i = 0; i < config.hatchWarmers; i++) game.warmEgg(chat, 11 + (i % 2));
+  const w = game.spawnWant(game.getPet(chat), 'play');
+  await idle();
+  const sent = copies(game, w.id);
+  assert.deepEqual(sent.map((m) => m.c).sort(), [11, 12]);
+  calls.length = 0;
+  game.expireWants(Date.now() + 3 * HOUR);
+  await idle();
+  assert.deepEqual(calls.map((c) => [c.method, c.params.chat_id, c.params.message_id]).sort(), sent.map((m) => ['deleteMessage', m.c, m.m]).sort());
 });
 
 test('no sticker rights: the «мяу» is one line of text with the same button', async () => {

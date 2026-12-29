@@ -8,11 +8,13 @@ import { LIMITS, ITEMS } from '../public/shared.js';
 function setup() {
   const sent = [];
   const edits = [];
+  const removed = [];
   let mid = 100;
   const game = new Game(openDb(':memory:'), {
     notify: (chat, text, opts = {}) => { sent.push({ chat, text, opts }); opts.onSent?.(++mid, chat); },
     edit: (chat, messageId, text) => edits.push({ chat, messageId, text }),
     react: () => {},
+    remove: (chat, messageId) => removed.push({ chat, messageId }),
   });
   const mk = (chatId, title = `Чат ${chatId}`) => {
     game.upsertChat(chatId, title);
@@ -22,7 +24,7 @@ function setup() {
     for (let i = 1; i <= config.hatchWarmers; i++) game.warmEgg(chatId, i);
     return game.getPet(chatId);
   };
-  return { game, sent, edits, mk };
+  return { game, sent, edits, removed, mk };
 }
 
 test('egg hatches only after enough distinct warmers', () => {
@@ -139,17 +141,20 @@ test('cuddle needs three different people', () => {
   assert.equal(game.respondWant(-1, 3, w.id).done, true);
 });
 
-test('ignored «мяу» expires: mood drops, cat is offended', () => {
-  const { game, edits, mk } = setup();
+test('ignored «мяу» expires: mood drops, cat is offended, the message leaves the chat', () => {
+  const { game, edits, removed, mk } = setup();
   mk(-1);
   const before = game.getPet(-1).mood;
   const w = game.spawnWant(game.getPet(-1), 'play');
+  const edited = edits.length;
   game.expireWants(Date.now() + 2 * HOUR);
   const pet = game.loadPet(-1);
   assert.ok(pet.mood < before);
   assert.ok(pet.offended_until > Date.now());
-  assert.match(edits.at(-1).text, /Никто не откликнулся/);
-  assert.equal(game.db.prepare('SELECT status FROM wants WHERE id = ?').get(w.id).status, 'failed');
+  const row = game.db.prepare('SELECT status, message_id FROM wants WHERE id = ?').get(w.id);
+  assert.deepEqual(removed, [{ chat: -1, messageId: row.message_id }]);
+  assert.equal(edits.length, edited, 'nothing to edit: the message is gone');
+  assert.equal(row.status, 'failed');
 });
 
 test('doing the wanted thing in the app answers the «мяу»', () => {
