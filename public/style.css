@@ -432,6 +432,18 @@ input { font: inherit; }
 /* the pill stays small, the tap area is 44 px; a cut chat name takes the word «Идея» away (fitTopbar in app.js) */
 .wish-btn::after { content: ""; position: absolute; inset: -8px -3px -8px -7px; }
 .topbar.tight .wish-word { display: none; }
+/* how often the cat writes into the group (app.js freqChip, the sheet below): only admins see it. The pill is in room.css;
+   one line, and the tap area is at least 44 px even for «🔕» alone */
+.freq-chip { position: relative; white-space: nowrap; }
+.freq-chip::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100% + 6px, 44px); height: max(100% + 16px, 44px); translate: -50% -50%; }
+.freq-sub { margin: -6px 0 12px; font-size: 14px; line-height: 1.35; }
+.freq-opt { align-items: flex-start; padding: 12px 14px; }
+.freq-opt b { font-size: 17px; }
+.freq-opt .muted { margin-top: 2px; font-size: 14px; line-height: 1.35; }
+.freq-opt .em { width: 44px; text-align: center; line-height: 1.15; }
+.freq-opt.on { border-color: var(--primary); background: #fff4ee; }
+.freq-check { color: var(--primary); font-size: 22px; font-weight: 900; line-height: 1; }
+.freq-today { margin: 4px 0 0; padding: 12px 14px; border-radius: 16px; background: #f4f0ff; font-size: 14px; line-height: 1.4; }
 .sound-btn { background: none; border: 0; font-size: 20px; padding: 4px; cursor: pointer; line-height: 1; }
 .lb-cats li { padding: 6px 10px; }
 .lb .lb-pic { width: 34px; height: 32px; display: flex; align-items: center; justify-content: center; flex: none; }

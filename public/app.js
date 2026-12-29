@@ -272,12 +272,15 @@ function render(reaction, playedItem) {
   clicker.sync();
 }
 
-/** The chat name in the back button matters more than the word «Идея»: when the name is cut, 💡 stays alone. */
+/** The chat name in the back button matters more than the word «Идея»: when the name is cut, 💡 stays alone.
+ *  When only a few letters are left even then (the admin's 🔔 chip, a long coin count, 320 px), the pills get slimmer. */
 function fitTopbar() {
   const bar = $app.querySelector('.topbar'), name = bar?.querySelector('.chat-back b');
   if (!name || !bar.querySelector('.wish-word')) return;
-  bar.classList.remove('tight');
-  bar.classList.toggle('tight', name.scrollWidth > name.clientWidth + 1);
+  bar.classList.remove('tight', 'tighter');
+  const cut = () => name.scrollWidth > name.clientWidth + 1;
+  bar.classList.toggle('tight', cut());
+  bar.classList.toggle('tighter', cut() && name.clientWidth < 3.5 * parseFloat(getComputedStyle(name).fontSize));
 }
 addEventListener('resize', fitTopbar);
 
@@ -444,10 +447,30 @@ function mainScreen() {
   const body = { pet: petTab, games: gamesTab, fair: fairTab, shop: shopTab }[S.tab]();
   const tabs = [['pet', '🐈', 'Кошка'], ['games', '🎮', 'Игры'], ['fair', '🏆', 'Выставка'], ['shop', '🛍️', 'Магазин']];
   return `<div class="screen${S.tab === 'pet' ? ' live-screen' : ''}">
-    <div class="topbar">${backBtn(S.state.me?.canNameHouse && !S.state.chat?.house ? '<i class="house-dot" title="Можно назвать дом"></i>' : '')}<div class="row" style="gap:6px;align-items:center"><button class="wish-btn" data-a="wish" aria-label="Идея">💡<span class="wish-word"> Идея</span></button><button class="sound-btn" data-a="toggleSound" title="Звук">${sound.on ? '🔊' : '🔇'}</button><div class="coins">🪙 ${S.state.pet.coins}</div></div></div>
+    <div class="topbar">${backBtn(S.state.me?.canNameHouse && !S.state.chat?.house ? '<i class="house-dot" title="Можно назвать дом"></i>' : '')}<div class="row" style="gap:6px;align-items:center">${freqChip()}<button class="wish-btn" data-a="wish" aria-label="Идея">💡<span class="wish-word"> Идея</span></button><button class="sound-btn" data-a="toggleSound" title="Звук">${sound.on ? '🔊' : '🔇'}</button><div class="coins">🪙 ${S.state.pet.coins}</div></div></div>
     ${body}
   </div>
   <nav class="tabbar">${tabs.map(([k, e, t]) => `<button class="tab ${S.tab === k ? 'on' : ''}" data-a="tab" data-v="${k}"><span class="em">${e}</span>${t}</button>`).join('')}</nav>`;
+}
+
+// How often the cat writes into the group (server: FREQ_MODES in src/config.js). Only the group's admins choose.
+const FREQ_UI = {
+  normal: { icon: '🔔', title: 'Обычно', desc: () => 'До 4 сообщений в день: 3 «мяу» и 1 новость (подрос, подарок, выставка)' },
+  daily: { icon: '🌙', title: 'Раз в день', desc: () => 'Одно «мяу» днём. Остальное только в игре' },
+  pause: { icon: '🔕', title: 'Пауза', desc: (name) => `${name} молчит в чате. Всё, что нужно, — в игре. Включить обратно можно в любой момент` },
+};
+/** The chip in the cat tab's top bar: «🔔 4», «🌙 1», «🔕». Only admins of the group see it; a pair has none (state.freq is null).
+ *  Not on the other tabs: their bigger pills would leave no room for the chat's name at 320 px. */
+function freqChip() {
+  const f = S.state.freq;
+  if (!f?.admin || S.tab !== 'pet') return '';
+  const m = FREQ_UI[f.mode] || FREQ_UI.normal;
+  return `<button class="freq-chip" data-a="freq" aria-label="Сколько ${esc(S.state.pet.name)} пишет в чат: ${m.title.toLowerCase()}">${m.icon}${f.limit ? ` ${f.limit}` : ''}</button>`;
+}
+/** «Сегодня Мурка написала 2 из 4»; after a switch to a quieter mode the count may be past the new limit. */
+function freqToday({ sent, limit }, name) {
+  if (sent <= limit && limit > 0) return `Сегодня ${name} написал{|а} ${sent} из ${limit}`;
+  return sent ? `Сегодня ${name} написал{|а} ${sent}, дальше молчит` : `Сегодня ${name} молчит в чате`;
 }
 
 const itemEm = (id) => ITEMS[id]?.emoji || '🎁';
@@ -954,6 +977,26 @@ const handlers = {
         await api('/api/wish', { chat: S.chat, text: inp.value });
         S.wish = ''; closeSheet(); hapticN('success'); toast('😻 Мрр, запомнил{|а}!');
       });
+    });
+  },
+  // how often the cat writes into the group: the server asks Telegram again whether this is an admin
+  freq: () => {
+    const f = S.state.freq, name = esc(S.state.pet.name);
+    if (!f?.admin) return;
+    haptic();
+    openSheet(`<h3>🔔 Сколько ${name} пишет в чат</h3>
+      <p class="muted center freq-sub">Меняет только админ группы. Уход и «мяу» в игре работают всегда.</p>
+      ${Object.entries(FREQ_UI).map(([k, m]) => `<button class="food freq-opt${k === f.mode ? ' on' : ''}" data-mode="${k}" aria-pressed="${k === f.mode}"><span class="em">${m.icon}</span><div style="flex:1"><b>${m.title}</b><div class="muted">${m.desc(name)}</div></div>${k === f.mode ? '<span class="freq-check" aria-hidden="true">✓</span>' : ''}</button>`).join('')}
+      <p class="freq-today">${freqToday(f, name)}</p>`, (el) => {
+      el.querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => {
+        if (b.dataset.mode === S.state.freq?.mode) { closeSheet(); return; }
+        guarded(async () => {
+          try {
+            const r = await api('/api/chat/freq', { chat: S.chat, mode: b.dataset.mode });
+            S.state = r.state; closeSheet(); hapticN('success'); render(); if (r.said) toast(r.said);
+          } catch (e) { closeSheet(); loadState().catch(() => {}); throw e; } // no longer an admin: the chip goes away
+        });
+      }; });
     });
   },
   customOpen: () => { S.ctor = { look: { ...S.state.pet.look }, gender: S.state.pet.gender }; haptic(); render(); window.scrollTo(0, 0); },

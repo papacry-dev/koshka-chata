@@ -280,6 +280,8 @@ export function openDb(file = config.dbPath) {
   addColumn('chats', 'post_day', "TEXT NOT NULL DEFAULT ''");
   addColumn('chats', 'post_n', 'INTEGER NOT NULL DEFAULT 0');
   addColumn('chats', 'post_extra', 'INTEGER NOT NULL DEFAULT 0');
+  addColumn('chats', 'post_quiet', 'INTEGER NOT NULL DEFAULT 0'); // «мяу» started today that only the game shows (chats.freq)
+  addColumn('chats', 'freq', "TEXT NOT NULL DEFAULT 'normal'"); // how often the cat writes into the group: FREQ_MODES in config.js
   addColumn('chats', 'egg_reminded', 'INTEGER NOT NULL DEFAULT 0');
   addColumn('subscribers', 'fb_asked_at', 'INTEGER NOT NULL DEFAULT 0');
   addColumn('subscribers', 'fb_never', 'INTEGER NOT NULL DEFAULT 0');

@@ -20,20 +20,22 @@
   inset: calc(var(--safe) + 2.2cqw) 4cqw auto;
   margin: 0;
 }
-.live-screen .chat-back, .live-screen .coins, .live-screen .sound-btn, .live-screen .wish-btn,
+.live-screen .chat-back, .live-screen .coins, .live-screen .sound-btn, .live-screen .wish-btn, .live-screen .freq-chip,
 .room-identity, .room-clock, .room-speech {
   background: var(--cream);
   box-shadow: var(--pill);
   border-radius: 10cqw;
 }
-.live-screen .chat-back, .live-screen .coins, .live-screen .sound-btn, .live-screen .wish-btn {
+.live-screen .chat-back, .live-screen .coins, .live-screen .sound-btn, .live-screen .wish-btn, .live-screen .freq-chip {
   height: 9cqw;
   font-size: 3.6cqw;
   line-height: 9cqw;
   padding: 0 3cqw;
 }
 .live-screen .coins { background: #fff3c4 }
-.live-screen .wish-btn { font-family: inherit; font-weight: 800; color: var(--ink) }
+.live-screen .wish-btn, .live-screen .freq-chip { font-family: inherit; font-weight: 800; color: var(--ink) }
+/* a few letters of the chat's name left (fitTopbar in app.js): slimmer pills give it room */
+.live-screen .topbar.tighter :is(.freq-chip, .wish-btn, .coins) { padding: 0 1.8cqw }
 /* over the room the back button is a pill like its neighbours; the tap area stays 44 px tall */
 .live-screen .chat-back { position: relative; min-height: 0; border: 0; gap: 1.5cqw; padding: 0 3cqw 0 1cqw; font-weight: 900; color: var(--ink) }
 .live-screen .chat-back::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 44px; translate: 0 -50% }
