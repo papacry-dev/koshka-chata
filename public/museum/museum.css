@@ -57,7 +57,7 @@
 .cm .focus .mat{filter:drop-shadow(0 calc(1.5 * .45cqh) calc(1 * .45cqh) #210102bf) drop-shadow(0 calc(3.7 * .45cqh) calc(6 * .45cqh) #32110894)}
 .cm .focus .label{display:flex;flex-direction:column;gap:calc(1.25 * .45cqh);padding:calc(2 * .45cqh);border-left:calc(1.65 * .45cqh) solid #99132e;box-shadow:0 calc(1.4 * .45cqh) calc(3 * .45cqh) #280105a8,inset 0 0 0 calc(.2 * .45cqh) #e7ca97;white-space:normal;border-radius:calc(.8 * .45cqh)}
 .cm .focus .label strong{font-family:Georgia,serif;font-size:calc(6.3 * .45cqh * var(--fit,1));line-height:1.05;font-weight:700;white-space:nowrap;max-width:98%;overflow:hidden;text-overflow:ellipsis}
-.cm .focus .label small{font:500 calc(3.52 * .45cqh)/1.25 "Segoe UI",sans-serif;color:#825048;max-width:100%}
+.cm .focus .label small{font:500 max(12px,calc(3.52 * .45cqh))/1.25 "Segoe UI",sans-serif;color:#825048;max-width:100%}
 .cm .return,.cm .close,.cm .exit{background:linear-gradient(#fffae7,#ffe5ab);border:calc(.31 * .45cqh) solid #ffd98a;color:#721832;box-shadow:0 calc(.65 * .45cqh) 0 #b6692b,0 calc(1.37 * .45cqh) calc(2 * .45cqh) #23050588,inset 0 0 calc(.78 * .45cqh) #ffffff;border-radius:calc(7 * .45cqh);font-weight:700}
 .cm .return{font-size:calc(4.58 * .45cqh);font-family:Georgia,serif}
 .cm .close,.cm .exit{border-radius:50%}
@@ -67,4 +67,13 @@
 .cm button:active{filter:brightness(.91)}
 .cm .focus .stand{pointer-events:auto}
 @media(prefers-reduced-motion:reduce){.cm .piece{transition:none}}
-.cm .extras{position:absolute;display:flex;gap:calc(1.4 * .45cqh);justify-content:center}.cm .extras .return{position:relative;flex:0 1 50%;height:100%;padding:0 calc(2 * .45cqh);white-space:nowrap}.cm .return.extra{font-size:calc(4 * .45cqh)}
+/* Under the open picture, from y 1560 of 2400: the plaque (668×196), the game's buttons (104 high) and «К экспозиции» (542×144) in a column.
+   On a 320×568 phone these were 25–34 px with 10 px text: now 44 px or more with 13 px text, the note 12 px. A longer note grows the plaque
+   and moves the buttons down; without the game's buttons «К экспозиции» keeps its place. Taps between them do not close the picture. */
+.cm .dock{position:absolute;top:65%;left:0;right:0;width:max-content;margin:0 auto;display:flex;flex-direction:column;align-items:center;gap:max(8px,1.25cqh);min-height:calc(8.1667cqh + max(44px,4.3333cqh) + max(44px,6cqh) + 2 * max(8px,1.25cqh))}
+.cm .dock>.label,.cm .dock>.extras,.cm .dock>.return{position:relative;flex:none}
+.cm .dock>.label{width:27.8333cqh;min-height:8.1667cqh}
+.cm .dock>.return{margin-top:auto;width:max(160px,22.5833cqh);height:max(44px,6cqh);font-size:max(15px,calc(4.58 * .45cqh))}
+.cm .extras{display:flex;gap:8px;height:max(44px,4.3333cqh)}
+.cm .extras .return{position:relative;flex:none;padding:0 max(10px,calc(2 * .45cqh));white-space:nowrap}
+.cm .return.extra{font-size:max(13px,calc(4 * .45cqh))}

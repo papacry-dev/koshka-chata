@@ -1,5 +1,5 @@
 /* Museum layer for «Кошка чата» (from Koshka_Museum.zip; sizes in cqh so it can fill a wider screen). No API calls or game state changes.
-   Game additions: settings.extra(i) → [{text, onClick}] adds buttons on the open exhibit; settings.emptyButton=false hides the eye;
+   Game additions: settings.extra(i) → [{text, onClick}] adds buttons on the open exhibit (44 px or more, like «К экспозиции»); settings.emptyButton=false hides the eye;
    exhibits[i].badge (an emoji) → the award in a round badge like the crown, on a side portrait; a long heading of the open exhibit shrinks to fit. */
 (function(global){
 'use strict'
@@ -147,11 +147,14 @@ function mount(host,settings={}){
  const lamp=pos(add(focus,'lamp'),540,492+164*3.04,440*3.04,514*3.04)
  image(lamp,src('assets/lamp.svg'))
  const artwork=add(focus,'stand')
- const label=pos(add(focus,'label'),540,1658,668,196)
+ // the plaque, the game's buttons and «К экспозиции» stand in one column under the picture (sizes in museum.css):
+ // a note in two lines moves the buttons down instead of hiding the heading
+ const dock=add(focus,'dock')
+ const label=add(dock,'label')
  label.setAttribute('aria-live','polite')
- const extra=pos(add(focus,'extras'),540,1838,760,104)
+ const extra=add(dock,'extras')
  extra.hidden=true
- const done=pos(button(focus,'return','Вернуться к экспозиции',()=>close()),540,1971,542,144)
+ const done=button(dock,'return','Вернуться к экспозиции',()=>close())
  if(!proof)done.textContent='К экспозиции'
  const closeBtn=pos(button(focus,'close','Закрыть',()=>close()),951,178,113,113)
  closeBtn.innerHTML=svg('<path d="M12 12L88 88M12 88L88 12" stroke="currentColor" stroke-width="12"/>')
