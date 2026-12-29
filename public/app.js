@@ -307,7 +307,7 @@ function inviteScreen() {
     <div class="pet-wrap rustle">${catPic({ status: 'egg', look: randomLook() }, { size: 200, warmers: 1 })}</div>
     <h2 class="pet-name">💞 ${esc(inv.from)} зовёт тебя</h2>
     <p class="muted" style="margin:4px 0 14px">Растить котёнка вместе: кормить, играть, откликаться на его «мяу». Он будет писать вам обоим в личку.</p>
-    <button class="btn block big-cta" data-a="acceptInvite">💞 Принять приглашение</button>
+    <button class="btn block big-cta" data-a="acceptInvite">📦 Открыть коробку</button>
   </div></div>`;
 }
 
@@ -781,7 +781,13 @@ const handlers = {
     S.me = await api('/api/me');
     S.me.invite = null;
     S.chat = r.chat; S.tab = 'pet';
-    await loadState(); hapticN('success'); toast('💞 Теперь у вас общий котёнок!');
+    await loadState();
+    // the button said «Открыть коробку»: if nobody has opened it yet, open it now (the kitten jumps out)
+    if (S.state.chat?.kind === 'pair' && !S.state.pet) {
+      S.state = await api('/api/create', { chat: S.chat, random: true });
+      S.boxLook = null; S.jump = true; render(); rareToast(); catSfx.hatch();
+    }
+    hapticN('success'); toast('💞 Теперь у вас общий котёнок!');
   }),
   sharePair: async () => {
     // Telegram 8.0+: send a card with a button that opens the game right in the private chat
