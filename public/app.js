@@ -245,6 +245,11 @@ function bind(root = $app) {
 
 // ------------------------------------------------------------------ screens
 const channelBtn = () => (S.me?.bot ? `<button class="btn secondary block channel-btn" data-a="openChannel">📣 Подписаться на разработчика</button>` : '');
+/** Back to «Твои котики»: a game button with the chat's name; `dot` is the blinking «назвать дом» for the heart of the home. */
+const backBtn = (dot = '') => {
+  const title = esc(S.state.chat?.title);
+  return `<button class="chat-back" data-a="switchChat" aria-label="К моим котикам: ${title}"><svg class="cb-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg>${dot}<b>${title}</b></button>`;
+};
 
 function chatsScreen() {
   const chats = S.me.chats;
@@ -335,7 +340,7 @@ function boxScreen() {
   S.boxLook ??= randomLook();
   const mem = S.state.memorial;
   return `<div class="screen">
-    <div class="topbar"><div class="chat-title" data-a="switchChat"><span>⇄ </span><b>${esc(S.state.chat?.title)}</b></div></div>
+    <div class="topbar">${backBtn()}</div>
     ${pairInviteCard()}
     <div class="card pet-stage box-stage">
       <div class="pet-wrap rustle" data-a="openBox">${catPic({ status: 'egg', look: S.boxLook }, { size: 220, warmers: 0 })}</div>
@@ -367,7 +372,7 @@ function eggScreen() {
   const invite = pairInviteCard();
   S.jump = false;
   return `<div class="screen">
-    <div class="topbar"><div class="chat-title" data-a="switchChat"><span>⇄ </span><b>${esc(S.state.chat?.title)}</b></div></div>
+    <div class="topbar">${backBtn()}</div>
     ${invite}
     <div class="card pet-stage">
       <div class="pet-wrap ${jump}" data-a="poke">${catPic({ ...pet, status: 'alive', stage: 1, mood: 70 }, { size: 210 })}</div>
@@ -392,7 +397,7 @@ function mainScreen() {
   const body = { pet: petTab, games: gamesTab, fair: fairTab, shop: shopTab }[S.tab]();
   const tabs = [['pet', '🐈', 'Кошка'], ['games', '🎮', 'Игры'], ['fair', '🏆', 'Выставка'], ['shop', '🛍️', 'Магазин']];
   return `<div class="screen${S.tab === 'pet' ? ' live-screen' : ''}">
-    <div class="topbar"><div class="chat-title" data-a="switchChat"><span>⇄ </span>${S.state.me?.canNameHouse && !S.state.chat?.house ? '<i class="house-dot" title="Можно назвать дом"></i>' : ''}<b>${esc(S.state.chat?.title)}</b></div><div class="row" style="gap:6px;align-items:center"><button class="wish-btn" data-a="wish">💡 Идея</button><button class="sound-btn" data-a="toggleSound" title="Звук">${sound.on ? '🔊' : '🔇'}</button><div class="coins">🪙 ${S.state.pet.coins}</div></div></div>
+    <div class="topbar">${backBtn(S.state.me?.canNameHouse && !S.state.chat?.house ? '<i class="house-dot" title="Можно назвать дом"></i>' : '')}<div class="row" style="gap:6px;align-items:center"><button class="wish-btn" data-a="wish">💡 Идея</button><button class="sound-btn" data-a="toggleSound" title="Звук">${sound.on ? '🔊' : '🔇'}</button><div class="coins">🪙 ${S.state.pet.coins}</div></div></div>
     ${body}
   </div>
   <nav class="tabbar">${tabs.map(([k, e, t]) => `<button class="tab ${S.tab === k ? 'on' : ''}" data-a="tab" data-v="${k}"><span class="em">${e}</span>${t}</button>`).join('')}</nav>`;
