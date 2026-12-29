@@ -465,9 +465,18 @@ function wantBanner(pet) {
   if (!w) return '';
   const def = WANTS[w.kind];
   const left = Math.max(0, w.need - w.responders.length);
+  // time left, then who answered: a name per person, an empty circle per person still missing
+  const who = w.need > 1 ? `${w.responders.map((n) => `<span class="wb-who">${esc(n)}</span>`).join('')}${'<span class="wb-slot" aria-hidden="true"></span>'.repeat(left)}` : '';
   return `<div class="want-banner"><div class="wb-head"><span class="wb-em">${def.emoji}</span><div><b>Мяу!</b> ${esc(w.text)}
-    <div class="muted">Осталось ${fmtLeft(w.expires_at - Date.now())}${w.need > 1 ? ` · откликнулись ${w.responders.length}/${w.need}${w.responders.length ? `: ${w.responders.map(esc).join(', ')}` : ''}` : ''}</div></div></div>
+    <div class="wb-meta"><span class="wb-time" title="Осталось">⏳ ${fmtLeft(w.expires_at - Date.now())}</span>${who}</div></div></div>
     ${w.mine ? `<div class="center muted" style="margin-top:8px">✅ Ты откликнулся(ась)${left ? ` — нужно ещё ${left}. Позови чат!` : ''}</div>` : `<button class="btn block" style="margin-top:10px" data-a="want" data-v="${w.id}">${def.button}</button>`}</div>`;
+}
+
+/** Sickness and sleep stand by the «мяу»: what the cat needs right now is on top. */
+function statusBanners(pet, lim) {
+  const heal = pet.health < 70 ? `<div class="heal-banner"><span>${pet.health < 35 ? '🤒 {Кот болеет|Кошка болеет}!' : '🤧 {Коту|Кошке} нездоровится.'} Нужны лекарства от разных людей</span><button class="btn small" data-a="act" data-v="heal" ${lim.heal ? '' : 'disabled'}>💊 ${lim.heal}/${LIMITS.heal}</button></div>` : '';
+  const sleep = pet.sleeping ? `<div class="sleep-banner"><span class="sb-em">😴</span><div><b>Спит ещё ${fmtLeft(pet.sleep_until - Date.now())}</b><div>{Спящего|Спящую} не кормят и не зовут играть. Погладить можно — но может проснуться 😾</div></div></div>` : '';
+  return heal + sleep;
 }
 
 function breedBadge(pet) {
@@ -489,13 +498,14 @@ function habitsCard(pet) {
   const open = HABITS.filter((h) => d >= h.day);
   const next = HABITS.filter((h) => d < h.day).slice(0, 2);
   return `<div class="card"><h3>✨ Привычки</h3><ul class="habits">${open.map((h) => `<li><span>${h.emoji}</span>${h.name}</li>`).join('')}
-    ${next.map((h) => `<li class="locked"><span>🔒</span>${h.name}<em>через ${h.day - d} дн</em></li>`).join('')}</ul>
-    <p class="muted" style="margin:6px 0 0">Чем старше питомец, тем больше у {него|неё} привычек и мини-игр</p></div>`;
+    ${next.map((h) => `<li class="locked"><span>🔒</span>${h.name}<em>через ${h.day - d} дн</em></li>`).join('')}</ul></div>`;
 }
 
 function historyCard() {
   const h = S.state.history;
   if (!h) return '';
+  // a cat that never moved has nothing to tell: only the button
+  if (!h.moves.length) return '<button class="btn secondary block" style="margin-bottom:12px" data-a="moveCat">🧳 Отнести в другую группу</button>';
   const days = (a, b) => { const d = Math.max(0, Math.round(((b ?? Date.now()) - a) / 86400000)); return d < 1 ? 'меньше дня' : `${d} дн`; };
   return `<div class="card"><h3>🧳 Где жил{|а} ${esc(S.state.pet.name)}</h3>
     <ul class="journey">${h.stays.map((st, i) => `<li><span class="dot">${st.to ? '🏠' : '📍'}</span><div><b>${esc(st.title)}</b> <span class="muted">· ${days(st.from, st.to)}${st.to ? '' : ' · сейчас'}</span>
@@ -507,13 +517,15 @@ function petTab() {
   const { pet, me, feed, favorites = [] } = S.state;
   const b = BRANCHES[pet.branch] || BRANCHES[''];
   const lim = me.limits;
-  const sleepLeft = pet.sleeping ? fmtLeft(pet.sleep_until - Date.now()) : '';
   const age = pet.age;
   const blocked = (k) => pet.sleeping && (k === 'feed' || k === 'play');
-  const act = (kind, em, t, left, alert) => `<button class="act ${left === 0 || blocked(kind) ? 'off' : ''} ${alert ? 'alert' : ''}" data-a="act" data-v="${kind}">
+  // a dot per care left today for me (everyone has their own limit), not the cat's fullness
+  const act = (kind, em, t, left, alert) => `<button class="act ${left === 0 || blocked(kind) ? 'off' : ''} ${alert ? 'alert' : ''}" data-a="act" data-v="${kind}" aria-label="${t}: у тебя ещё ${left} из ${LIMITS[kind]} сегодня">
     <svg aria-hidden="true"><use href="#room-icon-${kind}" width="100%" height="100%"/></svg><span class="em">${em}</span>
-    <span class="t">${t}</span><span class="n">${left}/${LIMITS[kind]}</span>
-    <span class="track"><i style="width:${100*left/LIMITS[kind]}%"></i></span></button>`;
+    <span class="t">${t}</span><span class="dots" aria-hidden="true">${'<i class="on"></i>'.repeat(left)}${'<i></i>'.repeat(Math.max(0, LIMITS[kind] - left))}</span></button>`;
+  const care = age.care == null ? '' : `уход: ${age.care >= 70 ? 'отличный 💪' : age.care >= 45 ? 'нормальный' : 'слабый 😿'} · `;
+  const stat = (v) => String(Math.round(v * 10) / 10);
+  const feedRows = S.feedAll === S.chat ? feed : feed.slice(0, 5);
   return `
   <section class="pet-stage room-stage" aria-label="Комната">
     <div class="live-room"></div>
@@ -527,40 +539,39 @@ function petTab() {
   <div class="pet-panel">
   ${clickRow()}
   ${wantBanner(pet)}
+  ${statusBanners(pet, lim)}
   <div class="actions">
     ${act('feed', '🍗', 'Кормить', lim.feed, pet.hunger < 30)}
     ${act('play', '🧶', 'Играть', lim.play, pet.mood < 30)}
     ${act('pet', '🤲', 'Гладить', lim.pet, pet.offended)}
     ${act('litter', '🧹', 'Лоток', lim.litter, pet.clean < 30)}
   </div>
-  <p class="muted center" style="margin:-4px 0 12px">${pet.sleeping ? '{Спящего|Спящую} не кормят и не зовут играть. Погладить можно — но может проснуться 😾' : 'У каждого свои лимиты в день — заботьтесь всем чатом 💛'}</p>
+  <div class="card need-rings">
+    ${[['hunger', '🍗', 'Сытость'], ['mood', '😸', 'Настроение'], ['clean', '🚽', 'Лоток'], ['energy', '⚡', 'Энергия'], ['health', '❤️', 'Здоровье']].map(([k, em, l]) => {
+      const v = Math.round(pet[k]);
+      return `<div class="need-ring"><span class="ring" style="--fill:${v / 100}turn;--c:${needColor(v)}" aria-hidden="true">${em}</span><b>${v}</b><span class="nl">${l}</span></div>`;
+    }).join('')}
+  </div>
   <button class="btn block" style="margin-bottom:12px" data-a="gallery">🖼️ Галерея {котика|кошечки}</button>
-  ${pet.health < 70 ? `<div class="heal-banner"><span>${pet.health < 35 ? '🤒 {Кот болеет|Кошка болеет}!' : '🤧 {Коту|Кошке} нездоровится'} Нужны лекарства от разных людей</span><button class="btn small" data-a="act" data-v="heal" ${lim.heal ? '' : 'disabled'}>💊 ${lim.heal}/${LIMITS.heal}</button></div>` : ''}
-  <div class="card"><div class="needs">
-    ${[['hunger', '🍗 Сытость'], ['mood', '😸 Настроение'], ['clean', '🚽 Лоток'], ['energy', '⚡ Энергия']].map(([k, l]) => `<div class="need"><div class="lbl"><span>${l}</span><span>${Math.round(pet[k])}</span></div>${bar(pet[k], needColor(pet[k]))}</div>`).join('')}
-    <div class="need full"><div class="lbl"><span>❤️ Здоровье</span><span>${Math.round(pet.health)}</span></div>${bar(pet.health, needColor(pet.health))}</div>
-  </div></div>
   ${pairInviteCard()}
   <div class="card pet-details">
     ${breedBadge(pet)}
     <div class="badges">${pet.branch ? `<span class="badge">${b.emoji} ${b.name}</span>` : ''}${pet.traits.map((t) => `<span class="badge" title="${esc(TRAITS[t]?.desc)}">${TRAITS[t]?.emoji} ${TRAITS[t]?.name}</span>`).join('')}</div>
-    <div class="badges">${pet.sleeping ? `<span class="badge">😴 спит ещё ${sleepLeft}</span>` : ''}${pet.offended ? '<span class="badge">😾 обидел{ся|ась}</span>' : ''}${pet.boosts.feast ? '<span class="badge">🎉 праздник</span>' : ''}</div>
+    ${pet.offended || pet.boosts.feast ? `<div class="badges">${pet.offended ? '<span class="badge">😾 обидел{ся|ась}</span>' : ''}${pet.boosts.feast ? '<span class="badge">🎉 праздник</span>' : ''}</div>` : ''}
     ${pet.medals.length ? `<div class="medals">${pet.medals.slice(-4).map((m) => `<span class="medal">${esc(m.label)}</span>`).join('')}</div>` : ''}
-    <div class="age-row"><span>🎂 ${ageText(age.days)}</span><span>📏 ${age.size} см</span></div>
-    <div class="xp"><div class="xp-bar"><i style="width:${Math.round(age.weekProgress * 100)}%"></i></div><div class="center muted" style="margin-top:3px">📅 День роста через ${fmtLeft(age.nextGrowAt - Date.now())}${age.care != null ? ` · уход: ${age.care >= 70 ? 'отличный 💪' : age.care >= 45 ? 'нормальный' : 'слабый 😿'}` : ''}</div></div>
-    <p class="grow-note">🌱 Растёт каждые ${GROW_DAYS} дней — открываются новые игры, вещи и привычки</p>
+    <div class="grow-day">📅 День роста через ${fmtLeft(age.nextGrowAt - Date.now())}</div>
+    <div class="xp"><div class="xp-bar"><i style="width:${Math.round(age.weekProgress * 100)}%"></i></div></div>
+    <div class="muted grow-sub">${care}📏 ${age.size} см</div>
+    <div class="stats"><span>💪 Сила ${stat(pet.strength)}</span><span>🐾 Ловкость ${stat(pet.agility)}</span></div>
+    <button class="link more" data-a="tab" data-v="games">Тренировать ›</button>
   </div>
-  <button class="btn secondary block" style="margin-bottom:12px" data-a="tab" data-v="games">🎮 Мини-игры с {котиком|кошечкой}</button>
-  ${favorites.length ? `<div class="card"><h3>💞 Кого больше всех любит ${esc(pet.name)}</h3><ul class="lb">${favorites.map((f, i) => `<li class="${f.user_id === S.me.user.id ? 'me' : ''}"><span class="pos">${['😻', '😺', '🐱'][i]}</span><span class="name">${esc(f.name)}</span><span class="sc">${f.affinity} 💗</span></li>`).join('')}</ul><p class="muted" style="margin:6px 0 0">Любовь растёт от заботы и откликов на «мяу». Любимчикам {кот|кошка} чаще приносит подарки</p></div>` : ''}
+  ${favorites.length ? `<div class="card"><h3>💞 Кого больше всех любит ${esc(pet.name)}</h3><ul class="lb">${favorites.map((f, i) => `<li class="${f.user_id === S.me.user.id ? 'me' : ''}"><span class="pos">${['😻', '😺', '🐱'][i]}</span><span class="name">${esc(f.name)}</span><span class="sc">${f.affinity} 💗</span></li>`).join('')}</ul><p class="muted" style="margin:6px 0 0">💗 растёт от заботы и «мяу» · любимчикам чаще подарки 🎁</p></div>` : ''}
   ${habitsCard(pet)}
-  ${historyCard()}
   <div class="card"><h3>📜 Лента чата</h3>
-    <ul class="feed">${feed.length ? feed.map((f) => `<li><span><b>${esc(f.name || 'Кто-то')}</b> ${FEED_TEXT[f.kind]?.(f.detail) || f.kind}</span><span class="when">${ago(f.created_at)}</span></li>`).join('') : '<li class="muted">Пока пусто</li>'}</ul>
+    <ul class="feed">${feedRows.length ? feedRows.map((f) => `<li><span><b>${esc(f.name || 'Кто-то')}</b> ${FEED_TEXT[f.kind]?.(f.detail) || f.kind}</span><span class="when">${ago(f.created_at)}</span></li>`).join('') : '<li class="muted">Пока пусто</li>'}</ul>
+    ${feed.length > feedRows.length ? `<button class="link more" data-a="feedAll">Ещё ${feed.length - feedRows.length} ›</button>` : ''}
   </div>
-  <div class="card"><h3>📊 Характеристики</h3><div class="needs">
-    <div class="need"><div class="lbl"><span>💪 Сила</span><span>${pet.strength.toFixed(1)}</span></div>${bar(pet.strength, 'var(--blue)')}</div>
-    <div class="need"><div class="lbl"><span>🐾 Ловкость</span><span>${pet.agility.toFixed(1)}</span></div>${bar(pet.agility, 'var(--blue)')}</div>
-  </div><p class="muted" style="margin:8px 0 0">Тренируются в мини-играх и с игрушками — важны для выставки</p></div>
+  ${historyCard()}
   </div>`;
 }
 
@@ -808,6 +819,7 @@ const handlers = {
   },
   tab: (v) => { S.tab = v; haptic(); if (v === 'games') S.tour = null; if (v === 'fair') { S.fair = null; S.pair = null; } render(); window.scrollTo(0, 0); },
   upgrades: () => { haptic(); clicker.sheet(); },
+  feedAll: () => { S.feedAll = S.chat; haptic(); render(); }, // the feed shows 5 rows until asked for the rest
   gallery: () => { haptic(); import('./gallery.js').then(({ openGallery }) => openGallery({ api, chat: S.chat, me: S.me.user.id, pair: S.state.chat?.kind === 'pair', pet: petData(S.state.pet), toast, haptic, share, tg })).catch((e) => toast(e.message)); },
   // Tapping earns purrs (clicker.js), never coins or needs.
   poke: (_v, _el, event) => {
