@@ -211,6 +211,27 @@ function showStaticCat(host, pet) {
   host.innerHTML = `<button class="pet-wrap" data-a="poke" aria-label="Коснуться питомца">${petSVG(petData(pet), { size: 210, animate: false })}</button>`;
 }
 
+/** The name over the room gets smaller until it fits its pill, so a word never breaks inside.
+ * A long name of several words may take two lines, broken between the words. The age line shrinks the same way. */
+function fitIdentity() {
+  const name = $app.querySelector('.room-identity .pet-name');
+  if (!name) return;
+  const lines = (el) => { const r = document.createRange(); r.selectNodeContents(el); return r.getClientRects().length; };
+  const fit = (el, min) => {
+    let k = 1;
+    el.style.removeProperty('--fit');
+    while (k > min && (el.scrollWidth > el.clientWidth + 1 || (el.classList.contains('two') && lines(el) > 2))) {
+      k = Math.round((k - 0.03) * 100) / 100;
+      el.style.setProperty('--fit', k);
+    }
+    return k;
+  };
+  name.classList.remove('two');
+  if (fit(name, 0.4) < 0.7 && /\s/.test(name.textContent.trim())) { name.classList.add('two'); fit(name, 0.4); }
+  fit(name.nextElementSibling, 0.6);
+}
+addEventListener('resize', fitIdentity);
+
 function render(reaction, playedItem) {
   const keep = {};
   document.querySelectorAll('[data-keep]').forEach((el) => { keep[el.dataset.keep] = el.scrollLeft; });
@@ -242,6 +263,7 @@ function render(reaction, playedItem) {
     const host = $app.querySelector('.live-room');
     if (host) startRoom(host, st.pet);
   }
+  fitIdentity();
   document.querySelectorAll('[data-keep]').forEach((el) => { if (keep[el.dataset.keep]) el.scrollLeft = keep[el.dataset.keep]; });
   window.scrollTo(0, y);
   bind();
@@ -487,7 +509,7 @@ function petTab() {
     <div class="live-room"></div>
     <div class="room-identity">
       <svg viewBox="-22 -22 44 44" aria-hidden="true"><use href="#room-paw" transform="rotate(-12)"/></svg>
-      <div><h2 class="pet-name${pet.name.length > 10 ? ' long' : ''}">${esc(pet.name)}</h2>
+      <div><h2 class="pet-name">${esc(pet.name)}</h2>
       <div>${STAGES[pet.stage].name} · ${ageText(age.days)}</div></div>
     </div>
     ${clickHud()}
