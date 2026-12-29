@@ -342,6 +342,8 @@ input { font: inherit; }
 .game-hud { position: absolute; left: 0; right: 0; top: calc(10px + env(safe-area-inset-top)); display: flex; justify-content: space-between; padding: 0 60px 0 16px; font-weight: 900; font-size: 22px; pointer-events: none; }
 .game-close { position: absolute; right: 12px; top: calc(8px + env(safe-area-inset-top)); width: 38px; height: 38px; border-radius: 50%; background: rgba(0,0,0,.08); font-size: 18px; }
 .game-hud span { white-space: nowrap; }
+.game-hud .hurry { display: inline-block; color: #e63946; animation: hud-hurry 1s ease-out infinite; } /* «Котики в ряд»: the last 10 s */
+@keyframes hud-hurry { from { transform: scale(1.22); } 45%, to { transform: scale(1); } }
 .game-center { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
 .countdown { font-size: 110px; font-weight: 900; color: var(--primary-2); animation: pop .6s ease-out; text-shadow: 0 6px 0 #fff; }
 /* 3-2-1 with the rules card of the game (games.js rulesCard) */
@@ -356,7 +358,7 @@ input { font: inherit; }
 .game-rules .bad b { color: #e63946; }
 .game-rules .how { margin: 10px 0 0; color: #5f6178; font-size: 15px; font-weight: 800; }
 @media (max-width: 359px) { .game-rules .items span { padding: 5px 8px; font-size: 21px; } .game-rules b { font-size: 16px; } .game-rules .how { font-size: 14px; } }
-@media (prefers-reduced-motion: reduce) { .countdown { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .countdown, .game-hud .hurry { animation: none; } }
 .game-over { font-size: 32px; font-weight: 900; display: flex; flex-direction: column; align-items: center; background: #fff; padding: 20px 40px; border-radius: 24px; box-shadow: 0 10px 40px rgba(0,0,0,.15); animation: pop .4s; }
 .game-over b { font-size: 64px; color: var(--primary-2); }
 @keyframes pop { from { transform: scale(.3); opacity: 0; } 60% { transform: scale(1.15); } to { transform: scale(1); opacity: 1; } }
