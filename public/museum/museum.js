@@ -85,7 +85,7 @@ function mount(host,settings={}){
   }
   const frame=add(mount,'frame','span')
   const [x,y,w,h]=frameCrop[+!oval]
-  Object.assign(image(frame,src('assets/frames.png')).style,{
+  Object.assign(image(frame,src('assets/frames.webp')).style,{
    left:(-100*x/w)+'%',top:(-100*y/h)+'%',width:(177400/w)+'%',height:(88700/h)+'%'
   })
   if(i===1)add(mount,'crown','span').innerHTML=crown

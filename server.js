@@ -1,5 +1,4 @@
 import http from 'node:http';
-import fs from 'node:fs';
 import path from 'node:path';
 import { config } from './src/config.js';
 import { openDb } from './src/db.js';
@@ -17,6 +16,7 @@ import { sendLetters } from './src/broadcast.js';
 import { addWish, sortWishes, tellAdmins } from './src/wishes.js';
 import { purrStats } from './src/clicker.js';
 import { avatar } from './src/avatar.js';
+import { serveStatic } from './src/static.js';
 import { sceneSVG, petView } from './src/scene.js';
 import { renderPNG } from './src/picture.js';
 import { loveGIF } from './src/love-card.js';
@@ -64,7 +64,6 @@ if (config.botToken) {
 if (config.botToken) setInterval(() => tellAdmins(game).catch((err) => log.error('wishes_tell', { err })), 10 * 60e3).unref();
 
 const PUBLIC = path.resolve('public');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.json': 'application/json' };
 
 function send(res, status, body) {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
@@ -379,15 +378,8 @@ const server = http.createServer(async (req, res) => {
       if (url.pathname === '/api/me') telemetry.open(a.user.id, decodeChat(a.startParam));
       return send(res, 200, result);
     }
-    // static files
-    let p = decodeURIComponent(url.pathname);
-    if (p === '/') p = '/index.html';
-    const file = path.join(PUBLIC, path.normalize(p));
-    if (!file.startsWith(PUBLIC + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
-      res.writeHead(404); return res.end('Not found');
-    }
-    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-cache' });
-    fs.createReadStream(file).pipe(res);
+    // static files: 304 while the browser's copy is current (src/static.js)
+    serveStatic(req, res, PUBLIC, url.pathname);
   } catch (e) {
     if (e instanceof GameError) return send(res, 400, { error: e.message });
     log.error('http_500', { route: route ? `${req.method} ${url.pathname}` : 'static', err: e });
