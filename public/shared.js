@@ -297,6 +297,9 @@ export const nextCoinStep = (score) => GAME_COIN_STEPS.find((x) => score < x.sco
 // rules и how — карточка правил на отсчёте 3-2-1: [значок или слово, очки], «−» в начале красным. Числа те же, что в коде
 // игры в public/games.js (сверяет test/games-screen.test.js).
 export const GAMES = {
+  // «Котики в ряд» (поле в public/match3.js): par и max выбраны по минуте игры ботов в test/match3.test.js
+  match3: { name: 'Котики в ряд', emoji: '💎', stat: 'strength', day: 0, par: 1000, max: 8000, minSec: 45, desc: 'Меняй котиков местами: три в ряд пропадают, из четырёх бомба, из пяти клубок. 60 секунд.',
+    rules: [['3 в ряд', '+12'], ['4', '💣'], ['5', '🧶']], how: 'Меняй соседних котиков местами' },
   catch:  { name: 'Рыбный дождь', emoji: '🐟', stat: 'agility', day: 0, par: 600, max: 1500, minSec: 20, desc: 'Лови рыбок, уворачивайся от огурцов. 30 секунд.',
     rules: [['🐟', '+10'], ['⭐', '+25'], ['🥒', '−20']], how: 'Води пальцем где угодно' },
   laser:  { name: 'Лазерная точка', emoji: '🔴', stat: 'agility', day: 0, par: 600, max: 1500, minSec: 20, desc: 'Лови красную точку, пока она не убежала. 30 секунд.',

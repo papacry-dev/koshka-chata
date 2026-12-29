@@ -3,6 +3,7 @@
 
 import { catHeadSVG } from './pet.js';
 import { GAMES, GAME_COIN_STEPS, REWARDED_GAMES_PER_DAY, TRAIT_PERKS, plural } from './shared.js';
+import { COLS, ROWS, WHITE, newBoard, play, findMoves, adjacent, boardFrom, boardRows } from './match3.js';
 
 // The player's own cat (same fur, pattern and breed as on the main screen), pre-rendered to images
 function makeFace(pet) {
@@ -68,7 +69,7 @@ export function runGame(name, opts) {
   let n = 3;
   center.classList.add('intro');
   center.innerHTML = `<div class="countdown">${n}</div>${rulesCard(GAMES[name])}`;
-  const draw0 = { catch: catchGame, power: powerGame, laser: laserGame, mice: miceGame, memory: memoryGame }[name] || catchGame;
+  const draw0 = { match3: match3Game, catch: catchGame, power: powerGame, laser: laserGame, mice: miceGame, memory: memoryGame }[name] || catchGame;
   const face = opts.pet ? makeFace(opts.pet) : null;
   const game = draw0({ ctx, get W() { return W; }, get H() { return H; }, color: opts.color, face, hudL, hudR, finish, isStopped: () => stopped, canvas });
   faceReady(face).then(() => {
@@ -719,6 +720,526 @@ function shade(hex, k) {
   const n = parseInt(String(hex).replace('#', '').padEnd(6, '0').slice(0, 6), 16);
   const f = (v) => clamp(Math.round(k < 0 ? v * (1 + k) : v + (255 - v) * k), 0, 255);
   return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`;
+}
+
+// ---------------------------------------------------------------- «Котики в ряд» (the board itself: public/match3.js)
+// Five furs drawn as the game's own cats (catHeadSVG), each on a tile of its own colour so they differ at a glance; a bomb
+// wears a collar, glows and shows what it does in its corner; the ball of yarn is wound of all five colours. The pictures
+// are baked into small canvases once per cell size: a frame only copies them.
+const M3_FURS = [
+  { look: { fur: '#f39a4c', pattern: 'tabby', eyes: '#7cc45a', ears: 'normal', coat: 'short', nose: '#f59aab' }, tile: '#ffd4a8', ring: '#f08427', ink: '#b9560c' },
+  { look: { fur: '#9a9a9a', pattern: 'solid', eyes: '#f2c230', ears: 'fold', coat: 'short', nose: '#3b2b2b' }, tile: '#cfe3fa', ring: '#4d8ed8', ink: '#245f9e' },
+  { look: { fur: '#2e2a2b', pattern: 'solid', eyes: '#f2c230', ears: 'normal', coat: 'short', nose: '#3b2b2b' }, tile: '#e2d5fb', ring: '#8456d8', ink: '#55309e' },
+  { look: { fur: '#f7f3ee', pattern: 'solid', eyes: '#5aa9e6', ears: 'normal', coat: 'fluffy', nose: '#f59aab' }, tile: '#ffcfe0', ring: '#e4578f', ink: '#ad2862' },
+  { look: { fur: '#7a4a2e', pattern: 'pointed', eyes: '#5aa9e6', ears: 'big', coat: 'short', nose: '#3b2b2b' }, tile: '#c9eed5', ring: '#2f9f5c', ink: '#1b6e3e' },
+];
+const M3_YARN = { tile: '#fff1dc', ring: '#ff5fa2', ink: '#c2185b' };
+/** Said once a game, when the first bomb of that fur (or the first ball) appears. */
+const M3_NOTE = ['↔ вся строка', '↕ весь столбец', 'всё вокруг', 'соседи станут белыми', '✖ две диагонали'];
+const M3_POP = 240, M3_SWAP = 120, M3_G = 95; // ms, ms, cells/s² of the fall
+
+/** Tiles for one cell size: { cat: [5], happy: [5], bomb: [5], yarn, glow: [5 + yarn] }. heads: [[normal, happy] × 5] or null. */
+function bakeM3(S, dpr, heads) {
+  const canvas = (size = S) => {
+    const c = document.createElement('canvas');
+    c.width = c.height = Math.round(size * dpr);
+    const x = c.getContext('2d');
+    x.scale(dpr, dpr);
+    return [c, x];
+  };
+  const k = (S * 0.86) / 132; // the head with its whiskers is ~132 units wide in catHeadSVG's viewBox
+  const X = (v) => S / 2 + v * k, Y = (v) => S / 2 + (v + 13) * k;
+  const pad = S * 0.045, r = S * 0.27, h = S - 2 * pad;
+  function tile(x, f, bomb) {
+    roundRect(x, pad, pad + S * 0.045, h, h - S * 0.045, r); x.fillStyle = bomb ? f.ink : f.ring; x.globalAlpha = bomb ? 0.9 : 0.42; x.fill();
+    x.globalAlpha = 1;
+    const gr = x.createLinearGradient(0, pad, 0, S - pad);
+    gr.addColorStop(0, bomb ? shade(f.ring, 0.55) : shade(f.tile, 0.45));
+    gr.addColorStop(1, bomb ? f.ring : f.tile);
+    roundRect(x, pad, pad, h, h - S * 0.045, r); x.fillStyle = gr; x.fill();
+    if (bomb) { x.strokeStyle = 'rgba(255,255,255,.9)'; x.lineWidth = Math.max(1.5, S * 0.045); roundRect(x, pad + S * 0.05, pad + S * 0.05, h - S * 0.1, h - S * 0.145, r * 0.8); x.stroke(); }
+  }
+  function head(x, f, im) {
+    if (im && im.complete && im.naturalWidth) { x.drawImage(im, X(-80), Y(-104), 160 * k, 168 * k); return; }
+    x.fillStyle = f.look.fur; x.strokeStyle = 'rgba(0,0,0,.25)'; x.lineWidth = 2; // a plain face until the pictures are decoded
+    x.beginPath(); x.arc(S / 2, S / 2 + S * 0.04, S * 0.3, 0, 7); x.fill(); x.stroke();
+  }
+  function badge(x, f, c) { // what the bomb does, in its bottom right corner
+    const R = S * 0.165, bx = S - pad - R * 0.9, by = S - pad - S * 0.045 - R * 0.9;
+    x.fillStyle = f.ink; x.strokeStyle = '#fff'; x.lineWidth = Math.max(1.2, S * 0.035);
+    x.beginPath(); x.arc(bx, by, R, 0, 7); x.fill(); x.stroke();
+    x.strokeStyle = '#fff'; x.fillStyle = '#fff'; x.lineWidth = Math.max(1.4, R * 0.24); x.lineCap = 'round'; x.lineJoin = 'round';
+    const a = R * 0.55, t = R * 0.3;
+    const arrow = (dx, dy) => { // a line through the middle with heads at both ends
+      x.beginPath(); x.moveTo(bx - dx * a, by - dy * a); x.lineTo(bx + dx * a, by + dy * a);
+      for (const s of [-1, 1]) { const ex = bx + s * dx * a, ey = by + s * dy * a; x.moveTo(ex - s * dx * t - dy * t, ey - s * dy * t - dx * t); x.lineTo(ex, ey); x.lineTo(ex - s * dx * t + dy * t, ey - s * dy * t + dx * t); }
+      x.stroke();
+    };
+    if (c === 0) arrow(1, 0);
+    else if (c === 1) arrow(0, 1);
+    else if (c === 2) { x.strokeRect(bx - a * 0.8, by - a * 0.8, a * 1.6, a * 1.6); x.beginPath(); x.arc(bx, by, R * 0.13, 0, 7); x.fill(); }
+    else if (c === 4) { x.beginPath(); x.moveTo(bx - a * 0.75, by - a * 0.75); x.lineTo(bx + a * 0.75, by + a * 0.75); x.moveTo(bx + a * 0.75, by - a * 0.75); x.lineTo(bx - a * 0.75, by + a * 0.75); x.stroke(); }
+    else { x.beginPath(); x.moveTo(bx, by - a * 1.05); x.bezierCurveTo(bx + a * 0.95, by - a * 0.05, bx + a * 0.8, by + a * 0.95, bx, by + a * 0.95); x.bezierCurveTo(bx - a * 0.8, by + a * 0.95, bx - a * 0.95, by - a * 0.05, bx, by - a * 1.05); x.fill(); }
+  }
+  function collar(x, f) {
+    x.lineCap = 'round';
+    x.strokeStyle = f.ink; x.lineWidth = 8 * k;
+    x.beginPath(); x.moveTo(X(-31), Y(27)); x.quadraticCurveTo(X(0), Y(47), X(31), Y(27)); x.stroke();
+    x.fillStyle = '#ffd60a'; x.strokeStyle = '#b88a00'; x.lineWidth = 2.4 * k;
+    x.beginPath(); x.arc(X(0), Y(43), 8.5 * k, 0, 7); x.fill(); x.stroke();
+  }
+  const out = { cat: [], happy: [], bomb: [], glow: [], S };
+  M3_FURS.forEach((f, c) => {
+    for (const [key, bomb, happy] of [['cat', false, 0], ['happy', false, 1], ['bomb', true, 0]]) {
+      const [cv, x] = canvas();
+      tile(x, f, bomb); head(x, f, heads?.[c][happy]);
+      if (bomb) { collar(x, f); badge(x, f, c); }
+      out[key][c] = cv;
+    }
+  });
+  // the ball of yarn: a strand of every fur's colour, a loose end
+  const [yc, y] = canvas();
+  tile(y, M3_YARN, false);
+  const cx = S / 2, cy = S / 2 + S * 0.01, R = S * 0.3;
+  y.save(); y.beginPath(); y.arc(cx, cy, R, 0, 7);
+  const bg = y.createRadialGradient(cx - R * 0.3, cy - R * 0.35, R * 0.1, cx, cy, R); bg.addColorStop(0, '#fffaf4'); bg.addColorStop(1, '#ffd9e8');
+  y.fillStyle = bg; y.fill(); y.clip();
+  y.lineWidth = Math.max(1.6, S * 0.06); y.lineCap = 'round';
+  M3_FURS.forEach((f, i) => { y.strokeStyle = f.ring; y.beginPath(); y.ellipse(cx, cy, R * 1.05, R * 0.42, (i / 5) * Math.PI, 0, 7); y.stroke(); });
+  y.restore();
+  y.strokeStyle = M3_YARN.ink; y.lineWidth = Math.max(1, S * 0.03); y.beginPath(); y.arc(cx, cy, R, 0, 7); y.stroke();
+  y.strokeStyle = M3_FURS[3].ring; y.lineWidth = Math.max(1.4, S * 0.045);
+  y.beginPath(); y.moveTo(cx + R * 0.7, cy + R * 0.72); y.bezierCurveTo(cx + R * 1.15, cy + R * 1.05, cx + R * 1.35, cy + R * 0.55, cx + R * 1.45, cy + R * 0.95); y.stroke();
+  y.fillStyle = 'rgba(255,255,255,.85)'; y.beginPath(); y.ellipse(cx - R * 0.42, cy - R * 0.45, R * 0.2, R * 0.12, -0.6, 0, 7); y.fill();
+  out.yarn = yc;
+  // a soft halo that pulses under bombs and balls
+  [...M3_FURS, M3_YARN].forEach((f, i) => {
+    const [gc, gx] = canvas(S * 1.6);
+    const gr = gx.createRadialGradient(S * 0.8, S * 0.8, S * 0.3, S * 0.8, S * 0.8, S * 0.8);
+    gr.addColorStop(0, `${f.ring}00`); gr.addColorStop(0.45, `${f.ring}cc`); gr.addColorStop(1, `${f.ring}00`);
+    gx.fillStyle = gr; gx.fillRect(0, 0, S * 1.6, S * 1.6);
+    out.glow[i] = gc;
+  });
+  return out;
+}
+
+/** A four-point sparkle. */
+function sparkle(ctx, x, y, s, color, rot) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.fillStyle = color;
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2, r = i % 2 ? s * 0.32 : s; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+  ctx.closePath(); ctx.fill(); ctx.restore();
+}
+
+function match3Game(g) {
+  const DURATION = 60, HINT_MS = 5000, MAX = GAMES.match3.max;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  let board = newBoard();
+  let sprites = new Map(), steps = [], parts = [], fx = [], floaters = [], notes = [], banner = null;
+  let score = 0, shown = 0, t0 = 0, last = 0, el = 0, running = false, ended = false, finished = false, busy = false;
+  let selected = -1, drag = null, hint = null, idleSince = 0, shake = null, happyUntil = 0, pawUp = 0, look = null;
+  const noted = new Set();
+  let sfx = null; // the game's sounds (public/sfx.js knows the mute switch); imported here: node tests import this file too
+  import('./sfx.js').then((m) => { sfx = m.play; }).catch(() => {});
+  const sound = (name, o) => { try { sfx?.(name, o); } catch {} };
+
+  // the five heads, normal and happy, decoded once
+  let decoded = false, tiles = null;
+  const heads = M3_FURS.map((f) => [false, true].map((happy) => {
+    const im = new Image();
+    im.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(catHeadSVG({ look: f.look }, { size: 240, happy }))}`;
+    return im;
+  }));
+  Promise.all(heads.flat().map((im) => (im.decode ? im.decode() : Promise.resolve()).catch(() => {}))).then(() => {
+    decoded = true; tiles = null;
+    if (!running && !g.isStopped()) draw(0);
+  });
+
+  function layout() {
+    const { W, H } = g;
+    const top = 64, floor = clamp(H * 0.14, 70, 120);
+    const availH = H - top - floor - 12;
+    const S = Math.max(24, Math.floor(Math.min((W - 16) / COLS, availH / ROWS, 64)));
+    const bw = S * COLS, bh = S * ROWS;
+    return { S, bw, bh, floor, cat: clamp(floor * 0.5, 34, 58), x0: Math.round((W - bw) / 2), y0: Math.round(top + Math.max(0, (availH - bh) * 0.35)) };
+  }
+  const cellPx = (L, col, row) => ({ x: L.x0 + (col + 0.5) * L.S, y: L.y0 + (row + 0.5) * L.S });
+  const cellOf = (i) => ({ col: i % COLS, row: Math.floor(i / COLS) });
+  const make = (x, i, row = Math.floor(i / COLS)) => ({ id: x.id, c: x.c, k: x.k || 'cat', col: i % COLS, row, tw: null, pop: 0, born: 0, flash: 0, land: 0, wob: 0, happy: false });
+  const reset = () => { sprites = new Map(board.cells.map((x, i) => [x.id, make(x, i)])); };
+  reset();
+
+  const later = (ms, fn) => steps.push({ at: performance.now() + ms, fn });
+  const inOut = (p) => (p < 0.5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2);
+  function tween(sp, to, d, ease = inOut, fall = false) {
+    const { col, row } = cellOf(to);
+    sp.tw = { c0: sp.col, r0: sp.row, c1: col, r1: row, t0: performance.now(), d, ease, fall };
+  }
+  const fallMs = (rows) => (rows > 0 ? Math.sqrt((2 * rows) / M3_G) * 1000 : 0);
+
+  /** The board and its pictures must agree after every move: whatever went astray is put where the board says. */
+  function sync() {
+    const ids = new Set();
+    board.cells.forEach((x, i) => {
+      ids.add(x.id);
+      const sp = sprites.get(x.id) || make(x, i), col = i % COLS, row = Math.floor(i / COLS);
+      Object.assign(sp, { c: x.c, k: x.k, pop: 0, happy: false });
+      if (!(sp.tw && sp.tw.c1 === col && sp.tw.r1 === row)) Object.assign(sp, { col, row, tw: null }); // a late frame: let it land
+      sprites.set(x.id, sp);
+    });
+    for (const id of [...sprites.keys()]) if (!ids.has(id)) sprites.delete(id);
+  }
+
+  function burst(L, sp) {
+    if (parts.length > 420) return;
+    const { x, y } = cellPx(L, sp.col, sp.row);
+    const color = sp.k === 'yarn' ? M3_YARN.ring : M3_FURS[sp.c].ring;
+    for (let i = 0; i < 5; i++) {
+      const a = rnd(0, Math.PI * 2), v = rnd(70, 170);
+      parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 50, life: 0, max: rnd(0.35, 0.65), c: i ? color : '#fff', s: rnd(2.5, 4.8), paw: false, rot: a });
+    }
+    if (Math.random() < 0.45) parts.push({ x, y, vx: rnd(-40, 40), vy: rnd(-130, -70), life: 0, max: 0.75, c: color, s: L.S * 0.2, paw: true, rot: rnd(-0.6, 0.6) });
+  }
+
+  /** Sparks that fly out of a bomb the way it blows: along the row, the column, the diagonals, or all around. */
+  function sparks(L, bl) {
+    const { x, y } = cellPx(L, bl.col, bl.row);
+    const color = bl.c >= 0 ? M3_FURS[bl.c].ring : M3_YARN.ring;
+    const dirs = bl.kind === 'row' ? [0, Math.PI] : bl.kind === 'col' ? [Math.PI / 2, -Math.PI / 2] : bl.kind === 'diag' ? [1, 3, 5, 7].map((k) => (k * Math.PI) / 4)
+      : Array.from({ length: 10 }, (_, k) => (k * Math.PI) / 5);
+    for (const a of dirs) for (let n = 0; n < (dirs.length > 4 ? 1 : 4); n++) {
+      const v = rnd(380, 720);
+      parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0, max: rnd(0.3, 0.5), c: n % 2 ? '#fff' : color, s: rnd(3.5, 6), paw: false, rot: a, drag: true });
+    }
+  }
+
+  function popWave(w) {
+    const now = performance.now(), L = layout();
+    for (const x of w.cleared) { const sp = sprites.get(x.id); if (sp) { sp.pop = now; sp.happy = true; burst(L, sp); } }
+    const many = w.blasts.length > 3; // a ball with a bomb sets off a dozen: draw them lighter
+    for (const bl of w.blasts) if (bl.kind !== 'bombs') { fx.push({ ...bl, t0: now, d: bl.kind === 'yarn' || bl.kind === 'all' ? 560 : 440, many }); if (!many) sparks(L, bl); }
+    for (const p of w.pops) floaters.push({ ...cellPx(L, p.col, p.row), t: `+${p.pts}`, c: M3_FURS[p.c].ink, a: 1.15 });
+    const blastPts = w.blasts.reduce((a, bl) => a + bl.pts, 0);
+    if (blastPts > 0) { const bl = w.blasts[0]; floaters.push({ ...cellPx(L, bl.col, bl.row - 0.5), t: `+${blastPts}`, c: bl.c >= 0 ? M3_FURS[bl.c].ink : M3_YARN.ink, a: 1.4 }); }
+    score += w.points;
+    if (w.k >= 2) banner = { t: `Мурр ×${w.k}!`, t0: now, d: 950, c: '#f08427' };
+    const kinds = w.blasts.map((b) => b.kind);
+    const yarn = kinds.includes('yarn') || kinds.includes('all');
+    if (yarn) { hapticN('success'); sound('squeak', { rate: rnd(1.1, 1.3), vol: 0.6 }); }
+    else if (kinds.length) { haptic('medium'); sound('bell', { rate: rnd(1.2, 1.45), vol: 0.5 }); }
+    else haptic('light');
+    sound('chirp', { rate: Math.min(2, 0.95 + 0.14 * (w.k - 1)), vol: 0.6 });
+    if (kinds.length) shake = { t0: now, d: kinds.includes('all') ? 480 : yarn ? 340 : 230, amp: kinds.includes('all') ? 10 : yarn ? 6 : 4 };
+    if (w.k >= 2 || kinds.length) { happyUntil = now + 1300; pawUp = 1; }
+    const at = w.blasts[0] || w.pops[0];
+    if (at) look = cellPx(L, at.col, at.row);
+  }
+
+  function newcomers(w) {
+    const now = performance.now(), L = layout();
+    for (const x of w.created) {
+      const sp = make(x, x.i); sp.born = now; sprites.set(x.id, sp);
+      const key = x.k === 'yarn' ? 'yarn' : x.c;
+      if (!noted.has(key)) { noted.add(key); notes.push({ x: L.x0 + L.bw / 2, y: Math.max(62, L.y0 - L.S * 0.45), t: x.k === 'yarn' ? '🧶 клубок: поменяй с котиком' : `💣 ${M3_NOTE[x.c]}`, c: x.k === 'yarn' ? M3_YARN.ink : M3_FURS[x.c].ink, t0: now, d: 1900 }); }
+    }
+    for (const p of w.painted) { const sp = sprites.get(p.id); if (sp) { sp.c = WHITE; sp.flash = now; } }
+    for (const by of new Set(w.painted.map((p) => p.by))) { // white paint runs from the bomb to every cat it repaints
+      fx.push({ kind: 'paintTo', col: by % COLS, row: Math.floor(by / COLS), c: WHITE, cells: w.painted.filter((p) => p.by === by).map((p) => p.i), t0: now, d: 420 });
+    }
+    if (w.created.length) sound('chirp', { rate: 1.5, vol: 0.45 });
+  }
+
+  function fallWave(w) {
+    for (const f of w.falls) { const sp = sprites.get(f.id); if (sp) tween(sp, f.to, fallMs(Math.floor(f.to / COLS) - sp.row), (p) => p * p, true); }
+    for (const s of w.spawns) {
+      const sp = make({ ...s, k: 'cat' }, s.to, s.from);
+      sprites.set(s.id, sp);
+      tween(sp, s.to, fallMs(Math.floor(s.to / COLS) - s.from), (p) => p * p, true);
+    }
+  }
+
+  /** Plays one move on the board at once, then shows it wave by wave. */
+  function tryMove(a, c) {
+    if (!running || busy || ended || !adjacent(a, c)) return;
+    hint = null; selected = -1; idleSince = performance.now();
+    const sa = sprites.get(board.cells[a].id), sc = sprites.get(board.cells[c].id);
+    const res = play(board, a, c);
+    busy = true;
+    look = cellPx(layout(), c % COLS, Math.floor(c / COLS));
+    tween(sa, c, M3_SWAP); tween(sc, a, M3_SWAP);
+    if (!res) { // nothing matched: back again with a little shake
+      haptic('soft');
+      later(M3_SWAP + 10, () => { tween(sa, a, M3_SWAP); tween(sc, c, M3_SWAP); });
+      later(2 * M3_SWAP + 20, () => { sa.wob = sc.wob = performance.now(); });
+      later(2 * M3_SWAP + 220, done);
+      return;
+    }
+    let t = M3_SWAP + 10;
+    for (const w of res.waves) {
+      if (w.converted?.length) {
+        later(t, () => { const now = performance.now(); for (const x of w.converted) { const sp = sprites.get(x.id); if (sp) { sp.k = 'bomb'; sp.flash = now; } } haptic('medium'); sound('bell', { rate: 1.6, vol: 0.45 }); });
+        t += 380;
+      }
+      later(t, () => popWave(w));
+      t += M3_POP;
+      if (w.created.length || w.painted.length) { later(t, () => newcomers(w)); t += w.painted.length ? 300 : 150; }
+      later(t, () => fallWave(w));
+      const longest = Math.max(0, ...w.falls.map((f) => Math.floor(f.to / COLS) - Math.floor(f.from / COLS)), ...w.spawns.map((s) => Math.floor(s.to / COLS) - s.from));
+      t += fallMs(longest) + 60;
+    }
+    if (res.shuffled) {
+      later(t, () => {
+        banner = { t: 'Перемешиваю!', t0: performance.now(), d: 1200, c: '#3a86ff' };
+        for (const m of res.shuffled) { const sp = sprites.get(m.id); if (sp && m.from !== m.to) tween(sp, m.to, 520); }
+        sound('litter', { vol: 0.6 });
+      });
+      t += 700;
+    }
+    later(t, done);
+  }
+  function done() {
+    busy = false; idleSince = performance.now();
+    sync();
+    if (ended) end();
+  }
+  function end() {
+    if (finished) return;
+    finished = true; selected = -1; hint = null; drag = null;
+    later(450, () => g.finish(Math.min(MAX, score)));
+  }
+
+  // ---- the finger: drag a cat onto a neighbour, or tap one and then a neighbour
+  const cellAt = (L, x, y) => {
+    const c = Math.floor((x - L.x0) / L.S), r = Math.floor((y - L.y0) / L.S);
+    return c >= 0 && c < COLS && r >= 0 && r < ROWS ? r * COLS + c : -1;
+  };
+  g.canvas.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    if (!running || ended || g.isStopped()) return;
+    const p = canvasXY(g, e), i = cellAt(layout(), p.x, p.y);
+    idleSince = performance.now(); hint = null;
+    if (i < 0) { selected = -1; return; }
+    try { g.canvas.setPointerCapture(e.pointerId); } catch {}
+    drag = { i, x: p.x, y: p.y, id: e.pointerId, moved: false };
+  });
+  g.canvas.addEventListener('pointermove', (e) => {
+    if (!drag || drag.moved || e.pointerId !== drag.id) return;
+    const L = layout(), p = canvasXY(g, e), dx = p.x - drag.x, dy = p.y - drag.y;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < L.S * 0.3) return;
+    drag.moved = true;
+    const r = Math.floor(drag.i / COLS), c = drag.i % COLS;
+    const [nr, nc] = Math.abs(dx) > Math.abs(dy) ? [r, c + Math.sign(dx)] : [r + Math.sign(dy), c];
+    if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS) { selected = -1; tryMove(drag.i, nr * COLS + nc); }
+  });
+  const up = (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const d = drag; drag = null;
+    if (d.moved || busy || ended) return;
+    if (selected < 0 || selected === d.i) selected = selected === d.i ? -1 : d.i;
+    else if (adjacent(selected, d.i)) { const s = selected; selected = -1; tryMove(s, d.i); }
+    else selected = d.i;
+  };
+  g.canvas.addEventListener('pointerup', up);
+  g.canvas.addEventListener('pointercancel', (e) => { if (drag && e.pointerId === drag.id) drag = null; });
+  g.canvas.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+
+  // ---- drawing
+  function drawSprite(ctx, L, sp, now, ids) {
+    let s = 1, sx = 1, sy = 1, a = 1, rot = 0, dx = 0;
+    if (sp.tw) {
+      const p = clamp((now - sp.tw.t0) / sp.tw.d, 0, 1), e = sp.tw.ease(p);
+      sp.col = sp.tw.c0 + (sp.tw.c1 - sp.tw.c0) * e; sp.row = sp.tw.r0 + (sp.tw.r1 - sp.tw.r0) * e;
+      if (p >= 1) { if (sp.tw.fall && sp.tw.r1 !== sp.tw.r0) sp.land = now; sp.tw = null; }
+    }
+    if (sp.pop) {
+      const p = (now - sp.pop) / M3_POP;
+      if (p >= 1) return false;
+      s = p < 0.3 ? 1 + p * 0.6 : 1.18 * (1 - (p - 0.3) / 0.7); a = p < 0.55 ? 1 : 1 - (p - 0.55) / 0.45;
+    }
+    if (sp.born) { const p = Math.min(1, (now - sp.born) / 240); s *= p < 0.65 ? (p / 0.65) * 1.25 : 1.25 - 0.25 * ((p - 0.65) / 0.35); }
+    if (sp.land) { const p = (now - sp.land) / 150; if (p < 1) { const q = Math.sin(p * Math.PI) * 0.1; sx = 1 + q; sy = 1 - q; } else sp.land = 0; }
+    if (sp.wob) { const p = (now - sp.wob) / 220; if (p < 1) dx = Math.sin(p * Math.PI * 6) * L.S * 0.07 * (1 - p); else sp.wob = 0; }
+    if (ids.hint.has(sp.id)) { rot = Math.sin(now / 90) * 0.13; s *= 1.05 + Math.sin(now / 180) * 0.03; }
+    if (ids.picked.has(sp.id)) s *= 1.08;
+    const { x, y } = cellPx(L, sp.col, sp.row);
+    if (y < L.y0 - L.S) return true; // still above the board
+    const S = L.S;
+    if (sp.k !== 'cat' && !sp.pop) { // the glow of a bomb or a ball
+      ctx.globalAlpha = 0.55 + 0.35 * Math.sin(now / 170 + sp.id);
+      ctx.drawImage(tiles.glow[sp.k === 'yarn' ? 5 : sp.c], x - S * 0.8, y - S * 0.8, S * 1.6, S * 1.6);
+    }
+    const im = sp.k === 'yarn' ? tiles.yarn : sp.k === 'bomb' ? tiles.bomb[sp.c] : sp.happy ? tiles.happy[sp.c] : tiles.cat[sp.c];
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, a);
+    ctx.translate(x + dx, y + S * 0.5 * (1 - sy)); ctx.rotate(rot); ctx.scale(s * sx, s * sy);
+    ctx.drawImage(im, -S / 2, -S / 2, S, S);
+    if (ids.picked.has(sp.id)) {
+      roundRect(ctx, -S / 2 + 1, -S / 2 + 1, S - 2, S - 2, S * 0.28);
+      ctx.strokeStyle = sp.k === 'yarn' ? M3_YARN.ink : M3_FURS[sp.c].ink; ctx.lineWidth = 6; ctx.stroke();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.stroke();
+    }
+    if (sp.flash) { const p = (now - sp.flash) / 380; if (p < 1) { ctx.globalAlpha = (1 - p) * 0.85; ctx.fillStyle = '#fff'; roundRect(ctx, -S / 2 + 2, -S / 2 + 2, S - 4, S - 4, S * 0.27); ctx.fill(); } else sp.flash = 0; }
+    ctx.restore();
+    return true;
+  }
+
+  function drawFx(ctx, L, now) {
+    const S = L.S, bx = L.x0, by = L.y0;
+    fx = fx.filter((f) => now < f.t0 + f.d);
+    for (const f of fx) {
+      const p = (now - f.t0) / f.d, { x, y } = cellPx(L, f.col, f.row);
+      const color = f.c >= 0 ? M3_FURS[f.c].ring : M3_YARN.ring;
+      ctx.save();
+      ctx.globalAlpha = 1 - p;
+      const beam = (x1, y1, x2, y2) => { // shoots out of the bomb, then thins away
+        const q = Math.min(1, p * 4), w = S * 0.46 * (1 - p) + 2;
+        const ax = x + (x1 - x) * q, ay = y + (y1 - y) * q, bx2 = x + (x2 - x) * q, by2 = y + (y2 - y) * q;
+        ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx2, by2);
+        ctx.globalAlpha = (1 - p) * 0.35; ctx.strokeStyle = color; ctx.lineWidth = w * 2.2; ctx.stroke();
+        ctx.globalAlpha = 1 - p * 0.7; ctx.lineWidth = w; ctx.stroke();
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = w * 0.42; ctx.stroke();
+      };
+      if (f.kind === 'row') beam(bx + S * 0.15, y, bx + L.bw - S * 0.15, y);
+      else if (f.kind === 'col') beam(x, by + S * 0.15, x, by + L.bh - S * 0.15);
+      else if (f.kind === 'diag') {
+        const d = Math.max(L.bw, L.bh);
+        beam(x - d, y - d, x + d, y + d); beam(x - d, y + d, x + d, y - d);
+      } else if (f.kind === 'square') {
+        const half = S * (0.5 + 1.0 * Math.min(1, p * 2.5));
+        ctx.globalAlpha = (1 - p) * (f.many ? 0.12 : 0.3); ctx.fillStyle = color; roundRect(ctx, x - half, y - half, half * 2, half * 2, S * 0.3); ctx.fill();
+        ctx.globalAlpha = (1 - p) * (f.many ? 0.5 : 1); ctx.strokeStyle = color; ctx.lineWidth = S * 0.12 * (1 - p) + 1.5; ctx.stroke();
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = S * 0.04 * (1 - p) + 0.5; ctx.stroke();
+      } else if (f.kind === 'paintTo') {
+        ctx.lineCap = 'round';
+        for (const j of f.cells) {
+          const to = cellPx(L, j % COLS, Math.floor(j / COLS)), q = Math.min(1, p * 2.5);
+          ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (to.x - x) * q, y + (to.y - y) * q);
+          ctx.strokeStyle = M3_FURS[3].ring; ctx.lineWidth = S * 0.16 * (1 - p) + 1; ctx.stroke();
+          ctx.strokeStyle = '#fff'; ctx.lineWidth = S * 0.09 * (1 - p) + 0.5; ctx.stroke();
+          ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x + (to.x - x) * q, y + (to.y - y) * q, S * 0.12 * (1 - p) + 1, 0, 7); ctx.fill();
+        }
+      } else if (f.kind === 'paint') {
+        for (const q of [0, 0.22]) {
+          const pp = clamp(p - q, 0, 1), rr = S * (0.3 + 2.2 * pp);
+          ctx.globalAlpha = (1 - pp) * 0.9; ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.beginPath(); ctx.arc(x, y, rr, 0, 7); ctx.fill();
+          ctx.strokeStyle = M3_FURS[3].ring; ctx.lineWidth = 3; ctx.stroke();
+        }
+      } else if (f.kind === 'yarn' || f.kind === 'all') {
+        if (f.kind === 'all') { ctx.globalAlpha = (1 - p) * 0.75; ctx.fillStyle = '#fff'; ctx.fillRect(bx, by, L.bw, L.bh); ctx.globalAlpha = 1 - p; }
+        ctx.lineWidth = Math.max(1.5, S * 0.06); ctx.lineCap = 'round';
+        (f.cells || []).forEach((j, n) => {
+          const to = cellPx(L, j % COLS, Math.floor(j / COLS)), q = Math.min(1, p * 2.2);
+          ctx.strokeStyle = f.kind === 'all' ? M3_FURS[n % 5].ring : color;
+          const mx = (x + to.x) / 2 + (to.y - y) * 0.25, my = (y + to.y) / 2 - (to.x - x) * 0.25;
+          ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(mx, my, x + (to.x - x) * q, y + (to.y - y) * q); ctx.stroke();
+        });
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawParts(ctx, dt) {
+    for (const p of parts) {
+      p.life += dt; p.x += p.vx * dt; p.y += p.vy * dt;
+      if (p.drag) { p.vx *= 0.9; p.vy *= 0.9; } else { p.vy += 300 * dt; p.vx *= 0.98; }
+      const a = 1 - p.life / p.max;
+      if (a <= 0) continue;
+      ctx.globalAlpha = a;
+      if (p.paw) pawPrint(ctx, p.x, p.y, p.s, p.c, p.rot); else sparkle(ctx, p.x, p.y, p.s, p.c, p.rot);
+    }
+    ctx.globalAlpha = 1;
+    parts = parts.filter((p) => p.life < p.max);
+  }
+
+  function drawText(ctx, L, now) {
+    notes = notes.filter((n) => now < n.t0 + n.d);
+    ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+    for (const n of notes) {
+      const p = (now - n.t0) / n.d;
+      ctx.font = `900 ${Math.round(clamp(L.S * 0.36, 14, 19))}px system-ui, sans-serif`;
+      const w = ctx.measureText(n.t).width, x = clamp(n.x, w / 2 + 10, g.W - w / 2 - 10), y = n.y;
+      ctx.globalAlpha = p > 0.8 ? (1 - p) / 0.2 : Math.min(1, p * 8);
+      ctx.fillStyle = 'rgba(255,255,255,.94)'; roundRect(ctx, x - w / 2 - 9, y - 14, w + 18, 28, 14); ctx.fill();
+      ctx.fillStyle = n.c; ctx.fillText(n.t, x, y + 1);
+    }
+    if (banner) {
+      const p = (now - banner.t0) / banner.d;
+      if (p >= 1) banner = null;
+      else {
+        const s = p < 0.14 ? 0.6 + (p / 0.14) * 0.5 : p < 0.24 ? 1.1 - ((p - 0.14) / 0.1) * 0.1 : 1;
+        ctx.globalAlpha = p > 0.75 ? (1 - p) / 0.25 : 1;
+        ctx.font = `900 ${Math.round(L.S * 0.8)}px system-ui, sans-serif`;
+        const fit = Math.min(1, (L.bw * 0.9) / ctx.measureText(banner.t).width); // «Перемешиваю!» on a narrow board
+        ctx.translate(L.x0 + L.bw / 2, L.y0 + L.bh * 0.45 - p * 16); ctx.scale(s * fit, s * fit);
+        ctx.lineWidth = 8; ctx.strokeStyle = '#fff'; ctx.strokeText(banner.t, 0, 0);
+        ctx.fillStyle = banner.c; ctx.fillText(banner.t, 0, 0);
+      }
+    }
+    ctx.restore();
+  }
+
+  function draw(dt, now = performance.now()) {
+    const { ctx, W, H } = g, L = layout();
+    if (!tiles || tiles.S !== L.S || tiles.decoded !== decoded) { tiles = bakeM3(L.S, dpr, decoded ? heads : null); tiles.decoded = decoded; }
+    ctx.clearRect(0, 0, W, H);
+    floorBand(ctx, W, H, L.floor);
+    pawUp = Math.max(0, pawUp - dt * 2.5);
+    const lk = look || { x: W / 2, y: L.y0 + L.bh / 2 };
+    peekCat(ctx, W / 2, H - L.cat * 0.82, L.cat, g.color, lk.x, lk.y, { paw: pawUp, happy: now < happyUntil || finished, face: g.face });
+    ctx.save();
+    if (shake && now < shake.t0 + shake.d) { const k = shake.amp * (1 - (now - shake.t0) / shake.d); ctx.translate(rnd(-k, k), rnd(-k, k)); }
+    const px0 = L.x0 - 7, py0 = L.y0 - 7, pw = L.bw + 14, ph = L.bh + 14;
+    ctx.fillStyle = 'rgba(150,90,40,.13)'; roundRect(ctx, px0, py0 + 5, pw, ph, 22); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.78)'; roundRect(ctx, px0, py0, pw, ph, 22); ctx.fill();
+    const ids = {
+      hint: new Set(hint ? hint.map((i) => board.cells[i]?.id) : []),
+      picked: new Set([selected, drag && !drag.moved ? drag.i : -1].filter((i) => i >= 0 && !busy).map((i) => board.cells[i]?.id)),
+    };
+    ctx.save(); roundRect(ctx, px0, py0, pw, ph, 22); ctx.clip();
+    const gone = [];
+    const order = [...sprites.values()].sort((p, q) => (p.pop ? 1 : 0) - (q.pop ? 1 : 0) || (p.k === 'cat' ? 0 : 1) - (q.k === 'cat' ? 0 : 1));
+    for (const sp of order) if (!drawSprite(ctx, L, sp, now, ids)) gone.push(sp.id);
+    for (const id of gone) sprites.delete(id);
+    drawFx(ctx, L, now);
+    ctx.restore();
+    drawParts(ctx, dt);
+    ctx.restore();
+    floaters = drawFloaters(ctx, floaters, dt);
+    drawText(ctx, L, now);
+  }
+
+  function frame(ts) {
+    if (g.isStopped()) return;
+    const dt = Math.min(0.05, (ts - last) / 1000 || 0);
+    last = ts;
+    const now = performance.now();
+    el = (now - t0) / 1000;
+    const due = steps.filter((s) => s.at <= now);
+    if (due.length) { steps = steps.filter((s) => s.at > now); due.sort((p, q) => p.at - q.at).forEach((s) => s.fn()); }
+    if (g.isStopped()) return;
+    if (!ended && el >= DURATION) { ended = true; selected = -1; drag = null; hint = null; if (!busy) end(); }
+    if (!busy && !ended && !hint && now - idleSince > HINT_MS) { const all = findMoves(board); hint = all.length ? all[Math.floor(Math.random() * all.length)] : null; }
+    if (shown < score) shown = Math.min(score, shown + Math.max(1, Math.ceil((score - shown) * dt * 9)));
+    draw(dt, now);
+    const left = Math.max(0, Math.ceil(DURATION - el));
+    g.hudL.textContent = `⭐ ${shown}`;
+    g.hudR.textContent = `⏱ ${left}`;
+    g.hudR.classList.toggle('hurry', left <= 10 && left > 0);
+    requestAnimationFrame(frame);
+  }
+
+  if (typeof location !== 'undefined' && /[?&]dev\b/.test(location.search)) { // DEV: a test can read the board and lay its own
+    window.__match3 = {
+      rows: () => boardRows(board), moves: () => findMoves(board), busy: () => busy, score: () => score, banner: () => banner?.t || null, layout,
+      load(rows, seed = Math.floor(Math.random() * 2 ** 32)) { board = boardFrom(rows, seed); reset(); hint = null; selected = -1; },
+    };
+  }
+
+  return {
+    preview() { g.hudL.textContent = '⭐ 0'; g.hudR.textContent = `⏱ ${DURATION}`; draw(0); },
+    start() { running = true; t0 = performance.now(); last = t0; idleSince = t0; requestAnimationFrame(frame); },
+  };
 }
 
 // ---------------------------------------------------------------- the «Игры» screen: pieces for app.js (test/games-screen.test.js)
