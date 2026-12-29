@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { openDb } from '../src/db.js';
 import { Game, GameError } from '../src/game.js';
 import { config, HOUR, DAY, prevWeekKey, prevMonthKey, weekKey } from '../src/config.js';
-import { LIMITS, ITEMS } from '../public/shared.js';
+import { LIMITS, ITEMS, GAMES } from '../public/shared.js';
 
 function setup() {
   const sent = [];
@@ -303,10 +303,10 @@ test('switching the kitten to a tomcat swaps a stock female name', () => {
   assert.equal(game.loadPet(-1).name, 'Зефир'); // custom names stay
 });
 
-test('age: kittens grow every 5 days, stages follow age, habits and games unlock', () => {
+test('age: kittens grow every 5 days, stages follow age, habits unlock; every game is open from day one', () => {
   const { game, sent, mk } = setup();
   mk(-1);
-  assert.throws(() => game.startGame(-1, 1, 'power'), /мал/);
+  for (const k of Object.keys(GAMES)) assert.ok(game.startGame(-1, 1, k).sid, `${k} is playable on day 0`);
   assert.equal(game.hasHabit(game.loadPet(-1), 'mischief'), false);
   const t0 = Date.now();
   const p = game.loadPet(-1);
@@ -319,7 +319,7 @@ test('age: kittens grow every 5 days, stages follow age, habits and games unlock
   assert.equal(grown.counters.grown, 1);
   assert.ok(grown.counters.size > 10);
   assert.ok(sent.some((m) => /День роста/.test(m.text) && /Подросток|подросток/.test(m.text)));
-  assert.equal(sent.filter((m) => /Прыжок на шкаф/.test(m.text)).length, 1, 'day-5 game announced once');
+  assert.equal(sent.filter((m) => /мини-игр|Прыжок на шкаф/.test(m.text)).length, 0, 'games do not open with age, so growth announces none');
   assert.ok(sent.some((m) => /В магазине появилось/.test(m.text)), 'new shop items announced');
   assert.ok(game.hasHabit(grown, 'door'));
   assert.equal(game.state(-1, 1).pet.age.days, 8);

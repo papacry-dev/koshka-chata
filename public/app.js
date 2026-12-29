@@ -438,7 +438,7 @@ function eggScreen() {
         <button class="link" data-a="reroll">🔄 Другой котёнок</button>
         <button class="link" data-a="customOpen">🎨 Собрать самому</button>
       </div>
-      <p class="grow-note">🌱 Котёнок будет расти каждые ${GROW_DAYS} дней — с ним появятся новые игры, вещи и привычки</p>
+      <p class="grow-note">🌱 Котёнок будет расти каждые ${GROW_DAYS} дней — с ним появятся новые вещи и привычки</p>
       ${channelBtn()}
     </div>
   </div>`;
