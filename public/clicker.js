@@ -19,7 +19,7 @@ export function big(n) {
 export function upgradeNow(id, view) {
   const lv = view.upgrades[id].level;
   if (id === 'paw') return `Сейчас +${big(view.power)} за тап`;
-  if (id === 'stamina') return `Сейчас ${big(view.energyMax)} энергии у каждого`;
+  if (id === 'stamina') return `Сейчас ${big(view.energyMax)} тапов у каждого`;
   return lv ? `Сейчас +${big(lv * CLICK_UPGRADES.motor.step)} в час` : 'Пока сам{|а} не мурчит';
 }
 
@@ -28,7 +28,7 @@ export const clickHud = () => `<div class="click-hud">
   <div class="click-count"><b data-c="purrs"></b><small>мурр</small></div>
 </div>`;
 export const clickRow = () => `<div class="click-row">
-  <div class="click-energy"><div><span>⚡ <b data-c="energy"></b></span><span class="click-power"><span data-c="power"></span> за тап</span></div><i class="click-bar"><i data-c="energybar"></i></i></div>
+  <div class="click-energy"><div><span>👆 <b data-c="energy"></b></span><span class="click-power"><span data-c="power"></span> за тап</span></div><i class="click-bar"><i data-c="energybar"></i></i></div>
   <button class="click-up" data-a="upgrades">⬆️ Улучшить<i data-c="can" hidden></i></button>
 </div>`;
 
