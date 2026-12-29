@@ -29,6 +29,8 @@
 .cm .nail{filter:drop-shadow(0 calc(.3 * .45cqh) calc(.23 * .45cqh) #340506b0);pointer-events:none}
 .cm .crown{width:26%;aspect-ratio:1;right:4%;top:7%;transform:rotate(11deg);filter:drop-shadow(0 calc(.3 * .45cqh) calc(.2 * .45cqh) #472006b3)}
 .cm .crown svg{width:100%;height:100%}
+.cm .crown.award{width:36%;right:-3%;top:2%;transform:none} /* 🍗 or 🤲 on a side portrait: larger than the crown, so the emoji reads at 320 px */
+.cm .focus .crown.award{width:26%;right:4%;top:7%} /* the open portrait is large: the crown's size, less of the photo covered */
 .cm .plate,.cm .label,.cm .bubble,.cm .return,.cm .exit,.cm .close,.cm .arrow,.cm .mode{display:flex;align-items:center;justify-content:center}
 .cm .plate,.cm .label{color:#562406;overflow:hidden;font-family:Georgia,"Times New Roman",serif;font-weight:700;text-align:center;white-space:nowrap;text-overflow:ellipsis}
 .cm .plate{background:linear-gradient(90deg,#9c5719aa,#ffdb74aa 31%,#ffefa880 40%,#c88133aa 79%,#ffc9647a),linear-gradient(#fff59c,#ffb443 50%,#f5a136 60%,#cf7724);border:calc(.18 * .45cqh) solid #8e5417;border-top-color:#ffec9a;border-bottom-color:#682906;box-shadow:0 calc(.4 * .45cqh) calc(.6 * .45cqh) #360307b0,inset 0 calc(-.35 * .45cqh) calc(.35 * .45cqh) #9e4f1b80,inset 0 0 0 calc(.17 * .45cqh) #ffd973;border-radius:calc(.44 * .45cqh);font-size:calc(3.03 * .45cqh);text-shadow:0 calc(.08 * .45cqh) #fff2ad}
