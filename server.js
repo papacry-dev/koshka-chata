@@ -20,6 +20,7 @@ import { serveStatic } from './src/static.js';
 import { sceneSVG, petView } from './src/scene.js';
 import { renderPNG } from './src/picture.js';
 import { loveGIF } from './src/love-card.js';
+import { boxGIF, SIZE as BOX_SIZE } from './src/box-card.js';
 import { g } from './public/shared.js';
 import crypto from 'node:crypto';
 
@@ -235,15 +236,42 @@ const routes = {
     if (!config.publicUrl || !getBotUsername()) fail('Бот не запущен');
     const pet = game.getPet(c);
     const name = user.first_name || 'Кто-то';
+    // the pink box that twitches with a heart flying out (a still photo when the picture cannot be drawn)
+    const gif = await boxGIF(pet?.look || {}, { pair: true });
+    const url = gif && keepPic(gif, 'gif');
+    const media = url
+      ? { type: 'gif', gif_url: url, thumbnail_url: url, gif_width: BOX_SIZE, gif_height: BOX_SIZE }
+      : { type: 'photo', photo_url: `${config.publicUrl}/share.jpg`, thumbnail_url: `${config.publicUrl}/share.jpg`, photo_width: 640, photo_height: 360 };
     const r = await tg('savePreparedInlineMessage', {
       user_id: user.id,
       result: {
-        type: 'photo', id: `pair${c}`.slice(0, 60).replace(/-/g, 'm'),
-        photo_url: `${config.publicUrl}/share.jpg`, thumbnail_url: `${config.publicUrl}/share.jpg`, photo_width: 640, photo_height: 360,
-        caption: `💞 ${name} зовёт тебя растить котёнка вместе!\n\n${pet && pet.status !== 'egg' ? `Котёнка зовут ${pet.name}.` : 'В коробке кто-то шуршит — загляни и погладь котёнка.'} Он будет мяукать вам обоим 🐾`,
+        ...media, id: `pair${c}${Date.now().toString(36)}`.slice(0, 60).replace(/-/g, 'm'),
+        caption: `💞 ${name} зовёт тебя растить котёнка вместе!\nОн будет мяукать вам обоим 🐾`,
         reply_markup: { inline_keyboard: [[{ text: '📦 Открыть коробку', url: inviteLink(chat.invite) }]] },
       },
       allow_user_chats: true, allow_group_chats: false, allow_bot_chats: false, allow_channel_chats: false,
+    });
+    return { id: r.id };
+  },
+  // «Позвать»: the box that twitches, one line and one button, sent by the player to a chat of their choice (Telegram 8.0)
+  'POST /api/box/share': async ({ user, body }) => {
+    const c = await requireChat(body.chat, user);
+    const pet = game.getPet(c);
+    if (!pet || pet.status !== 'egg') fail('Котёнок уже вылез из коробки');
+    const pair = game.isPair(c);
+    const caption = pair ? `💞 Котёнок «${pet.name}» ждёт нас двоих — загляни в коробку 🐾` : `🥺 К нашему чату прибился котёнок «${pet.name}»!`;
+    const gif = await boxGIF(pet.look, { pair });
+    if (!gif) fail('Картинка не нарисовалась, попробуй позже');
+    if (!config.botToken) return { dev: `data:image/gif;base64,${gif.toString('base64')}`, caption };
+    if (!config.publicUrl || !getBotUsername()) fail('Бот не запущен');
+    const url = keepPic(gif, 'gif');
+    const r = await tg('savePreparedInlineMessage', {
+      user_id: user.id,
+      result: {
+        type: 'gif', id: `box${pet.id}${Date.now().toString(36)}`, gif_url: url, thumbnail_url: url, gif_width: BOX_SIZE, gif_height: BOX_SIZE, caption,
+        reply_markup: { inline_keyboard: [[{ text: pair ? '📦 Открыть коробку' : '🤲 Приласкать', url: appLink(c) }]] },
+      },
+      allow_user_chats: true, allow_group_chats: true, allow_bot_chats: false, allow_channel_chats: false,
     });
     return { id: r.id };
   },

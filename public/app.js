@@ -427,7 +427,7 @@ function eggScreen() {
       ${breedBadge(pet)}
       <p class="muted" style="margin:4px 0 12px">{Выпрыгнул|Выпрыгнула} из коробки и осторожно осматривается. Чтобы {он остался|она осталась} в чате, {его|её} должны приласкать ${egg.need} разных человека</p>
       <div style="width:80%;margin-bottom:12px">${bar((egg.warmers.length / egg.need) * 100, 'linear-gradient(90deg,#ffb703,#ff4d8d)')}<div class="center muted" style="margin-top:4px">🤲 ${egg.warmers.length} / ${egg.need}${egg.warmers.length ? ` · ${egg.warmers.map(esc).join(', ')}` : ''}</div></div>
-      ${egg.iWarmed ? `<button class="btn block" data-a="shareEgg">📣 Позвать чат приласкать</button>` : `<button class="btn block big-cta" data-a="warm">🤲 Приласкать</button>`}
+      ${egg.iWarmed ? `<button class="btn block" data-a="shareEgg">${S.state.chat?.kind === 'pair' ? '💞 Позвать половинку' : '📣 Позвать чат приласкать'}</button>` : `<button class="btn block big-cta" data-a="warm">🤲 Приласкать</button>`}
       <button class="btn secondary block" style="margin-top:10px" data-a="play" data-v="catch">🎮 Пока ждём — поиграть в «Рыбный дождь»</button>
       <div class="subtle-row">
         <button class="link" data-a="rename">✏️ Переименовать</button>
@@ -994,7 +994,18 @@ const handlers = {
     r.hatched ? catSfx.hatch() : catSfx.warm();
     toast(r.hatched ? '🏠 Приютили! Теперь это {кот|кошка} чата' : `🤲 Мрр! ${r.warmers}/${r.need}`);
   }),
-  shareEgg: () => share(`🥺 К нашему чату прибился котёнок «${S.state.pet.name}»! Зайди приласкать — нужно, чтобы он решился остаться 🐈`),
+  // Telegram 8.0+: the box that twitches with one line and a button; older apps get the text with the link
+  shareEgg: async () => {
+    const pair = S.state.chat?.kind === 'pair', name = S.state.pet.name;
+    if (tg?.shareMessage && tg.isVersionAtLeast?.('8.0')) {
+      try {
+        const r = await api('/api/box/share', { chat: S.chat });
+        if (r.dev) { toast('(тест) Коробка готова, бот без токена её не отправил'); return; }
+        return tg.shareMessage(r.id, (sent) => { if (sent) { hapticN('success'); toast('📣 Отправлено'); } });
+      } catch (e) { console.warn('box share failed, falling back', e); }
+    }
+    share(pair ? `💞 Котёнок «${name}» ждёт нас двоих — загляни в коробку 🐾` : `🥺 К нашему чату прибился котёнок «${name}»! Зайди приласкать — нужно, чтобы он решился остаться 🐈`);
+  },
   shareFair: () => share('🐈 Заведи кошку своему чату и приходи на кошачью выставку!', S.state?.homeLink),
 
   act: (kind) => {
