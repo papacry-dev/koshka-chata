@@ -702,7 +702,7 @@ function fairTab() {
     ${f.registered ? '' : '<button class="btn secondary block" style="margin-top:16px" data-a="fairRegister">🏆 Участвовать</button>'}
   </div>
   ${f.preview ? fairScore(f) : ''}
-  <div class="card"><div class="row between" style="margin-bottom:10px"><h3 style="margin:0">❤️ Кто милее?</h3><span class="muted">голос = +1 🪙 · ${f.votesToday}/${f.votesMax}</span></div>
+  <div class="card"><div class="row between vote-head"><div><h3>❤️ Кто милее?</h3><div class="vote-coin">+1 🪙 за голос</div></div><div class="fair-sum"><b>${f.votesToday}</b> / ${f.votesMax}</div></div>
     ${voteBlock()}
   </div>
   ${f.podium.length ? `<div class="card"><h3>🏅 Победители ${MONTHS_GEN[prevIdx]}</h3>

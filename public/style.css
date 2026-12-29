@@ -157,7 +157,7 @@ input { font: inherit; }
 .name-input:focus { border-color: var(--primary-2); }
 
 /* fair */
-.hero.fair, .fair-score, .vote, .prizes { font-family: ui-rounded, "SF Pro Rounded", "Avenir Next", -apple-system, system-ui, sans-serif; }
+.hero.fair, .fair-score, .vote, .prizes, .vote-head .fair-sum { font-family: ui-rounded, "SF Pro Rounded", "Avenir Next", -apple-system, system-ui, sans-serif; }
 .hero.fair { background: linear-gradient(145deg, #ff9838, #f5417f 75%); box-shadow: 0 5px 0 #c22f66, 0 12px 26px rgba(245, 65, 127, .3); }
 .hero.fair h2 { margin: 0; font-weight: 900; }
 .fair-live { display: inline-flex; align-items: center; gap: 6px; background: #fff; color: #d3225f; border-radius: 99px; padding: 4px 11px; font-size: 13px; font-weight: 900; text-transform: uppercase; }
@@ -222,6 +222,11 @@ input { font: inherit; }
   .fair-cat .pts { font-size: 13px; }
   .fair-cat .pts b { font-size: 19px; }
 }
+/* «Кто милее?»: the votes of the day as a counter like «Очки» (0 / 30), the reward under the title; each on one line at 320 px */
+.vote-head { align-items: flex-start; margin-bottom: 10px; }
+.vote-head h3 { margin: 0; }
+.vote-coin { margin-top: 2px; color: #a87400; font-size: 13px; font-weight: 700; }
+.vote-head .fair-sum b { font-size: 24px; }
 .vote { position: relative; }
 .vote .vs { position: absolute; z-index: 1; left: 50%; top: 42%; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%; background: #f5417f; border: 3px solid #fff; color: #fff; font-size: 14px; font-weight: 900; line-height: 34px; text-align: center; pointer-events: none; }
 .prizes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
