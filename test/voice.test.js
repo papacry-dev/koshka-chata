@@ -204,6 +204,7 @@ test('tick alerts use the right gender', () => {
   for (const gender of GENDERS) {
     const { game, sent, mk, tune } = setup({ gender });
     mk();
+    game.rnd = () => 0.99; // no random nap, prank or gift this tick: they would take the alert's place (failed ~1 run in 9)
     const noon = Date.UTC(2027, 0, 5, 12) - config.tzOffset * HOUR;
     tune({ hunger: 10, sleep_until: 0, updated_at: noon, next_want_at: noon + DAY });
     game.db.prepare('UPDATE pets SET hatched_at = ?').run(noon);
