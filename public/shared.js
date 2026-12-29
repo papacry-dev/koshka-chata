@@ -43,6 +43,11 @@ export const randomGender = (rnd = Math.random) => (rnd() < MALE_SHARE ? 'm' : '
 export function g(gender, text) {
   return String(text).replace(/\{([^{}|]*)\|([^{}|]*)\}/g, (_, m, f) => (gender === 'm' ? m : f));
 }
+/** Слово к числу: plural(3, 'игра', 'игры', 'игр') → «игры» (1 игра, 3 игры, 5 игр, 11 игр, 21 игра). */
+export function plural(n, one, few, many) {
+  const a = Math.abs(n) % 100, b = a % 10;
+  return a > 10 && a < 20 ? many : b === 1 ? one : b > 1 && b < 5 ? few : many;
+}
 const MALE_NAMES = ['Барсик', 'Мурзик', 'Васька', 'Рыжик', 'Тимоха', 'Пушок', 'Кузя', 'Феликс', 'Семён', 'Бублик', 'Пират', 'Тиша',
   'Маркиз', 'Боцман', 'Филя', 'Пельмень', 'Сырник', 'Черныш', 'Компот', 'Котлетос'];
 const NAMES = ['Мурка', 'Пушинка', 'Багира', 'Луна', 'Симба', 'Персик', 'Зефирка', 'Ириска', 'Маркиза', 'Дуся', 'Фиса', 'Плюшка',
@@ -150,13 +155,13 @@ export const ITEMS = {
   shrimp:   { kind: 'food', rarity: 'rare', name: 'Королевские креветки', emoji: '🍤', hunger: 25, mood: 22, pack: 5, price: { stars: 6 }, desc: 'Мурчит от восторга' },
   salmon:   { day: 5, kind: 'food', rarity: 'epic', name: 'Стейк лосося', emoji: '🐟', hunger: 45, mood: 28, health: 12, xp: 20, pack: 5, price: { stars: 15 }, desc: 'Рыбный ужин: опыт и крепкое здоровье' },
   catnip:   { day: 10, kind: 'food', rarity: 'epic', name: 'Кошачья мята', emoji: '🌿', hunger: 0, mood: 40, energy: 20, pack: 3, price: { stars: 9 }, desc: 'Кайф и тыгыдык на весь день. Котята к ней равнодушны' },
-  tuna:     { day: 15, kind: 'food', rarity: 'legendary', name: 'Тунец блюфин', emoji: '🍣', hunger: 50, mood: 45, health: 20, xp: 50, feast: true, pack: 3, price: { stars: 39 }, desc: 'Праздник: сутки кошка почти не грустит и не голодает' },
+  tuna:     { day: 15, kind: 'food', rarity: 'legendary', name: 'Тунец блюфин', emoji: '🍣', hunger: 50, mood: 45, health: 20, xp: 50, feast: true, pack: 3, price: { stars: 39 }, desc: 'Праздник: сутки {кот|кошка} почти не грустит и не голодает' },
   // Игрушки
   paper:    { kind: 'toy', rarity: 'common', name: 'Бумажный шарик', emoji: '📄', mood: 10, desc: 'Шуршит, катится — восторг' },
-  mouse:    { kind: 'toy', rarity: 'uncommon', name: 'Мышка-погремушка', emoji: '🐭', mood: 15, agility: 0.2, uses: 20, price: { coins: 30 }, desc: '20 игр' },
-  feather:  { kind: 'toy', rarity: 'uncommon', name: 'Пёрышко', emoji: '🪶', mood: 16, agility: 0.25, uses: 25, price: { coins: 45 }, desc: '25 игр' },
-  wand:     { day: 3, kind: 'toy', rarity: 'rare', name: 'Удочка-дразнилка', emoji: '🎣', mood: 22, agility: 0.4, uses: 40, price: { stars: 6 }, desc: '40 игр, тренирует прыжки' },
-  laser:    { day: 5, kind: 'toy', rarity: 'rare', name: 'Лазерная указка', emoji: '🔴', mood: 25, agility: 0.5, uses: 50, price: { stars: 12 }, desc: '50 игр, сводит с ума' },
+  mouse:    { kind: 'toy', rarity: 'uncommon', name: 'Мышка-погремушка', emoji: '🐭', mood: 15, agility: 0.2, uses: 20, price: { coins: 30 }, desc: 'Гремит и удирает' },
+  feather:  { kind: 'toy', rarity: 'uncommon', name: 'Пёрышко', emoji: '🪶', mood: 16, agility: 0.25, uses: 25, price: { coins: 45 }, desc: 'Щекочет нос' },
+  wand:     { day: 3, kind: 'toy', rarity: 'rare', name: 'Удочка-дразнилка', emoji: '🎣', mood: 22, agility: 0.4, uses: 40, price: { stars: 6 }, desc: 'Тренирует прыжки' },
+  laser:    { day: 5, kind: 'toy', rarity: 'rare', name: 'Лазерная указка', emoji: '🔴', mood: 25, agility: 0.5, uses: 50, price: { stars: 12 }, desc: 'Сводит с ума' },
   tunnel:   { day: 10, kind: 'toy', rarity: 'epic', name: 'Шуршащий тоннель', emoji: '🌀', mood: 28, agility: 0.5, uses: 0, price: { stars: 25 }, desc: 'Прятки без конца' },
   robofish: { day: 20, kind: 'toy', rarity: 'legendary', name: 'Рыбка-робот', emoji: '🐠', mood: 35, agility: 0.8, strength: 0.4, uses: 0, price: { stars: 69 }, desc: 'Вечная любимица, лучшая из игрушек' },
   // Лотки

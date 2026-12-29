@@ -4,7 +4,7 @@ import { runGame } from './games.js';
 import { createClicker, clickHud, clickRow } from './clicker.js';
 import { catSfx, sound } from './sfx.js';
 import {
-  LOOK, LOOK_LABELS, randomLook, randomName, randomGender, g, MOVE, ITEMS, SHOP_TABS, RARITY, TRAITS, WANTS, LIMITS, STAGES, HABITS, BRANCHES, GAMES, GROW_DAYS, breedInfo, FAIR_CATEGORIES, FAIR_WEIGHTS, REWARDED_GAMES_PER_DAY,
+  LOOK, LOOK_LABELS, randomLook, randomName, randomGender, g, MOVE, ITEMS, SHOP_TABS, RARITY, TRAITS, WANTS, LIMITS, STAGES, HABITS, BRANCHES, GAMES, GROW_DAYS, breedInfo, FAIR_CATEGORIES, FAIR_WEIGHTS, REWARDED_GAMES_PER_DAY, plural,
 } from './shared.js';
 import { V3_TOYS } from './wardrobe-v2/toys.js';
 
@@ -692,7 +692,7 @@ function shopTab() {
     else if (!it.price) btn = '<span class="free">✅ Есть</span>';
     else btn = buyButton(pet, id, it, permanentOwned);
     return `<div class="item2 ${lockedDays > 0 ? 'locked' : ''}" style="--rc:${r.color}"><span class="em">${it.emoji}</span><div class="nfo"><b>${it.name}${it.pack ? ` ×${it.pack}` : ''}</b>
-      <div class="rar">${r.name}</div><div class="muted">${esc(it.desc || '')}</div>${info ? `<div class="own">${info}</div>` : ''}</div>${btn}</div>`;
+      <div class="rar">${r.name}</div><div class="muted">${esc(it.desc || '')}${it.uses ? ` · на\u00a0${it.uses}\u00a0${plural(it.uses, 'игру', 'игры', 'игр')}` : ''}</div>${info ? `<div class="own">${info}</div>` : ''}</div>${btn}</div>`;
   }).join('')}</div>
   <p class="muted center" style="margin-top:14px">🪙 Монетки общие для чата: за мини-игры, отклики на «мяу», турниры и выставку.<br>⭐ Покупки за звёзды — подарок {коту|кошке} от тебя, весь чат увидит 💛</p>`;
 }
@@ -943,7 +943,7 @@ const handlers = {
         v3.sort(([a], [b]) => (b === pet.activeToy) - (a === pet.activeToy));
         list.unshift(...v3);
       }
-      const cnt = (id) => (id === free ? '∞' : kind === 'feed' ? `×${pet.inv[id]}` : pet.toys[id] === -1 ? '∞' : `${pet.toys[id]} игр`);
+      const cnt = (id) => (id === free ? '∞' : kind === 'feed' ? `×${pet.inv[id]}` : pet.toys[id] === -1 ? '∞' : `${pet.toys[id]}\u00a0${plural(pet.toys[id], 'игра', 'игры', 'игр')}`);
       openSheet(`<h3>${kind === 'feed' ? `Что съест ${esc(pet.name)}?` : `С чем поиграет ${esc(pet.name)}?`}</h3>${list.map(([id, it]) => `<button class="food" data-it="${id}"><span class="em">${it.icon ? `<img src="${it.icon}" alt="" width="30" height="30" onerror="this.replaceWith('${it.emoji}')">` : it.emoji}</span><div style="flex:1"><b>${it.name}</b><div class="muted">${esc(it.desc || '')}</div></div><span class="muted">${cnt(id)}</span></button>`).join('')}
         <button class="btn secondary block" data-shop="1" style="margin-top:6px">🛍️ ${kind === 'feed' ? 'Деликатесы' : 'Игрушки'} в магазине</button>
         <p class="muted center">Осталось сегодня: ${S.state.me.limits[kind]}/${LIMITS[kind]}</p>`,

@@ -604,7 +604,7 @@ export class Game {
     return {
       id, amount: item.price.stars,
       title: `${item.name}`.slice(0, 32),
-      description: `${item.emoji} ${item.name} для ${pet.name} (${this.getChat(chatId)?.title || 'чат'}). ${item.desc || ''}`.slice(0, 255),
+      description: `${item.emoji} ${item.name} для ${pet.name} (${this.getChat(chatId)?.title || 'чат'}). ${g(pet.gender, item.desc || '')}`.slice(0, 255),
     };
   }
 
