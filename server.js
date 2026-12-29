@@ -5,7 +5,7 @@ import { openDb } from './src/db.js';
 import { Game, GameError } from './src/game.js';
 import { fail } from './src/util.js';
 import { validateInitData, decodeChat, getBotUsername, appLink, inviteLink } from './src/telegram.js';
-import { createIO, startBot, verifyMembership } from './src/bot.js';
+import { createIO, startBot, verifyMembership, checkGroupAdmin, isAdminStatus } from './src/bot.js';
 import { tg } from './src/telegram.js';
 import { log, captureConsole } from './src/log.js';
 import { createTelemetry } from './src/telemetry.js';
@@ -133,8 +133,11 @@ async function requireChat(chatIdRaw, user) {
   } else if (config.dev && !config.botToken) {
     if (!game.getChat(chatId)) game.upsertChat(chatId, `Тестовый чат ${String(-chatId).slice(-3)}`);
     ok = true;
+    game.rememberGroupAdmin(chatId, user.id, true); // DEV without a bot: everyone may try the admin's settings
   } else {
-    ok = await verifyMembership(game, chatId, user);
+    const status = await verifyMembership(game, chatId, user);
+    ok = !!status;
+    game.rememberGroupAdmin(chatId, user.id, isAdminStatus(status)); // the chip «how often the cat writes» (state.freq)
   }
   if (!ok) throw new GameError('Ты не участник этого чата (или бота там нет)');
   game.touchMember(chatId, user);
@@ -207,6 +210,8 @@ function loveCaption(user, pet, heart, kind) {
   return g(pet.gender, `📣 <b><a href="tg://user?id=${user.id}">${html(who)}</a></b> хвастается галереей!\n\n💛 ${html(pet.name)}: «${html(heart.name)}${{ heart: ', ты сердце моего дома!', feed: ' кормит меня вкуснее всех!', pet: ' гладит меня лучше всех!' }[kind]}»\n\nКто больше всех заботится, тот висит в галерее в золотой раме 🖼`);
 }
 const ruDate = (ts) => new Date(ts + config.tzOffset * 3600e3).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+// link opens this home; homeLink opens the game on one's own cats (for invitations to other chats)
+const stateFor = (c, user) => ({ ...game.state(c, user.id), link: getBotUsername() ? appLink(c) : null, homeLink: getBotUsername() ? appLink(null) : null, inviteLink: game.isPair(c) && getBotUsername() ? inviteLink(game.getChat(c).invite) : null });
 
 const routes = {
   'GET /api/me': async ({ user, startParam, q }) => ({
@@ -357,8 +362,15 @@ const routes = {
     return { id: r.id };
   },
   'POST /api/pair/join': async ({ user, body }) => game.joinPair(String(body.code || ''), user),
-  // link opens this home; homeLink opens the game on one's own cats (for invitations to other chats)
-  'GET /api/state': async ({ user, q }) => { const c = await requireChat(q.chat, user); return { ...game.state(c, user.id), link: getBotUsername() ? appLink(c) : null, homeLink: getBotUsername() ? appLink(null) : null, inviteLink: game.isPair(c) && getBotUsername() ? inviteLink(game.getChat(c).invite) : null }; },
+  'GET /api/state': async ({ user, q }) => stateFor(await requireChat(q.chat, user), user),
+  // how often the cat writes into the group: only its admin, asked from Telegram again rather than from the cache
+  'POST /api/chat/freq': async ({ user, body }) => {
+    const c = await requireChat(body.chat, user);
+    const admin = await checkGroupAdmin(c, user.id);
+    game.rememberGroupAdmin(c, user.id, admin);
+    const r = game.setChatFreq(c, String(body.mode || ''), { admin });
+    return { ...r, state: stateFor(c, user) };
+  },
   'POST /api/create': async ({ user, body }) => {
     const c = await requireChat(body.chat, user);
     game.createPet(c, user.id, body);

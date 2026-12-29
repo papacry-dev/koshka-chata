@@ -3,8 +3,9 @@
 1. `public/shared.js`, `HABITS`: `{ id, day, emoji, name }`. Список держи отсортированным по `day`.
 2. Поведение: там, где оно случается, `this.hasHabit(pet, '<id>', now)`. Обычно `lifeTick` (по расписанию
    или случаю) или `onChatMessage` (реакция на чат) в `src/life.js`. Без этого привычка только строчка в списке.
-3. Пишет в чат: сначала `this.canPost(chatId, 'extra' | 'want', now)`, потом отметка «уже было» в
-   `pet.counters`, `savePet` и `notify`/`spawnWant`. Своего лимита привычка не получает.
+3. Пишет в чат: сначала `this.canPost(chatId, 'extra', now)` (для «мяу» `this.wantsLeft(chatId, now) > 0`: оно живёт
+   в игре, даже если админ сделал кошку тише), потом отметка «уже было» в `pet.counters`, `savePet` и
+   `notify`/`spawnWant`. Своего лимита привычка не получает.
 
 Объявление «Новая привычка» и карточка в приложении появятся сами.
 

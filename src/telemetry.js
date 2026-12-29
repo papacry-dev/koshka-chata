@@ -94,7 +94,8 @@ export function createTelemetry(db, { enabled = config.telemetry } = {}) {
       const p = one('SELECT chat_id, user_id, item, stars FROM purchases WHERE id = ?', payload);
       track('purchase', { user: p.user_id, chat: p.chat_id, tag: `stars:${p.item.split(':')[0]}`, n: p.stars });
     });
-    wrap('spawnWant', (w, [pet]) => { if (w) track('meow_sent', { chat: pet.chat_id, tag: w.kind, ref: w.id }); });
+    // a «мяу» the chat did not hear (its admin made the cat quieter) stays out of the report's answer rate
+    wrap('spawnWant', (w, [pet]) => { if (w) track(w.heard ? 'meow_sent' : 'meow_quiet', { chat: pet.chat_id, tag: w.kind, ref: w.id }); });
     wrap('respondWant', (_, [chat, user, id]) => {
       const w = one('SELECT id, kind, created_at, responders FROM wants WHERE id = ? OR (? IS NULL AND chat_id = ?) ORDER BY id DESC LIMIT 1', id ?? null, id ?? null, chat);
       if (w && JSON.parse(w.responders).length === 1) track('meow_first', { user, chat, tag: w.kind, ref: w.id, n: (Date.now() - w.created_at) / 60e3 });

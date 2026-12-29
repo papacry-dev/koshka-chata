@@ -37,6 +37,16 @@ export const CHAT_REPLY_GAP = 30 * 60 * 1000; // one pause for all her answers i
 export const CHAT_REPLIES_PER_DAY = 6;
 export const NAME_REACT_GAP = 30 * 60 * 1000; // a ❤ on a message that mentions her name
 export const EXTRA_PER_DAY = 1; // a prank, a gift, an «I'm hungry» alert, a new habit…
+/**
+ * How often the cat writes into a group: its admin picks in the app (chats.freq). The rationed posts a day per mode.
+ * The cat still starts WANTS_PER_DAY «мяу» in every mode: those the chat does not hear live only in the game.
+ * kind: 'always' (adoption, a move, illness, leaving) goes out in every mode.
+ */
+export const FREQ_MODES = {
+  normal: { total: POSTS_PER_DAY, want: WANTS_PER_DAY, extra: EXTRA_PER_DAY },
+  daily: { total: 1, want: 1, extra: 0 }, // the day's first «мяу»
+  pause: { total: 0, want: 0, extra: 0 },
+};
 
 /** The litter tray isn't dirtied by the hour: the cat visits it ~3 times a day, each visit takes this much. */
 export const POTTY_DIRT = 25;
