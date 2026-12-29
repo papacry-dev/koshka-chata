@@ -148,13 +148,14 @@ export async function openGallery(ctx) {
         // why this person hangs here: 🍗 on the left frame, 🤲 on the right (the centre keeps the drawn crown);
         // one person may hang twice, and the plate is too narrow for more than the name
         badge: p.award.emoji,
-        // the name is the heading; the award and its count fit one line under it
+        // the name is the heading; the award and its count under it (two lines on a narrow phone; the dash never starts a line)
         title: p.user_id ? p.name : `${p.award.emoji} ${p.award.title}`,
-        note: p.user_id ? `${p.award.emoji} ${p.award.title}: ${p.award.line.split(': ').pop()}` : say('Позаботьтесь о {коте|кошке} — и рама займётся'),
+        note: p.user_id ? `${p.award.emoji} ${p.award.title}: ${p.award.line.split(': ').pop()}` : say('Позаботьтесь о {коте|кошке} — и рама займётся'),
       })),
       ...ages.map((a, i) => (a
         ? { name: a.title.slice(0, a.title.length - pet.name.length).trim(), title: a.title.slice(0, a.title.length - pet.name.length).trim(),
-          note: `${pet.name} · ${date(a.at)}`, // one line: two lines push the heading out of the card
+          // the date never breaks: on a narrow phone it takes the second line of the plaque whole
+          note: `${pet.name} · ${date(a.at).replace(/ /g, '\u00a0')}`,
           snapshot: { stage: a.stage, equipped: a.equipped, branch: a.stage >= 2 ? pet.branch : null, emotion: null, want: null, sleeping: false } }
         : { name: 'Скоро', title: nextNames[i], note: say(`Картина появится, когда ${pet.name} подрастёт`), src: letter('?', '#c99a6b') })),
     ];
