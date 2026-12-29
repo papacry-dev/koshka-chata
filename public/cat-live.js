@@ -48,6 +48,19 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const { sin, cos } = Math;
 const number = v => Math.round(v * 100) / 100;
 
+/**
+ * How a cat looks at each stage of growth (pet.stage 1…4), on top of the breed's size (`big`).
+ * A kitten has a big head and eyes, short legs and a short thin tail; a teenager is all legs and slim;
+ * an adult is the measure; a wise cat is broad, greys on the muzzle, grows brows and looks calmly.
+ * head, height, width: the rig's parts; eyes, leg (length), legW (thickness), paw, tail: the drawing.
+ */
+export const AGES = [null,
+  { scale: .9, head: 1.21, height: .86, width: .97, eyes: 1.13, leg: .8, legW: 1.12, paw: 1.08, tail: .72 },
+  { scale: .96, head: .99, height: 1.13, width: .86, eyes: 1.02, leg: 1.16, legW: .82, paw: .92, tail: 1.07 },
+  { scale: 1.025, head: .97, height: 1.09, width: 1.04, eyes: 1, leg: 1, legW: 1, paw: 1, tail: 1 },
+  { scale: 1.09, head: .94, height: 1.13, width: 1.14, eyes: .97, leg: 1, legW: 1.04, paw: 1, tail: .98 },
+];
+
 // Breed colours include values outside the customiser (notably Sphynx skin).
 function model(pet) {
   const breed = BREEDS[pet.breed];
@@ -61,12 +74,13 @@ function model(pet) {
   const big = Number.isFinite(pet.big) && pet.big > 0 ? pet.big : breed?.big || 1;
   const { branch } = pet;
   const equipped = visibleGear(pet.equipped || {});
-  const scale = [0, .9, .96, 1.025, 1.09][stage] * big;
-  const head = [0, 1.1, 1.03, .97, .94][stage];
-  const height = [0, .92, 1, 1.09, 1.13][stage] * (branch === 'sport' ? 1.07 : 1);
-  const width = [0, .94, .96, 1.04, 1.14][stage] *
-    (branch === 'sweet' ? 1.22 : branch === 'sport' ? .89 : 1);
-  const p = { ...palette(l), bare: pet.breed === 'sphynx', branch, wise: stage === 4 };
+  const age = AGES[stage];
+  const scale = age.scale * big;
+  const { head } = age;
+  const height = age.height * (branch === 'sport' ? 1.07 : 1);
+  const width = age.width * (branch === 'sweet' ? 1.22 : branch === 'sport' ? .89 : 1);
+  const p = { ...palette(l), bare: pet.breed === 'sphynx', branch, wise: stage === 4,
+    eyes: age.eyes, leg: age.leg, legW: age.legW, paw: age.paw, tail: age.tail };
   return { l, p, equipped, scale, head, height, width, wardrobe: isDressed(equipped), cut: tailoring(equipped.body,width), fittedNeck: !!v2Key(equipped.neck,'neck') };
 }
 
@@ -237,8 +251,8 @@ function eye(i,p) {
   for (let a=-82; a<83; a+=8) {
     rays += `<path transform="rotate(${a})" d="M-1 29L0 ${20+5*cos(3*a)}L1.6 29Z" fill="${a%3 ? '#fff9ab' : '#113756'}" opacity=".37"/>`;
   }
-  return `<g transform="translate(${x} 5)">
-    <g data-part="blink${i}">
+  return `<g transform="translate(${x} 5)${p.eyes && p.eyes !== 1 ? ` scale(${p.eyes})` : ''}">
+    <g data-part="blink${i}"><g${p.wise ? ' clip-path="url(#@calm)"' : ''}>
       <ellipse cy="-2" rx="40" ry="43" fill="url(#@shadow)" opacity=".79"/>
       <ellipse cy="3" rx="32.7" ry="35" fill="${p.tufts}" opacity=".75"/>
       <path transform="scale(${s} 1)" d="M-28 -14C-21 -43 15 -43 26 -26Q30 -21 36 -26Q36 -21 32 -17L37 -19Q34 -12 29 -10Z" fill="#180f23"/>
@@ -256,6 +270,7 @@ function eye(i,p) {
       <circle cx="13" cy="14" r="4" fill="#fffbd5"/>
       <circle cx="7" cy="19" r="1.9" fill="#fff"/>
       <path d="M-20 -1h5l-2 7h-4Z" fill="#c6faff" opacity=".28"/>
+      </g>${p.wise ? calmLid(s) : ''}
     </g>
     <g data-part="lid${i}" stroke-linecap="round" fill="none">
       <path data-part="crease${i}" stroke="${p.tufts}" stroke-width="9"/>
@@ -263,8 +278,23 @@ function eye(i,p) {
     </g>
     <g data-part="brow${i}">
       <path d="M-11 -41Q-10 -47 2 -48Q15 -47 12 -42Q10 -40 1 -41Q-10 -36 -11 -41" fill="${p.tortie ? i ? '#ffad52' : '#763830' : p.pointed || p.deep ? p.tufts : p.mark}"/>
+      ${p.wise ? greyBrows(i ? 1 : -1, p) : ''}
     </g>
   </g>`;
+}
+
+// A wise cat looks calmly: the upper lid comes a quarter of the way down. The top of the eye is cut off
+// (the fur shows through, whatever its colour) and a lash line follows the cut; it blinks with the eye.
+const CALM = 'M-46 -8Q0 -34 46 -8';
+function calmLid(s) {
+  return `<path d="M-31 -13Q0 -31 31 -13" fill="none" stroke="#180f23" stroke-width="5" stroke-linecap="round"/>
+    <path transform="scale(${s} 1)" d="M27 -15Q34 -20 39 -27Q38 -18 31 -12Z" fill="#180f23"/>`;
+}
+// …and grows long grey brows that sweep up and out over each eye.
+function greyBrows(s,p) {
+  const hairs = `M${-4*s} -43Q${8*s} -64 ${30*s} -72M${6*s} -42Q${20*s} -58 ${40*s} -61M${-12*s} -42Q${-6*s} -63 ${12*s} -77`;
+  return `<path d="${hairs}" fill="none" stroke="${p.ink}" stroke-width="5" opacity=".45" stroke-linecap="round"/>
+    <path d="${hairs}" fill="none" stroke="#f4f0f2" stroke-width="2.6" stroke-linecap="round"/>`;
 }
 
 function muzzle(l,p) {
@@ -274,6 +304,8 @@ function muzzle(l,p) {
     <ellipse cy="21" rx="16" ry="11" fill="${p.tortie?'#eeb685':'url(#@snout)'}"/>
     <path d="M-26 4Q-21 -10 -8 -7Q2 -5 3 11Q-13 29 -30 14L-26 13L-32 7Z" fill="${cheek}"/>
     <path d="M24 1Q27 3 32 5L27 7L32 12Q14 29 -2 11Q-1 -11 15 -7Z" fill="url(#@snout)"/>
+    ${p.wise ? `<g fill="#e4e0e6"><path d="M-33 6Q-30 -12 -8 -9Q0 -4 8 -9Q30 -12 33 6Q30 30 0 36Q-30 30 -33 6Z" opacity=".52"/>
+      <path d="M-26 22l-7 5M-20 28l-4 7M20 28l4 7M26 22l7 5M-5 33l-1 7M5 33l1 7" stroke="#f7f4f6" stroke-width="2.4" stroke-linecap="round" opacity=".9"/></g>` : ''}
     <g data-part="mouth">
       <path d="M-13 2Q-10 22 0 22Q11 22 13 2L0 -2Z" fill="#391325" stroke="#1a0e21" stroke-width="2.7"/>
       <path d="M-8 12Q0 6 8 12Q6 20 0 20Q-6 20 -8 12" fill="#ff788b"/>
@@ -301,6 +333,7 @@ function face(l,p,equipped) {
   // A V3 collar goes round the neck: behind the chin and cheeks, in front of the chest.
   const fitted = v2Key(equipped.neck,'neck');
   return `<g data-part="head">
+    ${p.wise ? `<clipPath id="@calm"><path d="${CALM}V70H-46Z"/></clipPath>` : ''}
     ${mirror(s=>ear(l,p,s))}
     ${fitted ? `<g data-part="neck">${wrapCollar(piece(equipped,'neck',l,p)) + piece(equipped,'chest',l,p)}</g>` : ''}
     <clipPath id="@face"><path d="${outline}"/></clipPath>
@@ -392,12 +425,13 @@ function leg(l,p,s,cut) {
   return `<g data-part="leg${s}">
     ${cut ? sleeve(cut,s) : ''}
     <g transform="scale(${s} 1)">
-      ${cut ? '' : `      <path d="M-16 -73Q-21 -35 -15 -14Q-6 -1 14 -12Q25 -45 11 -77" fill="url(#@leg)" stroke="${p.ink}" stroke-width="3"/>
+      ${cut ? '' : `<g transform="scale(${p.legW ?? 1} ${p.leg ?? 1})">
+      <path d="M-16 -73Q-21 -35 -15 -14Q-6 -1 14 -12Q25 -45 11 -77" fill="url(#@leg)" stroke="${p.ink}" stroke-width="3"/>
       ${spot ? `<path d="M-16 -52Q-5 -57 -2 -43L3 -45Q3 -31 -13 -34L-16 -32Z" fill="${s < 0 ? p.tufts : 'url(#@spot)'}"/>` : ''}
       ${l.pattern === 'tabby' || l.pattern === 'spots' ? `<path d="M-16 -53Q1 -58 12 -47L-17 -43M-16 -33Q4 -42 11 -32L-15 -26" fill="${p.mark}"/>` : ''}
       ${p.bare ? '' : `${wisps(9,-32,151,.51,p.tufts)}`}
-      `}
-      <g data-part="paw${s}">
+      </g>`}
+      <g data-part="paw${s}"><g transform="scale(${p.paw ?? 1})">
         <path d="M-19 -15C-16 -32 14 -32 20 -16Q27 2 1 2Q-24 3 -19 -15Z" fill="${toe}" stroke="${p.ink}" stroke-width="3"/>
         <path d="M-15 -13Q-11 -23 2 -23" fill="none" stroke="${p.tufts}" opacity=".52" stroke-width="3.5"/>
         <path d="M-7 0Q-11 -4 -7 -10Q-8 -3 -3 1M7 0Q4 -6 8 -10Q6 -3 11 -1" fill="${p.ink}" opacity=".78"/>
@@ -405,7 +439,7 @@ function leg(l,p,s,cut) {
           <path d="M-10 -6Q-10 -10 -4 -13Q1 -19 6 -12Q13 -7 9 -3Q6 0 0 -3Q-9 1 -10 -6"/>
           <ellipse cx="-11" cy="-16" rx="4" ry="4.7"/><ellipse cy="-21" rx="4.2" ry="4.7"/><ellipse cx="11" cy="-16" rx="4" ry="4.7"/>
         </g>
-      </g>
+      </g></g>
     </g>
     ${cut ? sleeve(cut,s,true) : ''}
   </g>`;
@@ -417,14 +451,18 @@ function tail(l,p) {
   const color = p.tortie || p.pie ? '#f38941' : p.mark;
   // The same spine is used by the resting and curled tail. The highlights
   // and bands follow its arc length, even in the middle of curling up.
+  // A kitten's tail is short and thin, a teenager's long: the whole tail scales from where it starts.
+  const k = p.tail ?? 1;
   return `<g data-part="tail" fill="none">
     <defs><path id="@spine" data-part="spine"/></defs>
+    <g${k !== 1 ? ` transform="translate(49 -29) scale(${k}) translate(-49 29)"` : ''}>
     <use href="#@spine" stroke="${p.ink}" stroke-width="${w+6}"/>
     <use href="#@spine" stroke="${p.pointed ? p.mask : p.base}" stroke-width="${w}"/>
     ${rings ? `<use href="#@spine" stroke="${color}" stroke-width="${w}" stroke-linecap="butt" stroke-dasharray="0 66 24 46 9 6 22 200"/>` : ''}
     <use href="#@spine" stroke="#100922" stroke-opacity=".26" stroke-width="${w*.59}" y="${w*.21}"/>
     <use href="#@spine" stroke="#fff4cd" stroke-opacity=".13" stroke-width="${w*.49}" y="${-w*.235}"/>
     <use href="#@spine" stroke="#ffdb99" stroke-opacity=".39" stroke-width="${w*.1}" y="${-w*.44}"/>
+    </g>
   </g>`;
 }
 
