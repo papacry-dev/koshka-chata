@@ -4,7 +4,7 @@ import { runGame } from './games.js';
 import { createClicker, clickHud, clickRow } from './clicker.js';
 import { catSfx, sound } from './sfx.js';
 import {
-  LOOK, LOOK_LABELS, randomLook, randomName, randomGender, g, MOVE, ITEMS, SHOP_TABS, RARITY, TRAITS, WANTS, LIMITS, STAGES, HABITS, BRANCHES, GAMES, GROW_DAYS, breedInfo, FAIR_CATEGORIES, FAIR_WEIGHTS, REWARDED_GAMES_PER_DAY, plural, itemEffects,
+  LOOK, LOOK_LABELS, randomLook, randomName, randomGender, g, MOVE, ITEMS, SHOP_TABS, RARITY, TRAITS, WANTS, LIMITS, STAGES, HABITS, BRANCHES, GAMES, GROW_DAYS, breedInfo, FAIR_CATEGORIES, FAIR_WEIGHTS, REWARDED_GAMES_PER_DAY, plural, itemEffects, CLICK_REWARD_COINS,
 } from './shared.js';
 import { V3_TOYS } from './wardrobe-v2/toys.js';
 import { thumbnail } from './wardrobe-v2/render.js';
@@ -459,6 +459,8 @@ const FEED_TEXT = {
   buy: (d) => `купил(а) ${itemEm(d)}`,
   stars: (d) => `подарил(а) ⭐ ${itemEm(d)}`,
   want: (d) => `откликнулся(ась) на «мяу» ${WANTS[d]?.emoji || ''}`,
+  // a new tapping level: who reached it, or nobody for the gift of 29.12 (the old level's rewards)
+  level: (d) => { const [a, b = a] = String(d || '').split('-'); return `🎁 ${a === b ? `уровень ${b}` : `уровни ${a}–${b}`}: +${(b - a + 1) * CLICK_REWARD_COINS} 🪙`; },
 };
 
 function wantBanner(pet) {
@@ -569,7 +571,7 @@ function petTab() {
   ${favorites.length ? `<div class="card"><h3>💞 Кого больше всех любит ${esc(pet.name)}</h3><ul class="lb">${favorites.map((f, i) => `<li class="${f.user_id === S.me.user.id ? 'me' : ''}"><span class="pos">${['😻', '😺', '🐱'][i]}</span><span class="name">${esc(f.name)}</span><span class="sc">${f.affinity} 💗</span></li>`).join('')}</ul><p class="muted" style="margin:6px 0 0">💗 растёт от заботы и «мяу» · любимчикам чаще подарки 🎁</p></div>` : ''}
   ${habitsCard(pet)}
   <div class="card"><h3>📜 Лента чата</h3>
-    <ul class="feed">${feedRows.length ? feedRows.map((f) => `<li><span><b>${esc(f.name || 'Кто-то')}</b> ${FEED_TEXT[f.kind]?.(f.detail) || f.kind}</span><span class="when">${ago(f.created_at)}</span></li>`).join('') : '<li class="muted">Пока пусто</li>'}</ul>
+    <ul class="feed">${feedRows.length ? feedRows.map((f) => `<li><span>${f.kind === 'level' && !f.name ? '' : `<b>${esc(f.name || 'Кто-то')}</b> `}${FEED_TEXT[f.kind]?.(f.detail) || f.kind}</span><span class="when">${ago(f.created_at)}</span></li>`).join('') : '<li class="muted">Пока пусто</li>'}</ul>
     ${feed.length > feedRows.length ? `<button class="link more" data-a="feedAll">Ещё ${feed.length - feedRows.length} ›</button>` : ''}
   </div>
   ${historyCard()}

@@ -43,6 +43,8 @@ if (config.dev && !config.botToken) {
   io.remove = (chatId, messageId) => { keep(chatId, '🗑 «мяу» убрано из чата'); remove(chatId, messageId); };
 }
 game = telemetry.instrument(new Game(db, io));
+// levels reached without their coins and things (the 30-level scale of 29.12) get them once, quietly: the feed shows «🎁»
+{ const cats = game.catchUpLevelRewards(); if (cats) log.info('level_rewards', { cats }); }
 telemetry.purge();
 // totals only (no chats or people): the author sets the tap level scale from them
 const logPurrs = () => { try { log.info('purr_stats', purrStats(db)); } catch (err) { log.error('purr_stats', { err }); } };
