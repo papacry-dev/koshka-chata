@@ -63,7 +63,7 @@ npm test && npm run check
 
 ## Устройство
 
-- `server.js`: HTTP-сервер, API, раздача `public/`, проверка `initData` и членства в группе через `getChatMember`.
+- `server.js`: HTTP-сервер, API, раздача `public/` (`src/static.js`: ETag и ответ 304, повторный вход не качает файлы заново), проверка `initData` и членства в группе через `getChatMember`.
 - `src/game.js`: вся игровая логика (ленивое «старение» потребностей по часам, лимиты, турнир, ярмарка, отчёты).
 - `src/bot.js`: long polling, команды, очередь уведомлений.
 - `src/scene.js`: картинка к сообщению, `sceneSVG(кошка, момент)`, и стикер к «мяу», `stickerSVG`; `src/picture.js`: SVG → PNG или стикер WebP с кэшем; `src/webp.js`: свой маленький кодировщик WebP (Telegram берёт стикеры только в WebP).
