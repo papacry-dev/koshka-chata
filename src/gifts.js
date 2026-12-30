@@ -1,7 +1,8 @@
 // The owner's gifts to the homes (31.12: «некоторые наборы мы просто подарим … в чат нужно будет послать сообщение
 // "Для вашей кошечки/кота пришёл подарок", когда нажимаешь переносит в игру и подарок дарится»).
 // The author sends a campaign from «Кошкин дом» (/admin), once: every home with a living cat whose bot is there gets one
-// message with a button into the game. In the game a box waits for whoever comes first; opening it gives the things to
+// message with a button into the game; a home whose cat is on «🔕 молчать» gets no message (the owner, 31.12: «нет, только
+// в игре»), its box waits in the game all the same. In the game a box waits for whoever comes first; opening it gives the things to
 // the cat like bought ones (not put on). Whoever comes later sees once what was inside and who opened it, gets nothing twice.
 import { tx } from './db.js';
 import { HOUR } from './config.js';
@@ -29,7 +30,7 @@ export function installGifts(Game, { postHours }) {
   Object.assign(Game.prototype, {
     /** Homes that would get the campaign now: a living cat (not a box, not gone) in a home whose bot is there. */
     giftHomes(campaign = GIFT_NOW) {
-      return this.db.prepare(`SELECT p.id, p.chat_id, p.gender FROM pets p JOIN chats c ON c.chat_id = p.chat_id
+      return this.db.prepare(`SELECT p.id, p.chat_id, p.gender, c.freq = 'pause' AS quiet FROM pets p JOIN chats c ON c.chat_id = p.chat_id
         WHERE p.status = 'alive' AND c.bot_active = 1
           AND NOT EXISTS (SELECT 1 FROM gifts g WHERE g.campaign = ? AND (g.chat_id = p.chat_id OR g.pet_id = p.id))
         ORDER BY p.id`).all(campaign);
@@ -40,13 +41,13 @@ export function installGifts(Game, { postHours }) {
       const c = GIFTS[campaign];
       const sentAt = Number(this.kvGet(`gift_sent:${campaign}`)) || null;
       const homes = sentAt ? [] : this.giftHomes(campaign);
-      const { sent, opened } = this.db.prepare('SELECT COUNT(*) sent, COUNT(opened_at) opened FROM gifts WHERE campaign = ?').get(campaign);
+      const { sent, opened, silent } = this.db.prepare('SELECT COUNT(*) sent, COUNT(opened_at) opened, COALESCE(SUM(quiet), 0) silent FROM gifts WHERE campaign = ?').get(campaign);
       const names = (ids) => ids.map((id) => v3Item(id).name);
       return {
         id: campaign, title: c.title, text: c.text,
         items: { f: names(c.items.f), m: names(c.items.m) },
-        homes: { f: homes.filter((h) => h.gender !== 'm').length, m: homes.filter((h) => h.gender === 'm').length },
-        sentAt, sent, opened,
+        homes: { f: homes.filter((h) => h.gender !== 'm').length, m: homes.filter((h) => h.gender === 'm').length, quiet: homes.filter((h) => h.quiet).length },
+        sentAt, sent, opened, silent,
       };
     },
 
@@ -58,12 +59,13 @@ export function installGifts(Game, { postHours }) {
         if (this.kvGet(`gift_sent:${campaign}`)) return [];
         this.kvSet(`gift_sent:${campaign}`, String(now)); // marked before any message: a restart in between must not send twice
         const list = this.giftHomes(campaign);
-        const add = this.db.prepare('INSERT OR IGNORE INTO gifts (campaign, chat_id, pet_id, items, sent_at) VALUES (?, ?, ?, ?, ?)');
-        for (const h of list) add.run(campaign, h.chat_id, h.id, JSON.stringify(itemsFor(campaign, h.gender)), now);
+        const add = this.db.prepare('INSERT OR IGNORE INTO gifts (campaign, chat_id, pet_id, items, sent_at, quiet) VALUES (?, ?, ?, ?, ?, ?)');
+        for (const h of list) add.run(campaign, h.chat_id, h.id, JSON.stringify(itemsFor(campaign, h.gender)), now, h.quiet ? 1 : 0);
         return list;
       });
       // a rare event every home must know: past the day's ration (kind 'always'), through the bot's queue with its pauses
       for (const h of homes) {
+        if (h.quiet) continue; // «🔕 молчать»: no message, the box waits in the game
         try {
           this.notify(h.chat_id, c.text, {
             kind: 'always', link: c.button, moment: { kind: 'gift' }, keepHours: GIFT_POST_HOURS,

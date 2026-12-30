@@ -117,10 +117,12 @@ function giftBox() {
   if (gift.sentAt) {
     return `<h2>🎁 Подарки</h2><p>${esc(gift.title)}</p>${inside}
       <div class="sent"><span><b>${num(gift.sent)}</b>${plural(gift.sent, 'дом получил', 'дома получили', 'домов получили')}</span><span><b>${num(gift.opened)}</b>уже ${plural(gift.opened, 'открыл', 'открыли', 'открыли')}</span></div>
+      ${gift.silent ? `<p>Из них ${num(gift.silent)} на «🔕 молчать»: без сообщения, подарок ждёт в игре</p>` : ''}
       <p>Разослано ${new Date(gift.sentAt).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}. Второй раз не отправится</p>`;
   }
   return `<h2>🎁 Подарки</h2><p>${esc(gift.title)}: наряды останутся у кошки навсегда</p>${inside}
     <p class="who"><b>${num(all)}</b> ${plural(all, ...HOMES)} получат подарок: ${num(f)} ${plural(f, 'кошка', 'кошки', 'кошек')} и ${num(m)} ${plural(m, 'кот', 'кота', 'котов')}</p>
+    ${gift.homes.quiet ? `<p>${num(gift.homes.quiet)} из них на «🔕 молчать»: им без сообщения, подарок ждёт в игре</p>` : ''}
     ${message}
     ${confirming ? `<div class="sure"><p>Отправить в ${num(all)} ${plural(all, ...HOMES)}? Второй раз разослать нельзя</p><div class="decide"><button class="do" data-gift="send"${sending ? ' disabled' : ''}>Да, разослать</button><button data-gift="cancel">Отмена</button></div></div>`
     : `<button class="copy" data-gift="ask"${all ? '' : ' disabled'}>Разослать</button>`}`;

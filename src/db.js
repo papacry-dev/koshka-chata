@@ -198,6 +198,7 @@ export function openDb(file = config.dbPath) {
       items TEXT NOT NULL,                   -- JSON ids at sending (opening gives by the cat's gender then)
       sent_at INTEGER NOT NULL,
       messages TEXT NOT NULL DEFAULT '[]',   -- [[chat, message id]] where the message lies (a pair: both private chats)
+      quiet INTEGER NOT NULL DEFAULT 0,      -- 1: the cat was on «🔕 молчать» (chats.freq 'pause'): no message, the box waits in the game
       opened_at INTEGER,
       opened_by INTEGER,
       opened_name TEXT,

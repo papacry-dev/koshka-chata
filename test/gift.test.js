@@ -44,7 +44,7 @@ test('the campaign: кошки get Снегурочка and Ёлочка, кот
   assert.deepEqual(GIFTS.ny2027.items, { f: ['winter_maiden', 'winter_fir'], m: ['winter_frost'] });
   const c = game.giftCampaign();
   assert.deepEqual(c.items, { f: ['Снегурочка', 'Ёлочка'], m: ['Дед Мороз'] });
-  assert.deepEqual(c.homes, { f: 1, m: 2 }, 'the box, the home the bot left and the gone cat are not counted');
+  assert.deepEqual(c.homes, { f: 1, m: 2, quiet: 0 }, 'the box, the home the bot left and the gone cat are not counted');
   assert.deepEqual(game.giftHomes().map((h) => h.chat_id).sort((a, b) => b - a), [-1, -2, pair]);
   assert.equal(c.sent, 0);
 });
@@ -77,6 +77,25 @@ test('sending: one message per home with the button into the game, both private 
   game.sendGift(GIFT_NOW);
   assert.equal(sent.length, n);
   assert.equal(game.giftCampaign().sent, 3);
+});
+
+test('«🔕 молчать»: no message to that home, its box waits in the game and opens as everywhere', () => {
+  const { game, sent } = world();
+  game.upsertChat(-7, 'Тестовая группа');
+  for (const id of [1, 2]) game.touchMember(-7, { id, first_name: id === 1 ? 'Мурка' : 'Барсик' });
+  game.createPet(-7, 1, { name: 'Тишка', gender: 'f' }); for (let i = 0; i < config.hatchWarmers; i++) game.warmEgg(-7, 1 + (i % 2));
+  game.db.prepare(`UPDATE chats SET freq = 'pause' WHERE chat_id = -7`).run();
+  sent.length = 0;
+  assert.equal(game.giftCampaign().homes.quiet, 1);
+  const r = game.sendGift(GIFT_NOW);
+  assert.equal(r.justSent, 4, 'the quiet home is in the campaign');
+  assert.equal(r.silent, 1);
+  assert.ok(!sent.some((m) => m.chat === -7), 'but gets no message');
+  assert.equal(sent.length, 4, 'the others do: -1, -2 and both people of the pair');
+  const view = game.giftView(game.getPet(-7), 1);
+  assert.deepEqual([view.opened, view.items], [false, GIFTS[GIFT_NOW].items.f]);
+  assert.equal(game.openGift(-7, 1).first, true);
+  for (const id of GIFTS[GIFT_NOW].items.f) assert.ok(game.getPet(-7).items.includes(id));
 });
 
 test('the message is past the daily ration and stays until the box is opened, at most 46 hours', () => {
