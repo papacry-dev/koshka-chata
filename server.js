@@ -296,7 +296,7 @@ const routes = {
       brag: kind === 'brag' ? game.bragFor(c, user.id, String(body.game || ''), body.score) : null,
     });
     if (!card) fail('Этим не поделиться');
-    const gif = await cardGIF(petView(pet), { pair: game.isPair(c) });
+    const gif = await cardGIF(petView(pet), { pair: game.isPair(c), game: kind === 'brag' ? String(body.game) : null });
     if (!gif) fail('Картинка не нарисовалась, попробуй позже');
     if (!config.botToken) return { dev: `data:image/gif;base64,${gif.toString('base64')}`, caption: card.caption, button: card.button.text };
     if (!config.publicUrl || !getBotUsername()) fail('Бот не запущен');

@@ -5,28 +5,92 @@
 import { stickerSVG } from './scene.js';
 import { renderRGBA } from './picture.js';
 import { encodeGIF } from './gif.js';
-import { boxGIF, SIZE } from './box-card.js';
-import { g } from '../public/shared.js';
-import { bragText } from '../public/games.js';
+import { boxGIF, boxFrameSVG, SIZE } from './box-card.js';
+import { GAMES, g } from '../public/shared.js';
+import { bragText, M3_FURS } from '../public/games.js';
+import { catHeadSVG } from '../public/pet.js';
 
 export { SIZE };
 
-/** The picture as SVG. pet: petView(pet) of src/scene.js. */
-export function catCardSVG(pet) {
-  const cat = stickerSVG(pet, { kind: 'share' }).replace(/^<svg width="\d+" height="\d+"/, '<svg x="16" y="22" width="288" height="288"');
+// ---------- what each game is about, for «Похвастаться» (the owner, 30.12): one prop on a 200 × 200 square, no <text> ----------
+const fish = (x, y, rot, body, fin) => `<g transform="translate(${x} ${y}) rotate(${rot})">
+  <path d="M24 0 L44 -15 L40 0 L44 15 Z" fill="${fin}" stroke="#1c4f7a" stroke-width="3" stroke-linejoin="round"/>
+  <ellipse cx="0" cy="0" rx="30" ry="17" fill="${body}" stroke="#1c4f7a" stroke-width="3"/>
+  <path d="M-2 -15 Q8 -26 16 -13" fill="${fin}" stroke="#1c4f7a" stroke-width="3" stroke-linejoin="round"/>
+  <circle cx="-15" cy="-4" r="4.5" fill="#1c2b3a"/><circle cx="-16.5" cy="-5.5" r="1.6" fill="#fff"/></g>`;
+const drop = (x, y) => `<path d="M${x} ${y} l-7 14" stroke="#74c0fc" stroke-width="5" stroke-linecap="round"/>`;
+const paw = (x, y, s, fill) => `<g transform="translate(${x} ${y}) scale(${s})" fill="${fill}"><ellipse cx="0" cy="8" rx="17" ry="14"/>
+  <circle cx="-19" cy="-10" r="8"/><circle cx="-7" cy="-21" r="8"/><circle cx="8" cy="-21" r="8"/><circle cx="20" cy="-10" r="8"/></g>`;
+const card = (x, y, rot, face, edge, inner) => `<g transform="translate(${x} ${y}) rotate(${rot})">
+  <rect x="-36" y="-50" width="72" height="100" rx="12" fill="${face}" stroke="${edge}" stroke-width="5"/>${inner}</g>`;
+
+const PROPS = {
+  // «Котики в ряд»: three of the board's own tiles in a row
+  match3: () => [0, 1, 2].map((i) => {
+    const f = M3_FURS[i], x = 8 + i * 64;
+    // catHeadSVG numbers its ids on every call: fixed ones keep the card the same string (the GIF cache, the tests)
+    const head = catHeadSVG({ look: f.look }, { size: 50, happy: true }).replace(/^<svg /, `<svg x="${x + 3}" y="72" `)
+      .replace(/(id="|#)h\d+h/g, `$1m3t${i}h`);
+    return `<rect x="${x}" y="70" width="56" height="60" rx="16" fill="${f.tile}" stroke="${f.ring}" stroke-width="4"/>${head}`;
+  }).join(''),
+  // «Рыбный дождь»: fish falling with the rain
+  catch: () => `${drop(40, 30)}${drop(150, 22)}${drop(176, 120)}${drop(30, 150)}
+    ${fish(78, 62, 50, '#74c0fc', '#4dabf7')}${fish(138, 104, 50, '#ffa94d', '#fd7e14')}${fish(70, 150, 50, '#69db7c', '#37b24d')}`,
+  // «Лазерная точка»: the red dot that cannot be caught, and its beam
+  laser: () => `<path d="M12 18 L112 116" stroke="#ff8787" stroke-width="6" stroke-linecap="round" opacity=".55"/>
+    <circle cx="116" cy="120" r="54" fill="#ff6b6b" opacity=".16"/><circle cx="116" cy="120" r="34" fill="#ff6b6b" opacity=".32"/>
+    <circle cx="116" cy="120" r="19" fill="#f03e3e"/><circle cx="110" cy="114" r="7" fill="#fff" opacity=".85"/>`,
+  // «Прыжок на шкаф»: the cupboard and the jump up onto it
+  power: () => `<rect x="96" y="58" width="86" height="118" rx="6" fill="#b87a49" stroke="#6d4426" stroke-width="5"/>
+    <rect x="88" y="46" width="102" height="18" rx="5" fill="#a0673c" stroke="#6d4426" stroke-width="5"/>
+    <path d="M139 68 V168" stroke="#6d4426" stroke-width="4"/><circle cx="131" cy="118" r="5" fill="#ffd43b"/><circle cx="147" cy="118" r="5" fill="#ffd43b"/>
+    <path d="M20 180 Q30 40 120 40" fill="none" stroke="#f76707" stroke-width="6" stroke-dasharray="4 13" stroke-linecap="round"/>
+    ${paw(139, 30, 0.55, '#f76707')}`,
+  // «Охота на мышей»: the mouse
+  mice: () => `<path d="M138 122 C170 132 176 92 196 100" fill="none" stroke="#e599a6" stroke-width="6" stroke-linecap="round"/>
+    <path d="M30 130 Q44 70 100 74 Q146 78 144 130 Z" fill="#adb5bd" stroke="#6c757d" stroke-width="5" stroke-linejoin="round"/>
+    <circle cx="62" cy="76" r="20" fill="#adb5bd" stroke="#6c757d" stroke-width="5"/><circle cx="62" cy="76" r="10" fill="#f8b4c4"/>
+    <circle cx="46" cy="104" r="5" fill="#212529"/><circle cx="28" cy="122" r="6" fill="#e64980"/>
+    <path d="M26 112 L2 104 M26 118 L2 120" stroke="#6c757d" stroke-width="3" stroke-linecap="round"/>`,
+  // «Кошачья память»: a card face down and its pair face up
+  memory: () => `${card(76, 104, -12, '#845ef7', '#5f3dc4', paw(0, 4, 0.9, '#e5dbff'))}
+    ${card(130, 96, 10, '#fff', '#ced4da', '<path d="M0 22 C-30 4 -34 -20 -17 -27 C-8 -30 -2 -24 0 -17 C2 -24 8 -30 17 -27 C34 -20 30 4 0 22 Z" fill="#ff5d8f" stroke="#c2255c" stroke-width="4"/>')}`,
+};
+
+// the part of the 200 × 200 square a prop takes, where it is not the whole square: the row of tiles is wide and low
+const VIEW = { match3: [4, 66, 192, 68] };
+
+/** The game's badge in the corner of the card: a white round plate with the prop. null: no such game. */
+export function gameBadgeSVG(game, cx = 248, cy = 246, r = 68) {
+  if (!GAMES[game] || !PROPS[game]) return null;
+  const [vx, vy, vw, vh] = VIEW[game] || [0, 0, 200, 200];
+  const w = vw === vh ? r * 1.56 : r * 1.78, h = (w * vh) / vw;
+  return `<circle cx="${cx + 2}" cy="${cy + 4}" r="${r}" fill="#000" opacity=".12"/>
+  <circle cx="${cx}" cy="${cy}" r="${r}" fill="#fff" stroke="#ffc9a3" stroke-width="5"/>
+  <svg x="${(cx - w / 2).toFixed(1)}" y="${(cy - h / 2).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" viewBox="${vx} ${vy} ${vw} ${vh}">${PROPS[game]()}</svg>`;
+}
+
+/** The picture as SVG. pet: petView(pet) of src/scene.js. game: «Похвастаться» puts that game's badge in the corner, and the cat
+ *  sits a little smaller and to the left so the badge never hides the face. A kitten not adopted yet is in its box (its first frame). */
+export function catCardSVG(pet, { game = null, pair = false } = {}) {
+  const badge = game ? gameBadgeSVG(game) : null;
+  const art = pet.status === 'egg'
+    ? boxFrameSVG(pet.look, 0, { pair }).replace(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="\d+" height="\d+"/, `<svg x="${badge ? -22 : 0}" y="${badge ? -10 : 0}" width="${SIZE}" height="${SIZE}"`)
+    : stickerSVG(pet, { kind: 'share' }).replace(/^<svg width="\d+" height="\d+"/, badge ? '<svg x="-4" y="30" width="266" height="266"' : '<svg x="16" y="22" width="288" height="288"');
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}" viewBox="0 0 ${SIZE} ${SIZE}">
   <defs><radialGradient id="cardbg" cx="50%" cy="45%" r="70%"><stop offset="0" stop-color="#fff7ec"/><stop offset="1" stop-color="#ffe1c2"/></radialGradient></defs>
   <rect width="${SIZE}" height="${SIZE}" fill="url(#cardbg)"/>
-  ${cat}
+  ${art}
+  ${badge || ''}
 </svg>`;
 }
 
 const cache = new Map(); // svg → GIF: the same cat looks the same every time
 /** The picture as a one-frame GIF (Telegram shows it the size of the box), or null without the renderer.
- *  A kitten not adopted yet is still in its box: the box of «Позвать». */
-export async function cardGIF(pet, { pair = false } = {}) {
-  if (pet.status === 'egg') return boxGIF(pet.look, { pair });
-  const svg = catCardSVG(pet);
+ *  A kitten not adopted yet is still in its box: the box of «Позвать», twitching, unless a game's badge goes on it. */
+export async function cardGIF(pet, { pair = false, game = null } = {}) {
+  if (pet.status === 'egg' && !game) return boxGIF(pet.look, { pair });
+  const svg = catCardSVG(pet, { game, pair });
   if (cache.has(svg)) return cache.get(svg);
   const img = await renderRGBA(svg);
   if (!img) return null;

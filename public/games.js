@@ -726,7 +726,7 @@ function shade(hex, k) {
 // Five furs drawn as the game's own cats (catHeadSVG), each on a tile of its own colour so they differ at a glance; a bomb
 // wears a collar, glows and shows what it does in its corner; the ball of yarn is wound of all five colours. The pictures
 // are baked into small canvases once per cell size: a frame only copies them.
-const M3_FURS = [
+export const M3_FURS = [
   { look: { fur: '#f39a4c', pattern: 'tabby', eyes: '#7cc45a', ears: 'normal', coat: 'short', nose: '#f59aab' }, tile: '#ffd4a8', ring: '#f08427', ink: '#b9560c' },
   { look: { fur: '#9a9a9a', pattern: 'solid', eyes: '#f2c230', ears: 'fold', coat: 'short', nose: '#3b2b2b' }, tile: '#cfe3fa', ring: '#4d8ed8', ink: '#245f9e' },
   { look: { fur: '#2e2a2b', pattern: 'solid', eyes: '#f2c230', ears: 'normal', coat: 'short', nose: '#3b2b2b' }, tile: '#e2d5fb', ring: '#8456d8', ink: '#55309e' },
