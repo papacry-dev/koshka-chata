@@ -371,7 +371,7 @@ function pairInviteCard() {
   if (!PAIRS || c?.kind !== 'pair' || (c.members || []).length >= 2) return '';
   return `<div class="card invite-card"><h3>💌 Позови свою половинку</h3>
     <p class="muted" style="margin:-4px 0 10px">Котёнок на двоих — отправь ссылку тому, с кем будете его растить. Приласкать котёнка нужно вдвоём.</p>
-    <div class="row"><button class="btn" style="flex:2" data-a="sharePair">💌 Отправить приглашение</button><button class="btn secondary" style="flex:1" data-a="copyPair">🔗 Ссылка</button></div></div>`;
+    <div class="row"><button class="btn" style="flex:2" data-a="sharePair">💌 Отправить приглашение</button><button class="btn secondary" style="flex:1" data-a="copyPair" aria-label="Скопировать ссылку">🔗<span class="word">Ссылка</span></button></div></div>`;
 }
 
 const pairLink = () => S.state.inviteLink || `${location.origin}/?dev=1&uid=2&name=${encodeURIComponent('Половинка')}&invite=${S.state.chat.invite}`;
@@ -416,21 +416,34 @@ function customScreen() {
   </div>`;
 }
 
+/** A kitten for two whose half has not come yet: the only way to call them is the invite. */
+const waitsHalf = () => PAIRS && S.state.chat?.kind === 'pair' && (S.state.chat.members || []).length < 2;
+
+/** «Позвать» under the kitten. While the half has not come, one button sends the invite (it opens the box for them
+ * and home for the one already in the pair), and the link to it can be copied. */
+function eggCall(egg) {
+  const pair = S.state.chat?.kind === 'pair';
+  const gap = egg.iWarmed ? '' : ' style="margin-top:10px"';
+  if (waitsHalf()) {
+    return `<button class="btn block"${gap} data-a="sharePair">💌 Позвать половинку</button>
+      <button class="link copy-invite" data-a="copyPair">🔗 Скопировать ссылку-приглашение</button>`;
+  }
+  return egg.iWarmed ? `<button class="btn block" data-a="shareEgg">${pair ? '💞 Позвать половинку' : '📣 Позвать чат приласкать'}</button>` : '';
+}
+
 function eggScreen() {
   const { pet, egg } = S.state;
   const jump = S.jump ? 'jump-out' : '';
-  const invite = pairInviteCard();
   S.jump = false;
   return `<div class="screen">
     <div class="topbar">${backBtn()}</div>
-    ${invite}
     <div class="card pet-stage">
       <div class="pet-wrap ${jump}" data-a="poke">${catPic({ ...pet, status: 'alive', stage: 1, mood: 70 }, { size: 210 })}</div>
       <h2 class="pet-name">${esc(pet.name)}</h2>
       ${breedBadge(pet)}
       <p class="muted" style="margin:4px 0 12px">{Выпрыгнул|Выпрыгнула} из коробки и осторожно осматривается. Чтобы {он остался|она осталась} в чате, {его|её} должны приласкать ${egg.need} разных человека</p>
       <div style="width:80%;margin-bottom:12px">${bar((egg.warmers.length / egg.need) * 100, 'linear-gradient(90deg,#ffb703,#ff4d8d)')}<div class="center muted" style="margin-top:4px">🤲 ${egg.warmers.length} / ${egg.need}${egg.warmers.length ? ` · ${egg.warmers.map(esc).join(', ')}` : ''}</div></div>
-      ${egg.iWarmed ? `<button class="btn block" data-a="shareEgg">${S.state.chat?.kind === 'pair' ? '💞 Позвать половинку' : '📣 Позвать чат приласкать'}</button>` : `<button class="btn block big-cta" data-a="warm">🤲 Приласкать</button>`}
+      ${egg.iWarmed ? '' : `<button class="btn block big-cta" data-a="warm">🤲 Приласкать</button>`}${eggCall(egg)}
       <button class="btn secondary block" style="margin-top:10px" data-a="play" data-v="catch">🎮 Пока ждём — поиграть в «Рыбный дождь»</button>
       <div class="subtle-row">
         <button class="link" data-a="rename">✏️ Переименовать</button>
@@ -1068,7 +1081,9 @@ const handlers = {
         return tg.shareMessage(r.id, (sent) => { if (sent) { hapticN('success'); toast('📣 Отправлено'); } });
       } catch (e) { console.warn('box share failed, falling back', e); }
     }
-    share(pair ? `💞 Котёнок «${name}» ждёт нас двоих — загляни в коробку 🐾` : `🥺 К нашему чату прибился котёнок «${name}»! Зайди приласкать — нужно, чтобы он решился остаться 🐈`);
+    // a pair's link is the invite: the home itself would show the half «Это чужой котёнок на двоих»
+    share(pair ? `💞 Котёнок «${name}» ждёт нас двоих — загляни в коробку 🐾` : `🥺 К нашему чату прибился котёнок «${name}»! Зайди приласкать — нужно, чтобы он решился остаться 🐈`,
+      pair ? S.state.inviteLink : S.state.link);
   },
   shareFair: () => share('🐈 Заведи кошку своему чату и приходи на кошачью выставку!', S.state?.homeLink),
 

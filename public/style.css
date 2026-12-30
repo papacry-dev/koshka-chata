@@ -500,6 +500,11 @@ input { font: inherit; }
 .dev-log .msg { background: #eef4ff; border-radius: 14px 14px 14px 4px; padding: 8px 10px; font-size: 13px; }
 .dev-log .msg span { display: block; color: var(--muted); font-size: 11px; margin-top: 4px; text-align: right; }
 .invite-card { background: linear-gradient(135deg, #ffe3ef, #f1e4ff); border: 2px solid #ffc6e0; }
+.invite-card .row .btn { min-width: 0; }
+/* 320 px: «🔗 Ссылка» did not fit beside «Отправить приглашение» and stuck out of the card; the icon alone stays */
+@media (max-width: 359px) { .invite-card .row .word { display: none; } }
+/* under «💌 Позвать половинку» on the kitten: a quiet line, a full 44 px to press */
+.link.copy-invite { display: block; width: 100%; min-height: 44px; margin-top: 2px; }
 .grow-note { color: var(--muted); font-size: 12px; text-align: center; margin: 8px 0 0; opacity: .85; }
 
 /* breed badge */

@@ -66,3 +66,10 @@ export function appLink(chatId) {
   const p = chatId ? `?startapp=${encodeChat(chatId)}` : '';
   return config.appShortName ? `https://t.me/${botUsername}/${config.appShortName}${p}` : `https://t.me/${botUsername}${p ? p : '?startapp'}`;
 }
+
+/** The button under the box a player sends («Позвать»): a group's opens its home. A pair's goes through the invite:
+ * the half who has not come yet gets «Открыть коробку», and one already in the pair lands at home (`invitePreview().mine`).
+ * The home itself would show the half «Это чужой котёнок на двоих». */
+export function boxLink(chatId, invite) {
+  return invite ? inviteLink(invite) : appLink(chatId);
+}
