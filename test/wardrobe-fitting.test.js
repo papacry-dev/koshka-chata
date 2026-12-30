@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { choices } from '../public/wardrobe-v2/preview-data.js';
 import { POSES } from '../public/cat-live.js';
 import { CLICK_REWARDS, rewardLevel } from '../public/shared.js';
-import { SECTIONS, FIT_POSES, nextPose, poseName, fittingTabs, cardTag, rewardNote, tryOn, bottomOf, basketTotals, buyAllLabel } from '../public/wardrobe-v2/fitting.js';
+import { SECTIONS, FIT_POSES, nextPose, poseName, fittingTabs, cardTag, rewardNote, tryOn, bottomOf, basketTotals, buyAllLabel, ATELIER_CHOICES } from '../public/wardrobe-v2/fitting.js';
 
 // The fitting room of «Гардероб» as the designer drew it (round 4, idea 1): sections as a row of tabs,
 // «✓ Моё» with every bought thing, a word instead of the price on a card, one pose chip for all 8 poses,
@@ -13,14 +13,32 @@ const item = (id) => choices.find((x) => x.id === id);
 const owner = (ids, toys = {}) => (x) => (x.slot === 'toy' ? toys[x.id] === -1 || toys[x.id] > 0 : ids.includes(x.id));
 const view = (more = {}) => ({ eq: {}, under: null, toy: null, picked: null, showCart: false, ...more });
 
-test('tabs: every section in a row, an emoji and a short word, the toys «скоро»', () => {
-  const tabs = fittingTabs(choices, { has: () => false, equipped: {} });
+test('tabs: every section in a row, an emoji and a short word, the toys «скоро»; the New Year sets first', () => {
+  const catalog = [...ATELIER_CHOICES, ...choices];
+  const tabs = fittingTabs(catalog, { has: () => false, equipped: {} });
   assert.deepEqual(tabs.map((t) => `${t.emoji} ${t.name}`),
-    ['🎩 Шапки', '👕 Одежда', '🎭 Костюмы', '👓 Очки', '🎀 Ошейники', '💍 Подвески', '🎒 На спину', '🦮 Поводки', '🧸 Игрушки']);
-  assert.deepEqual(new Set(tabs.map((t) => t.id)), new Set(choices.map((x) => x.section)), 'a tab for every section of the catalogue');
+    ['🎄 Новый год', '💎 Драгоценная коллекция', '🎩 Шапки', '👕 Одежда', '🎭 Костюмы', '👓 Очки', '🎀 Ошейники', '💍 Подвески', '🎒 На спину', '🦮 Поводки', '🧸 Игрушки']);
+  assert.deepEqual(new Set(tabs.map((t) => t.id)), new Set(catalog.map((x) => x.section)), 'a tab for every section of the catalogue');
   assert.deepEqual(tabs.filter((t) => t.soon).map((t) => t.id), ['toys']);
   assert.ok(tabs.every((t) => !t.dot && !t.count), 'nothing bought, nothing on: no «Моё», no dots');
-  assert.equal(SECTIONS.length, 9);
+  assert.equal(SECTIONS.length, 11);
+});
+
+test('atelier sets: one card each, Stars or «🎁 Подарок»; trying one on keeps the shirt under it', () => {
+  assert.equal(ATELIER_CHOICES.length, 12);
+  for (const x of ATELIER_CHOICES) assert.ok(x.gift ? x.price === null : x.currency === 'XTR' && [99, 299].includes(x.price), x.id);
+  assert.deepEqual(cardTag(['winter_maiden'], { gift: true }), { kind: 'gift', text: '🎁 Подарок' });
+  assert.deepEqual(cardTag(['winter_maiden'], { gift: true, mine: () => true }), { kind: 'my', text: '✓ моё' });
+  assert.equal(cardTag(['jewel_moon'], {}), null, 'a paid set shows its price');
+  const set = ATELIER_CHOICES.find((x) => x.id === 'jewel_moon');
+  const on = tryOn(view({ eq: { body: 'clothes_01_01', head: 'hats_01_01' } }), set);
+  assert.equal(on.eq.body, 'jewel_moon');
+  assert.equal(on.under, 'clothes_01_01');
+  assert.equal(on.note, 'Костюм временно закрывает часть аксессуаров.');
+  const hat = choices.find((x) => x.id === 'hats_02_01');
+  const back = tryOn(on, hat);
+  assert.deepEqual(back.eq, { body: 'clothes_01_01', head: 'hats_02_01' }, 'a hat takes the set off, the shirt comes back');
+  assert.equal(back.note, 'Костюм снят на время примерки.');
 });
 
 test('«✓ Моё N» comes first with the bought things of every section; a dot on a section with something on the cat', () => {
@@ -28,7 +46,7 @@ test('«✓ Моё N» comes first with the bought things of every section; a do
   const equipped = { head: 'hats_02_01', body: 'clothes_02_03', back: 'backs_05_02', neck: 'bow' }; // the bow is from the old shop
   const tabs = fittingTabs(choices, { has: owner(bought), equipped });
   assert.deepEqual(tabs[0], { id: 'mine', emoji: '✓', name: 'Моё', count: 5 });
-  assert.equal(tabs.length, 10);
+  assert.equal(tabs.length, 12);
   assert.deepEqual(tabs.filter((t) => t.dot).map((t) => t.id), ['hats', 'clothes', 'backs']);
   assert.ok(!tabs[0].dot, '«Моё» has the number, not the dot');
   // a toy the cat has is hers too; a thing of the other gender is not in this catalogue and not counted

@@ -94,3 +94,15 @@ h2 { margin: 0; font-size: 20px; line-height: 1.15; font-weight: 850 }
 @media (min-width: 700px) { .windows { grid-template-columns: repeat(3, 1fr) } .house, .count, .yard { max-width: 720px } .yard section { grid-column: span 1 } .yard .half { grid-column: span 2 } .yard .wide { grid-column: 1 / -1 } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important } }
 @media (max-width: 699px) { .flat:last-child:nth-child(odd) { grid-column: 1 / -1; width: calc(50% - 9px); margin: 0 auto } }
+/* «🎁 Подарки»: what is inside, who gets it, «Разослать» with a second step, then sent / opened */
+#gift .sets { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px }
+#gift .sets > div { display: flex; flex-wrap: wrap; gap: 6px; align-content: flex-start; padding: 8px; border-radius: 14px; background: #43294f }
+#gift .sets small { flex-basis: 100%; color: var(--soft); font-size: 13px; font-weight: 700 }
+#gift .set { display: flex; flex-direction: column; align-items: center; width: 70px; font-size: 13px; line-height: 1.15; text-align: center }
+#gift .set img { width: 64px; height: auto; border-radius: 10px; background: #fff3 }
+#gift .who { margin-top: 12px; color: var(--ink); font-size: 16px } #gift .who b { font-size: 22px; color: var(--lit) }
+#gift .msg { margin-top: 8px; padding: 9px 12px; border-radius: 12px; background: #fff; color: #2b2d42; font-weight: 700 } #gift .msg span { color: #6b6d82; font-size: 13px; font-weight: 600 }
+#gift .copy:disabled { opacity: .45 }
+#gift .sure { margin-top: 12px; padding: 10px 12px; border-radius: 14px; background: #43294f } #gift .sure p { color: var(--ink); margin: 0 }
+#gift .sent { display: flex; gap: 10px; margin-top: 12px } #gift .sent span { flex: 1; padding: 10px 12px; border-radius: 14px; background: #43294f; font-size: 14px; font-weight: 700 }
+#gift .sent b { display: block; font-size: 30px; line-height: 1; color: var(--lit) }

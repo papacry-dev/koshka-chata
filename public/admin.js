@@ -1,13 +1,13 @@
 // The author's page: how the cats live and who plays. Data comes from GET /api/admin, the server decides who may see it.
 import { mountCat } from './cat-live.js';
-import { GAMES } from './shared.js';
+import { GAMES, g } from './shared.js';
 
 const page = document.getElementById('page');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const num = (n) => Math.round(n).toLocaleString('ru-RU');
 const plural = (n, one, few, many) => { const a = n % 100; const b = n % 10; return a > 10 && a < 20 ? many : b === 1 ? one : b > 1 && b < 5 ? few : many; };
 const date = (day) => new Date(`${day}T12:00:00Z`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', timeZone: 'UTC' });
-const KINDS = { pet: 'Погладили', feed: 'Покормили', play: 'Поиграли', litter: 'Убрали лоток', heal: 'Полечили', want: 'Откликнулись на «мяу»', game: 'Мини-игры', buy: 'Купили', stars: 'За звёзды', warm: 'Согрели котёнка', create: 'Открыли коробку' };
+const KINDS = { pet: 'Погладили', feed: 'Покормили', play: 'Поиграли', litter: 'Убрали лоток', heal: 'Полечили', want: 'Откликнулись на «мяу»', game: 'Мини-игры', buy: 'Купили', stars: 'За звёзды', warm: 'Согрели котёнка', create: 'Открыли коробку', gift: 'Открыли подарок' };
 
 const PEOPLE = ['человек', 'человека', 'человек'];
 
@@ -101,6 +101,46 @@ async function copyTask() {
   await handOver(ids);
 }
 
+// «🎁 Подарки»: the author's gift to every home (src/gifts.js). What is inside, who gets it, «Разослать» with a second step.
+const ICONS = { 'Снегурочка': 'winter_maiden', 'Ёлочка': 'winter_fir', 'Дед Мороз': 'winter_frost' };
+let gift = null; // as the server sent it last
+let confirming = false;
+let sending = false;
+const HOMES = ['дом', 'дома', 'домов'];
+function giftBox() {
+  if (!gift) return '';
+  const { f, m } = gift.homes, all = f + m;
+  const icon = (name) => (ICONS[name] ? `<img src="wardrobe-v2/atelier-icons/${ICONS[name]}.png" alt="" width="64" height="59">` : '');
+  const set = (name) => `<span class="set">${icon(name)}<b>${esc(name)}</b></span>`;
+  const inside = `<div class="sets"><div><small>Кошкам</small>${gift.items.f.map(set).join('')}</div><div><small>Котам</small>${gift.items.m.map(set).join('')}</div></div>`;
+  const message = `<p class="msg">${esc(g('f', gift.text))}<br>${esc(g('m', gift.text))}<br><span>с кнопкой «🎁 Открыть подарок»: она открывает игру, а там коробка</span></p>`;
+  if (gift.sentAt) {
+    return `<h2>🎁 Подарки</h2><p>${esc(gift.title)}</p>${inside}
+      <div class="sent"><span><b>${num(gift.sent)}</b>${plural(gift.sent, 'дом получил', 'дома получили', 'домов получили')}</span><span><b>${num(gift.opened)}</b>уже ${plural(gift.opened, 'открыл', 'открыли', 'открыли')}</span></div>
+      <p>Разослано ${new Date(gift.sentAt).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}. Второй раз не отправится</p>`;
+  }
+  return `<h2>🎁 Подарки</h2><p>${esc(gift.title)}: наряды останутся у кошки навсегда</p>${inside}
+    <p class="who"><b>${num(all)}</b> ${plural(all, ...HOMES)} получат подарок: ${num(f)} ${plural(f, 'кошка', 'кошки', 'кошек')} и ${num(m)} ${plural(m, 'кот', 'кота', 'котов')}</p>
+    ${message}
+    ${confirming ? `<div class="sure"><p>Отправить в ${num(all)} ${plural(all, ...HOMES)}? Второй раз разослать нельзя</p><div class="decide"><button class="do" data-gift="send"${sending ? ' disabled' : ''}>Да, разослать</button><button data-gift="cancel">Отмена</button></div></div>`
+    : `<button class="copy" data-gift="ask"${all ? '' : ' disabled'}>Разослать</button>`}`;
+}
+function showGift(g) {
+  if (g) gift = g;
+  const box = document.getElementById('gift');
+  if (box) box.innerHTML = giftBox();
+}
+async function sendGift() {
+  if (sending) return;
+  sending = true;
+  showGift();
+  try {
+    const s = await api('/api/admin/gift', { campaign: gift.id });
+    confirming = false;
+    showGift(s.gift);
+  } catch (err) { confirming = false; showGift(); document.querySelector('#gift').insertAdjacentHTML('beforeend', `<p class="note">Не отправилось. ${esc(err.message)}</p>`); } finally { sending = false; }
+}
+
 let actors = [];
 let seen;
 function render(s, still) {
@@ -118,6 +158,7 @@ function render(s, still) {
   for (const a of actors) a.destroy();
   seen?.disconnect();
   ({ wishes, task } = s);
+  gift = s.gift || null;
   page.className = still ? 'still' : '';
   page.innerHTML = `
     <div class="scene"><div class="moon"></div>
@@ -127,6 +168,7 @@ function render(s, still) {
         <div class="porch"><div class="door"></div>${boxes.length ? `<div class="box"><i>📦</i>${boxes.length === 1 ? esc(boxes[0].name) : `${boxes.length} ${plural(boxes.length, 'котёнок', 'котёнка', 'котят')}`}<br>${boxes.length === 1 ? 'ждёт' : 'ждут'} дом</div>` : ''}</div>
       </div></div>
     <div class="yard">
+      ${gift ? `<section class="wide" id="gift">${giftBox()}</section>` : ''}
       <section class="wide" id="wishes">${wishBox()}</section>
       <section class="half"><h2>Люди по дням</h2><p>За 7 дней ${num(s.week.people)} ${plural(s.week.people, ...PEOPLE)}, неделей раньше ${num(s.week.before)}</p>${week(last, 'played')}</section>
       <section class="half"><h2>Тапы по дням</h2><p>${s.since.taps ? `${s.since.taps > last[0].day ? `С ${date(s.since.taps)}` : 'За 7 дней'} ${num(sum(last, 'taps'))}${tapsBefore}` : 'Счёт начнётся с первого тапа'}</p>${week(last, 'taps', s.since.taps)}</section>
@@ -147,6 +189,13 @@ function render(s, still) {
   seen = new IntersectionObserver((list) => { for (const e of list) actors[hosts.indexOf(e.target)]?.pause(!e.isIntersecting); });
   for (const [i, host] of hosts.entries()) { actors[i].pause(true); seen.observe(host); }
   page.onclick = (e) => {
+    const gb = e.target.closest('#gift button');
+    if (gb) {
+      if (gb.dataset.gift === 'ask') { confirming = true; showGift(); }
+      else if (gb.dataset.gift === 'cancel') { confirming = false; showGift(); }
+      else if (gb.dataset.gift === 'send') sendGift();
+      return;
+    }
     const b = e.target.closest('#wishes button');
     if (b) {
       if (b.dataset.folder !== undefined) { folder = b.dataset.folder; all = byHand = false; showWishes(); }
@@ -174,7 +223,7 @@ async function api(path, body) {
 async function load(still = false) {
   try {
     const data = await api('/api/admin');
-    if (still && (saving || byHand)) return;
+    if (still && (saving || byHand || confirming || sending)) return;
     render(data, still);
   } catch (err) {
     if (still) return; // the numbers on the screen are a minute old, that is better than an error
