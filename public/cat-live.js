@@ -1,5 +1,6 @@
 import { visibleGear, piece, isDressed, gearScale, frontGear, tailoring, sleeve, stitchSleeve, v2Key, wrapCollar, hatSize } from './wardrobe-v2/render.js';
 import { atelierItem } from './wardrobe-v2/atelier.js';
+import { packGear } from './packs.js';
 // The live cat has no dependency on the room or the DOM until mountCat().
 import { BREEDS, LOOK } from './shared.js';
 import { moveFrame, planReturn, rootStyle, STEPS } from './cat-moves.js';
@@ -82,7 +83,10 @@ function model(pet) {
   const width = age.width * (branch === 'sweet' ? 1.22 : branch === 'sport' ? .89 : 1);
   const p = { ...palette(l), bare: pet.breed === 'sphynx', branch, wise: stage === 4,
     eyes: age.eyes, leg: age.leg, legW: age.legW, paw: age.paw, tail: age.tail };
-  return { l, p, equipped, scale, head, height, width, wardrobe: isDressed(equipped), cut: tailoring(equipped.body,width), fittedNeck: !!v2Key(equipped.neck,'neck') || !!atelierItem(equipped.body) };
+  return { l, p, equipped, scale, head, height, width, wardrobe: isDressed(equipped), cut: tailoring(equipped.body,width), fittedNeck: !!(v2Key(equipped.neck,'neck') || packGear(equipped.neck,'neck') || atelierItem(equipped.body)),
+    longNeck: !!packGear(equipped.neck,'neck'), pendant: !!packGear(equipped.chest,'chest'),
+    flat: !!packGear(equipped.body,'body'), // a pack's shirt: a picture on the body, over it the sleeves or the bare forelegs
+    behind: !!packGear(equipped.back,'back') }; // a pack's wings, cape or bag: whole, behind the body
 }
 
 function mix(a,b,t) {
@@ -332,11 +336,11 @@ function face(l,p,equipped,size) {
   const mirror = fn => [-1,1].map(s=>`<g transform="scale(${-s} 1)">${fn(s)}</g>`).join('');
   const whiskers = p.deep || p.pointed ? '#ffeeda' : '#664040';
   // A V3 collar goes round the neck: behind the chin and cheeks, in front of the chest.
-  const fitted = v2Key(equipped.neck,'neck');
+  const fitted = v2Key(equipped.neck,'neck') || packGear(equipped.neck,'neck');
   return `<g data-part="head">
     ${p.wise ? `<clipPath id="@calm"><path d="${CALM}V70H-46Z"/></clipPath>` : ''}
     ${mirror(s=>ear(l,p,s))}
-    ${fitted ? `<g data-part="neck">${wrapCollar(piece(equipped,'neck',l,p)) + piece(equipped,'chest',l,p)}</g>` : ''}
+    ${fitted ? `<g data-part="neck">${wrapCollar(piece(equipped,'neck',l,p)) + `<g data-part="chest">${piece(equipped,'chest',l,p)}</g>`}</g>` : ''}
     <clipPath id="@face"><path d="${outline}"/></clipPath>
     <path d="${outline}" fill="url(#@head)" stroke="${p.ink}" stroke-width="3.6"/>
     <g clip-path="url(#@face)">
@@ -382,7 +386,7 @@ function face(l,p,equipped,size) {
       <g data-part="emoface">@EMOFACE@</g>
     </g>
     <g data-part="emohead">@EMOHEAD@</g>
-    ${fitted ? '' : `<g data-part="neck">${(neckItem(equipped.neck) || piece(equipped,'neck',l,p)) + piece(equipped,'chest',l,p)}</g>`}
+    ${fitted ? '' : `<g data-part="neck">${(neckItem(equipped.neck) || piece(equipped,'neck',l,p)) + `<g data-part="chest">${piece(equipped,'chest',l,p)}</g>`}</g>`}
     ${headItem(equipped.head, hatSize(size)) || piece(equipped,'head',l,{ ...p, hat: hatSize(size) })}
     <path class="cat-hit" d="${outline} M-100 -18L-100 -128L-24 -81H24L100 -128V-18Z" fill-rule="nonzero" fill="transparent"/>
   </g>`;
@@ -592,10 +596,11 @@ function draw(cat, weight, motion, set) {
     // The collar rides with the head (it hides behind the chin), so it never floats on the chest.
     // Only its width follows the body, and lying down it slides up under the chin.
     const collarWidth = clamp((width*.82 + head*.18) / head,.78,1.21);
-    const band = collarWidth*(1-.12*tuck), squash = 1-.2*tuck;
+    const band = collarWidth*(1-.12*tuck), squash = 1-(cat.longNeck ? .6 : .2)*tuck;
     tr('neck',pose(0,COLLAR_Y+NECK_DROP*(1-tuck)-squash*COLLAR_Y,0,band,squash));
   } else if (cat.wardrobe && cat.equipped.chest) tr('neck',pose(6*tuck,17*tuck,0,1-.09*tuck,1-.38*tuck));
   else tr('neck',pose(0,32*tuck,0,1-.3*tuck,1-.54*tuck));
+  if (cat.pendant) show('chest',tuck<.5); // a pack's necklace is under her when she lies down
   const closure = clamp(sleep + pet + litter + .46*sick + .15*sad + blink + wash + .35*bow + yawn);
   const shut = closure > .86;
   for (let i=0;i<2;i++) {
@@ -669,13 +674,14 @@ function draw(cat, weight, motion, set) {
     // An atelier set: its stones glint, and its train or wings turn with the body instead of riding on the back.
     if (cat.cut?.atelier?.premium) set('atGleam','opacity',String(number(.66+.34*f*sin(t*3.15))));
     if (cat.cut?.atelier) tr('wdBack',pose(dx,dy,turn,clamp(span,.94,1.04),Math.min(1.025,bodyScale)));
+    else if (cat.behind) { const k=Math.min(width,1.235)*(1-.12*low); tr('wdBack',pose(dx,dy,turn,k,bodyScale)); }
     else tr('wdBack',pose(dx-5+BACK_REST.x*side*low,dy+(BACK_REST.y*low-9*sleep)*height,turn,rest,bodyScale*(1-BACK_REST.shrink*low)));
     tr('wdPack',pose(dx,dy,turn,side,bodyScale));
     show('wdPack',low<.44);
     tr('wdLeash',pose(dx,dy,turn,Math.min(span,1.22),bodyScale));
   }
   tr('bib',pose(hx*.27,0,tilt*.27,width,bodyScale));
-  show('bib',!cat.cut && sleep+eat<.67);
+  show('bib',!cat.cut && !cat.flat && sleep+eat<.67);
   for (const s of [-1,1]) {
     const limb=s<0 ? left : right;
     const {x,y,angle,sx,sy,px,py,wave}=limb;
@@ -804,7 +810,7 @@ export const EMOTIONS = {
 /** emo: one of EMOTIONS, drawn over the pose; may also come as pet.emotion. */
 export function catSVG(pet, state = poseFor(pet), prefix = 'live', emo = pet.emotion ?? null) {
   const cat = model(pet);
-  const { l, p, equipped, scale, cut } = cat;
+  const { l, p, equipped, scale, cut, flat, behind } = cat;
   // Layers, back to front: clothes or costume, then the bag over them with its strap, the leash, and the
   // head with the collar under the chin, glasses and hat on top. Forelegs and sleeves stay in front of the bag.
   const back = cat.wardrobe ? '<g data-part="wdBack">'+piece(equipped,'back')+'</g>' : '';
@@ -827,10 +833,11 @@ export function catSVG(pet, state = poseFor(pet), prefix = 'live', emo = pet.emo
       ${accents(p)}
       <ellipse data-part="shadow" cy="-2" rx="110" ry="19" fill="url(#@shadow)"/>
       ${front ? '' : tail(l,p)}
-      ${torso(l,p)}${cut ? '' : back}
-      ${cut ? bib(p)+frontGear(equipped,'suit')+back+frontGear(equipped,'pack')+sleeve(cut,-1,'shoulder')+sleeve(cut,1,'shoulder') : ''}
-      ${ask ? '' : leg(l,p,-1,cut)}${leg(l,p,1,cut)}${cut ? '' : bib(p)}
-      ${cat.wardrobe ? frontGear(equipped,cut?'hook':'all') : ''}${face(l,p,equipped,cat.head)}
+      ${behind ? back : ''}${torso(l,p)}${cut || flat || behind ? '' : back}
+      ${cut || flat ? bib(p)+frontGear(equipped,'suit')+(behind ? '' : back)+frontGear(equipped,'pack') : ''}
+      ${cut ? sleeve(cut,-1,'shoulder')+sleeve(cut,1,'shoulder') : ''}
+      ${ask ? '' : leg(l,p,-1,cut)}${leg(l,p,1,cut)}${cut || flat ? '' : bib(p)}
+      ${cat.wardrobe ? frontGear(equipped,cut||flat?'hook':'all') : ''}${face(l,p,equipped,cat.head)}
       ${ask ? leg(l,p,-1,cut) : ''}
       ${front ? tail(l,p) : ''}
       <ellipse class="cat-hit" data-part="target" fill="transparent" cy="-60" rx="73" ry="66"/>

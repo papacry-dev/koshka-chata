@@ -26,6 +26,15 @@ export function unchanged(ifNoneMatch, etag) {
   return ifNoneMatch.trim() === '*' || ifNoneMatch.split(',').some((tag) => bare(tag) === bare(etag));
 }
 
+/** Sends a text made by the server (not a file), with the same 304 as files. */
+export function serveText(req, res, type, text) {
+  const etag = `W/"${crypto.createHash('sha1').update(text).digest('hex').slice(0, 20)}"`;
+  const headers = { 'cache-control': 'no-cache', etag };
+  if (unchanged(req.headers['if-none-match'], etag)) { res.writeHead(304, headers); return res.end(); }
+  res.writeHead(200, { 'content-type': TYPES[type], ...headers });
+  res.end(req.method === 'HEAD' ? undefined : text);
+}
+
 /** Sends a file from root: 404 outside root or when there is none, 304 when the browser's copy is current. */
 export function serveStatic(req, res, root, pathname) {
   let p = decodeURIComponent(pathname);

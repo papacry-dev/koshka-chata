@@ -23,6 +23,8 @@
  * Отдельный маршрут play: (game) => startGame(game) не менять.
  */
 
+import { packToy, packSrc } from '../packs.js';
+
 // Виды движения для toy_01 … toy_50, по порядку. Игровые свойства остаются в ITEMS.
 const actions = [
   'roll', 'swat', 'pounce', 'bounce', 'cuddle', 'bounce', 'chase', 'hide', 'pounce', 'roll',
@@ -44,7 +46,7 @@ const transforms = {
 };
 
 function valid(id) {
-  return typeof id === 'string' && /^toy_(?:0[1-9]|[1-4][0-9]|50)$/.test(id);
+  return !!packToy(id) || typeof id === 'string' && /^toy_(?:0[1-9]|[1-4][0-9]|50)$/.test(id);
 }
 
 function owned(toys, id) {
@@ -101,7 +103,7 @@ export function mountToyScene(host) {
     }
     // 1,34 с — тот же период, что у reach в cat-live.js и room-nudge в room.css.
     // Саму длительность игры задаёт уже существующий REACTIONS.play.
-    const action = actions[Number(id.slice(4)) - 1];
+    const action = packToy(id)?.game.action || actions[Number(id.slice(4)) - 1];
     image.style.transformOrigin = action === 'roll' ? '50% 52%' : '50% 90%';
     try {
       motion = image.animate(transforms[action].map(transform => ({ transform })), {
@@ -154,7 +156,7 @@ export function mountToyScene(host) {
       if (image === node) clear(); // До смены выбора оставляем исходный клубок.
     };
     svg.appendChild(node);
-    node.setAttribute('href', new URL('./svg/toys/' + id + '.svg', import.meta.url).href);
+    node.setAttribute('href', packSrc(id) || new URL('./svg/toys/' + id + '.svg', import.meta.url).href);
   }
 
   function pause(value) {

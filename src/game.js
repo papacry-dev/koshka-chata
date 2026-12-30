@@ -21,9 +21,11 @@ import { installCatCard } from './cat-card.js';
 import { petView } from './scene.js';
 import { v3Item, v3OnSale, coveredSlots, fitsGender } from './wardrobe-v3.js';
 import { installGifts } from './gifts.js';
+import { packItem, packsOnSale } from './packs.js';
 
 /** Old shop items, then the V3 wardrobe (its ids never clash with ITEMS). */
-const itemOf = (id) => (Object.hasOwn(ITEMS, id) ? ITEMS[id] : v3Item(id));
+const itemOf = (id) => (Object.hasOwn(ITEMS, id) ? ITEMS[id] : v3Item(id) || packItem(id));
+const isWardrobe = (item) => item.originPack === 'wardrobe-v2' || item.originPack === 'pack';
 
 export { GameError };
 const BOX_CARD_HOURS = 2; // the opened box stays in the group with «🧶 Поиграть» (the owner, 27.12)
@@ -601,7 +603,7 @@ export class Game {
           const toy = itemOf(id);
           if (!toy || toy.kind !== 'toy') fail('Неизвестная игрушка');
           if (id !== 'paper' && !pet.toys[id]) fail('Этой игрушки нет — загляните в магазин');
-          if (toy.originPack === 'wardrobe-v2') pet.counters.activeToy = id; // the floor shows it at the paws, also after a restart
+          if (isWardrobe(toy)) pet.counters.activeToy = id; // the floor shows it at the paws, also after a restart
           if (pet.energy < 12) fail(this.say(pet, `${pet.name} устал{|а} и хочет спать`));
           pet.mood = clamp(pet.mood + toy.mood);
           pet.energy = clamp(pet.energy - 8);
@@ -702,8 +704,8 @@ export class Game {
     if (item?.gift) fail('🎁 Это подарок, его не купить'); // the owner's New Year gift (src/gifts.js)
     if (!item || !item.price) fail('Это не продаётся');
     if (rewardLevel(itemId)) fail(`Это награда за ${rewardLevel(itemId)}-й уровень тапов — её не купить`);
-    if (item.originPack === 'wardrobe-v2') {
-      if (!v3OnSale()) fail('Скоро в продаже');
+    if (isWardrobe(item)) {
+      if (!(item.originPack === 'pack' ? packsOnSale() : v3OnSale())) fail('Скоро в продаже');
       if (!fitsGender(item, pet)) fail(item.gender === 'm' ? 'Эта вещь только для котов' : 'Эта вещь только для кошек');
       if (item.kind === 'wear' && item.slot !== 'body' && coveredSlots(pet.equipped).includes(item.slot)) fail('Костюм закрывает это место — сначала снимите костюм');
     }
@@ -736,7 +738,7 @@ export class Game {
     const item = itemOf(itemId);
     if (!item || item.kind !== 'wear') fail('Нет такого наряда');
     if (!pet.items.includes(itemId)) fail('Сначала купите');
-    if (on && item.originPack === 'wardrobe-v2') {
+    if (on && isWardrobe(item)) {
       if (!fitsGender(item, pet)) fail(item.gender === 'm' ? 'Эта вещь только для котов' : 'Эта вещь только для кошек');
       if (item.slot !== 'body' && coveredSlots(pet.equipped).includes(item.slot)) fail('Костюм закрывает это место — сначала снимите костюм');
     }

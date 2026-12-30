@@ -2,6 +2,7 @@
 //   node scripts/vercel-front.js https://api.example.com [folder]
 import fs from 'node:fs';
 import path from 'node:path';
+import { packsScript } from '../src/packs.js';
 
 export function buildFront(server, out) {
   const url = new URL(server);
@@ -10,6 +11,8 @@ export function buildFront(server, out) {
   const site = path.join(out, 'public');
   fs.rmSync(site, { recursive: true, force: true });
   fs.cpSync(path.join(import.meta.dirname, '../public'), site, { recursive: true });
+  fs.mkdirSync(path.join(site, 'packs'), { recursive: true });
+  fs.writeFileSync(path.join(site, 'packs/all.js'), packsScript()); // server.js makes it on the fly
   const config = {
     framework: null, buildCommand: null, outputDirectory: 'public',
     rewrites: [{ source: '/api/:path*', destination: `${url.origin}/api/:path*` }],
