@@ -147,7 +147,7 @@ export function installClicker(Game) {
       return tx(this.db, () => {
         const pet = this.clickPet(chatId);
         const c = this.clickRow(pet.id, now);
-        if (c[id] !== level) fail('Кто-то из чата уже улучшил, цена новая');
+        if (c[id] !== level) fail(this.isPair(chatId) ? 'Половинка уже улучшила, цена новая' : 'Кто-то из чата уже улучшил, цена новая');
         if (level >= CLICK_UPGRADES[id].max) fail('Лучше уже некуда');
         this.collectIdle(c, now);
         const cost = upgradeCost(id, level);

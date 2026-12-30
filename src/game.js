@@ -351,7 +351,7 @@ export class Game {
         pet.status = 'gone';
         pet.gone_at = t + step;
         this.db.prepare(`UPDATE wants SET status = 'failed', closed_at = ? WHERE pet_id = ? AND status = 'open'`).run(now, pet.id);
-        this.notify(pet.chat_id, `💔 ${pet.name} слишком долго жил{|а} без заботы и {ушёл|ушла} к соседке, которая {его|её} кормит...\n\n{Он|Она} останется в памяти чата. Возьмите нового котёнка — и в этот раз заботьтесь вместе!`, { button: 'Взять котёнка', kind: 'always', pet, moment: { kind: 'gone' } });
+        this.notify(pet.chat_id, `💔 ${pet.name} слишком долго жил{|а} без заботы и {ушёл|ушла} к соседке, которая {его|её} кормит...\n\n{Он|Она} останется в ${this.isPair(pet.chat_id) ? 'вашей памяти' : 'памяти чата'}. Возьмите нового котёнка — и в этот раз заботьтесь вместе!`, { button: 'Взять котёнка', kind: 'always', pet, moment: { kind: 'gone' } });
       }
       t += step;
     }
@@ -419,7 +419,7 @@ export class Game {
   createPet(chatId, userId, { name, look, random, gender } = {}) {
     this.clearBoxMessages(chatId);
     const made = tx(this.db, () => {
-      if (this.loadPet(chatId)) fail('У этого чата уже есть питомец');
+      if (this.loadPet(chatId)) fail(this.isPair(chatId) ? 'У вас уже есть питомец' : 'У этого чата уже есть питомец');
       // from the box comes a random kitten (maybe a rare breed); a hand-made one has no breed
       const rolled = random || !look ? rollBreed(this.rnd) : { breed: '', look: sanitizeLook(look) };
       const finalLook = rolled.look;
@@ -446,7 +446,7 @@ export class Game {
       const pet = this.loadPet(chatId);
       if (!pet || pet.status !== 'egg') fail('Котёнок уже приютился');
       const already = this.db.prepare(`SELECT 1 FROM actions WHERE pet_id = ? AND user_id = ? AND kind = 'warm'`).get(pet.id, userId);
-      if (already) fail('Ты уже приласкал(а) котёнка — позови друзей из чата!');
+      if (already) fail(this.isPair(chatId) ? 'Ты уже приласкал(а) котёнка — позови половинку!' : 'Ты уже приласкал(а) котёнка — позови друзей из чата!');
       this.logAction(pet, userId, 'warm');
       this.addAffinity(chatId, userId, 5);
       const warmers = this.eggWarmers(pet);
@@ -459,7 +459,8 @@ export class Game {
         const tr = pet.traits.map((k) => `${TRAITS[k].emoji} ${TRAITS[k].name}`).join(', ');
         const bi = breedInfo(pet.breed);
         const breedLine = ['rare', 'veryrare', 'legendary'].includes(bi.tier) ? `\n🏅 Порода: ${bi.title} — ${bi.name.toLowerCase()}${bi.tier === 'legendary' ? ', встречается 1 раз из 100!' : '!'}` : bi.tier === 'mix' ? `\n🧬 ${bi.title}` : '';
-        this.notify(chatId, `🏠 ${pet.name} теперь дома!\n«${voice.own('hatched', pet, this.rnd)}»\n\nТеперь {он — кот|она — кошка} этого чата 🐈${breedLine}\nХарактер: ${tr}\n\nЖдите «мяу» и откликайтесь кнопкой. Кормите, играйте, убирайте лоток: у каждого свой лимит заботы в день.`, { button: 'Познакомиться', kind: 'always', moment: { kind: 'adopted' } });
+        const whose = this.isPair(chatId) ? '{он — ваш кот|она — ваша кошка}' : '{он — кот|она — кошка} этого чата';
+        this.notify(chatId, `🏠 ${pet.name} теперь дома!\n«${voice.own('hatched', pet, this.rnd)}»\n\nТеперь ${whose} 🐈${breedLine}\nХарактер: ${tr}\n\nЖдите «мяу» и откликайтесь кнопкой. Кормите, играйте, убирайте лоток: у каждого свой лимит заботы в день.`, { button: 'Познакомиться', kind: 'always', moment: { kind: 'adopted' } });
         return { hatched: true };
       }
       return { hatched: false, warmers: warmers.length, need: config.hatchWarmers };
@@ -535,7 +536,7 @@ export class Game {
       const asleep = now < pet.sleep_until;
       if (asleep && (kind === 'feed' || kind === 'play')) fail(`${pet.name} спит 😴 Тсс!`);
       if (LIMITS[kind] !== undefined && this.usedToday(chatId, userId, kind) >= LIMITS[kind]) {
-        fail('Твой лимит на сегодня исчерпан — дай позаботиться другим из чата 😉');
+        fail(`Твой лимит на сегодня исчерпан — дай позаботиться ${this.isPair(chatId) ? 'половинке' : 'другим из чата'} 😉`);
       }
       let detail = null;
       let msg = '';
@@ -554,7 +555,7 @@ export class Game {
           if (delicacy) {
             pet.counters.sweet = (pet.counters.sweet || 0) + 1;
             affinity = 4;
-            announce = `${food.emoji} ${this.memberName(chatId, userId)} → ${pet.name}: ${food.name}! ${food.feast ? 'Сегодня праздник 🎉' : 'Мурчит на весь чат 😻'}`;
+            announce = `${food.emoji} ${this.memberName(chatId, userId)} → ${pet.name}: ${food.name}! ${food.feast ? 'Сегодня праздник 🎉' : `Мурчит на весь ${this.isPair(chatId) ? 'дом' : 'чат'} 😻`}`;
           }
           detail = id;
           msg = `${food.emoji} Ням! Мрр`;
@@ -746,7 +747,7 @@ export class Game {
     if (!p || p.status !== 'pending' || p.user_id !== userId || p.stars !== amount) return 'Покупка устарела, попробуйте ещё раз';
     if (p.item.startsWith('reveal:')) return null;
     const pet = this.loadPet(p.chat_id);
-    if (!pet) return 'У чата сейчас нет кошки';
+    if (!pet) return this.isPair(p.chat_id) ? 'У вас сейчас нет кошки' : 'У чата сейчас нет кошки';
     try { this.checkBuyable(pet, p.item, 'stars'); } catch (e) { return e.message; }
     return null;
   }
@@ -1251,7 +1252,7 @@ export class Game {
   dailyReport(chat, pet, now) {
     const weekAgo = dayKey(now - 7 * DAY);
     if (pet.status === 'egg') {
-      return `🥺 Бездомный котёнок ${pet.name} всё ещё ждёт, что чат его приютит! Нужно, чтобы его приласкали ${config.hatchWarmers} разных человека.`;
+      return `🥺 Бездомный котёнок ${pet.name} всё ещё ждёт, что ${this.isPair(chat.chat_id) ? 'вы его приютите' : 'чат его приютит'}! Нужно, чтобы его приласкали ${config.hatchWarmers} разных человека.`;
     }
     const rows = this.db.prepare(`SELECT a.user_id, m.name, COUNT(*) n FROM actions a
       LEFT JOIN members m ON m.chat_id = a.chat_id AND m.user_id = a.user_id
@@ -1272,7 +1273,7 @@ export class Game {
     else t += `\n\nЗа неделю никто не заходил... 😔`;
     const fav = this.favorites(chat.chat_id, 1)[0];
     if (fav) t += `\n\n💞 Любимый человек: ${fav.name} 😻`;
-    if (this.hasHabit(pet, 'fortune', now)) t += `\n\n🔮 Предсказание недели: ${this.fortune()}`;
+    if (this.hasHabit(pet, 'fortune', now)) t += `\n\n🔮 Предсказание недели: ${this.fortune(this.isPair(chat.chat_id))}`;
     if (missed.length) t += `\n\n🥲 Скучаю по: ${missed.join(', ')}`;
     return voice.fit(g(pet.gender, t));
   }

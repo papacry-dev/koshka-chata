@@ -1,15 +1,19 @@
 // Возраст: «день роста» каждые GROW_DAYS дней, стадии по возрасту, привычки, которые появляются со временем.
 import { DAY } from './config.js';
 import * as voice from './voice.js';
-import { STAGES, BRANCHES, HABITS, GAMES, ITEMS, GROW_DAYS, stageForGrowth, g } from '../public/shared.js';
+import { STAGES, BRANCHES, HABITS, GAMES, ITEMS, GROW_DAYS, stageForGrowth, g, habitName } from '../public/shared.js';
 import { eventButton } from './life.js';
 
 const START_SIZE = 10; // см
+// [для группы, для пары «на двоих»] там, где группе говорится о чате: у пары его нет
 const FORTUNES = [
-  'Сегодня кто-то в чате найдёт то, что давно потерял (под диваном).', 'День удачный для вкусняшек. Особенно для моих.',
+  ['Сегодня кто-то в чате найдёт то, что давно потерял (под диваном).', 'Сегодня кто-то из вас найдёт то, что давно потерял (под диваном).'],
+  'День удачный для вкусняшек. Особенно для моих.',
   'Тот, кто первым откликнется на «мяу», будет счастлив до вечера.', 'Звёзды говорят: пора убрать лоток.',
-  'Сегодня не время для резких движений. Время для сна.', 'Кто-то напишет в чат то, что всех рассмешит.',
-  'Вас ждёт приятный сюрприз. Возможно, в тапке.', 'Хороший день, чтобы обыграть соседний чат в турнире.',
+  'Сегодня не время для резких движений. Время для сна.',
+  ['Кто-то напишет в чат то, что всех рассмешит.', 'Кто-то из вас напишет то, что рассмешит обоих.'],
+  'Вас ждёт приятный сюрприз. Возможно, в тапке.',
+  ['Хороший день, чтобы обыграть соседний чат в турнире.', 'Хороший день, чтобы обыграть соседнюю пару в турнире.'],
 ];
 
 export function installAge(Game) {
@@ -60,7 +64,7 @@ export function installAge(Game) {
         const prevDay = dayNow - GROW_DAYS;
         const habits = HABITS.filter((h) => h.day > prevDay && h.day <= dayNow);
         const games = Object.values(GAMES).filter((gm) => gm.day > prevDay && gm.day <= dayNow);
-        if (habits.length) t += `\n\n✨ Новые привычки:\n${habits.map((h) => `${h.emoji} ${h.name}`).join('\n')}`;
+        if (habits.length) t += `\n\n✨ Новые привычки:\n${habits.map((h) => `${h.emoji} ${habitName(h, this.isPair(pet.chat_id))}`).join('\n')}`;
         if (games.length) t += `\n\n🎮 Открылась мини-игра: ${games.map((gm) => `${gm.emoji} ${gm.name}`).join(', ')}`;
         const items = Object.values(ITEMS).filter((it) => it.day > prevDay && it.day <= dayNow);
         if (items.length) t += `\n\n🛍 В магазине появилось: ${items.map((it) => `${it.emoji} ${it.name}`).join(', ')}`;
@@ -78,7 +82,7 @@ export function installAge(Game) {
       c.seenDay ??= 0;
       if (day <= c.seenDay) return;
       const items = [
-        ...HABITS.filter((h) => h.day > c.seenDay && h.day <= day && h.day % GROW_DAYS !== 0).map((h) => `✨ Новая привычка: ${h.emoji} ${h.name}`),
+        ...HABITS.filter((h) => h.day > c.seenDay && h.day <= day && h.day % GROW_DAYS !== 0).map((h) => `✨ Новая привычка: ${h.emoji} ${habitName(h, this.isPair(pet.chat_id))}`),
         ...Object.values(GAMES).filter((gm) => gm.day > c.seenDay && gm.day <= day && gm.day % GROW_DAYS !== 0).map((gm) => `🎮 Открылась мини-игра: ${gm.emoji} ${gm.name}`),
       ];
       const newItems = Object.values(ITEMS).filter((it) => it.day > c.seenDay && it.day <= day && it.day % GROW_DAYS !== 0);
@@ -88,7 +92,10 @@ export function installAge(Game) {
       if (items.length) this.notify(pet.chat_id, g(pet.gender, `🐾 ${pet.name} взрослеет!\n\n${items.join('\n')}`), { button: 'Посмотреть', pet, moment: { kind: 'growth' }, stickerButton: eventButton(`🐾 ${pet.name} взрослеет`, 'посмотреть') });
     },
 
-    fortune() { return FORTUNES[Math.floor(this.rnd() * FORTUNES.length)]; },
+    fortune(pair = false) {
+      const f = FORTUNES[Math.floor(this.rnd() * FORTUNES.length)];
+      return Array.isArray(f) ? f[pair ? 1 : 0] : f;
+    },
 
     ageInfo(pet, now = Date.now()) {
       const days = this.ageDays(pet, now);

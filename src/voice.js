@@ -277,15 +277,17 @@ export function own(moment, pet, rnd = Math.random) {
 }
 
 /** Candidate «мяу» lines for this cat, grouped: each group gets an equal share of the odds. */
-// A kitten for two never asks for three people: such lines are left out and these are added.
+// A kitten for two never asks for three people and has no chat (each of the two gets the «мяу» privately):
+// such lines are left out and these are added.
 const FOR_THREE = /(^|[^а-яё])(тр(и|ое|оих|ёх|ём)|втро[её]м|четверых)([^а-яё]|$)/i;
+const OF_CHAT = /(^|[^а-яё])чат/i; // «из вашего чата», «всем чатом»; not «клетчатка» or «впечатлений»
 const BY_PAIR = {
   cuddle: ['Мрр… Хочу на ручки к вам обоим 🥺', 'Подставляю ушко. Одно тебе, одно тебе.', 'Мотор мурчалки ждёт вас двоих.', 'Лучше всего гладят вдвоём. Проверено.'],
   praise: ['Мяу! Я молодец. Хвалите оба!', 'Сделал{|а} подвиг. Жду два «ого».', 'Похвалите меня в два голоса.'],
 };
 
 export function wantGroups(kind, pet, { pair = false } = {}) {
-  if (pair) return wantGroups(kind, pet).map((list) => list.filter((s) => !FOR_THREE.test(s))).concat([BY_PAIR[kind] || []]);
+  if (pair) return wantGroups(kind, pet).map((list) => list.filter((s) => !FOR_THREE.test(s) && !OF_CHAT.test(s))).concat([BY_PAIR[kind] || []]);
   const base = [...WANTS[kind].texts, ...MORE[kind]];
   const trait = pet.traits.flatMap((t) => BY_TRAIT[t]?.[kind] || []);
   if (pet.stage === KITTEN) {

@@ -237,18 +237,21 @@ export const STAGES = [
 ];
 export const stageForGrowth = (n) => (n >= 8 ? 4 : n >= 3 ? 3 : n >= 1 ? 2 : 1);
 
-// Привычки появляются с возрастом (day — с какого дня после того, как приютили)
+// Привычки появляются с возрастом (day — с какого дня после того, как приютили).
+// pair — текст для пары «на двоих»: чата у неё нет, «мяу» приходит каждому в личку.
 export const HABITS = [
-  { id: 'meow', day: 0, emoji: '🐾', name: 'Мяукает в чат, когда что-то нужно' },
+  { id: 'meow', day: 0, emoji: '🐾', name: 'Мяукает в чат, когда что-то нужно', pair: 'Мяукает в личку, когда что-то нужно' },
   { id: 'naps', day: 0, emoji: '😴', name: 'Засыпает где попало' },
   { id: 'door', day: 5, emoji: '🚪', name: 'Просится на балкон и залезает на шкаф' },
   { id: 'mischief', day: 7, emoji: '😼', name: 'Шалит, когда скучно или обидно' },
   { id: 'gifts', day: 10, emoji: '🎁', name: 'Приносит подарки любимчикам и ждёт похвалы' },
-  { id: 'alarm', day: 15, emoji: '⏰', name: 'Будит чат по утрам: «Мяу! Завтрак!»' },
-  { id: 'keyboard', day: 20, emoji: '⌨️', name: 'Ходит по клавиатуре и «пишет» в чат' },
+  { id: 'alarm', day: 15, emoji: '⏰', name: 'Будит чат по утрам: «Мяу! Завтрак!»', pair: 'Будит вас по утрам: «Мяу! Завтрак!»' },
+  { id: 'keyboard', day: 20, emoji: '⌨️', name: 'Ходит по клавиатуре и «пишет» в чат', pair: 'Ходит по клавиатуре и «пишет» вам' },
   { id: 'zoomies', day: 30, emoji: '🌪', name: 'Вечерний тыгыдык в 22:00 — зовёт всех играть' },
-  { id: 'fortune', day: 45, emoji: '🔮', name: 'Мудрость: предсказание для чата на неделю' },
+  { id: 'fortune', day: 45, emoji: '🔮', name: 'Мудрость: предсказание для чата на неделю', pair: 'Мудрость: предсказание вам на неделю' },
 ];
+/** The habit as this home reads it: a pair «на двоих» gets its own words where a group's speak of the chat. */
+export const habitName = (h, pair = false) => (pair && h.pair) || h.name;
 
 
 export const BRANCHES = {
