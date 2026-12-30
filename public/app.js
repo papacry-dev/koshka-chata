@@ -18,7 +18,8 @@ const PAIRS = true; // «котёнок на двоих»: дом-пара по 
 const initData = tg?.initData || '';
 const $app = document.getElementById('app');
 
-const S = { me: null, chat: null, state: null, tab: 'pet', shopTab: 'wear', tour: null, league: null, gameOpen: null, fair: null, pair: null, ctor: null, busy: false };
+// shut: group homes that did not open this time (their row in «Твои котики» offers «🗑 Удалить», homeRow)
+const S = { me: null, chat: null, state: null, tab: 'pet', shopTab: 'wear', tour: null, league: null, gameOpen: null, fair: null, pair: null, ctor: null, busy: false, shut: new Set() };
 
 // ------------------------------------------------------------------ helpers
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -168,6 +169,7 @@ async function boot() {
 /** The cat of S.chat on the screen. `early`: its state asked for at start together with /api/me, null if that failed. */
 async function loadState(early) {
   S.state = (await early) || await api(`/api/state?chat=${S.chat}`);
+  S.shut.delete(S.chat);
   localStorage.setItem('chat', S.chat);
   localStorage.setItem('chatBy', S.me.user.id); // the next start asks for this home early only for the same person
   render();
@@ -181,6 +183,7 @@ async function openFirstChat(early) {
   } catch (e) {
     if (e.status !== 400) throw e;
     if (Number(localStorage.getItem('chat')) === S.chat) localStorage.removeItem('chat');
+    S.shut.add(S.chat); // one of the player's own homes gets «🗑 Удалить» in the list
     S.chat = null; S.state = null; S.notice = e.message;
     render();
   }
@@ -353,16 +356,18 @@ function chatsScreen() {
   </div>`;
 }
 
-/** A home in «Твои котики»: the whole row opens it; the heart of the home names the house in a strip at the bottom. */
+/** A home in «Твои котики»: the whole row opens it; the heart of the home names the house in a strip at the bottom.
+ *  A group home one cannot get into (homeRow's del) is grey and has «🗑 Удалить» on the right instead. */
 function homeCard(c) {
-  const { title, sub, pill } = homeRow(c);
+  const { title, sub, pill, del } = homeRow({ ...c, shut: S.shut.has(c.chat_id) });
   const pic = c.status === 'egg' ? catPic({ status: 'egg', look: c.look }, { size: 50, warmers: 1, animate: false }) // the kitten peeks out
     : c.status ? catPic({ look: c.look, stage: c.stage, status: c.status, breed: c.breed, mood: 80 }, { size: 47, animate: false })
     : catPic({ status: 'egg', look: {} }, { size: 50, warmers: 0, animate: false }); // the closed box
-  return `<div class="home"><button class="home-row" data-a="pickChat" data-v="${c.chat_id}">
+  return `<div class="home${del ? ' gone' : ''}"><button class="home-row" data-a="pickChat" data-v="${c.chat_id}">
       <span class="home-pic">${pic}</span><span class="home-txt"><b>${esc(title)}</b><i>${esc(sub)}</i></span>
-      ${pill ? `<span class="home-pill ${pill.cls}">${pill.text}</span>` : '<span class="home-chev" aria-hidden="true">›</span>'}</button>
-    ${c.canNameHouse ? `<button class="house-band" data-a="nameHouse" data-v="${c.chat_id}">🏠 ${c.house ? 'Переименовать дом' : 'Назвать дом'}<em>вы сердце дома ›</em></button>` : ''}</div>`;
+      ${del ? '' : pill ? `<span class="home-pill ${pill.cls}">${pill.text}</span>` : '<span class="home-chev" aria-hidden="true">›</span>'}</button>
+    ${del ? `<button class="home-del" data-a="forgetHome" data-v="${c.chat_id}" aria-label="Удалить «${esc(title)}» из списка">🗑<span class="word">Удалить</span></button>`
+    : c.canNameHouse ? `<button class="house-band" data-a="nameHouse" data-v="${c.chat_id}">🏠 ${c.house ? 'Переименовать дом' : 'Назвать дом'}<em>вы сердце дома ›</em></button>` : ''}</div>`;
 }
 
 function optChips(key) {
@@ -915,8 +920,38 @@ const handlers = {
     });
     document.querySelector('#sheet .sheet-body').scrollTop = 0;
   }),
-  // a home that does not open (the bot was removed from the group) leaves the player where they were, with the reason in a toast
-  pickChat: (v) => guarded(async () => { const back = S.chat; S.chat = Number(v); S.ctor = null; S.boxLook = null; S.tour = S.fair = S.pair = null; S.tab = 'pet'; S.notice = null; try { await loadState(); } catch (e) { S.chat = back; throw e; } }),
+  // a home that does not open (the bot was removed from the group) leaves the player where they were, with the reason in a toast;
+  // its row gets «🗑 Удалить» at once
+  pickChat: (v) => guarded(async () => {
+    const back = S.chat; S.chat = Number(v); S.ctor = null; S.boxLook = null; S.tour = S.fair = S.pair = null; S.tab = 'pet'; S.notice = null;
+    try { await loadState(); } catch (e) {
+      S.chat = back;
+      if (e.status === 400) { S.shut.add(Number(v)); if (!S.chat) render(); }
+      throw e;
+    }
+  }),
+  // «🗑 Удалить»: the home leaves only this player's list, the server checks one cannot get in. The forms are this home's cat's
+  forgetHome: (v) => {
+    const c = S.me.chats.find((x) => String(x.chat_id) === String(v));
+    if (!c) return;
+    haptic();
+    openSheet(g(c.gender, `<h3>🗑 Удалить из списка?</h3>
+      <p class="muted center forget-txt">«${esc(c.title)}» пропадёт только у тебя: ${c.pet_name ? `${esc(c.pet_name)} и все в группе` : 'в группе'} ничего не заметят. Откроешь игру из группы — дом вернётся.</p>
+      <button class="btn block" data-x="ok">🗑 Удалить</button>
+      <button class="btn secondary block" style="margin-top:10px" data-x="no">Оставить</button>`), (el) => {
+      el.querySelector('[data-x=no]').onclick = closeSheet;
+      el.querySelector('[data-x=ok]').onclick = () => guarded(async () => {
+        let r;
+        try { r = await api('/api/chats/forget', { chat: c.chat_id }); } catch (e) {
+          if (e.status === 400) { S.shut.delete(c.chat_id); closeSheet(); render(); } // it opens after all: the row as it was
+          throw e;
+        }
+        S.me.chats = r.chats; S.shut.delete(c.chat_id);
+        if (Number(localStorage.getItem('chat')) === c.chat_id) localStorage.removeItem('chat');
+        closeSheet(); hapticN('success'); render(); toast('🗑 Убрали из списка');
+      });
+    });
+  },
   openChannel: () => { const u = `https://t.me/${S.me.bot}?start=sub`; haptic(); u.startsWith('https://t.me/') && tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u, '_blank'); },
   toggleSound: () => { sound.on = !sound.on; haptic(); render(); toast(sound.on ? '🔊 Звук включён' : '🔇 Без звука'); },
   // what waits in each home changes while you are in one (a «мяу» answered, a kitten caressed): the list asks again

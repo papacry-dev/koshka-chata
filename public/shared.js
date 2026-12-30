@@ -397,7 +397,9 @@ export function nameAcc(name, gender) {
  * A home in «Твои котики» (c is a row of game.userChats): the chat's name, a line about the cat under it, and one pill
  * on the right only where you are awaited — a «мяу» you have not answered, a kitten you have not caressed, a pair
  * without its half, a kitten waiting for the others, a closed box. The forms are resolved for the home's own cat.
- * Returns { title, sub, pill: { cls: 'hot' | 'wait' | 'go', text } | null }.
+ * A group home one cannot get into — c.botGone (the bot was removed, from the server) or c.shut (it did not open just now,
+ * app.js) — says why and has nothing waiting: del, its row offers «🗑 Удалить». Never a pair: one is in it by invitation.
+ * Returns { title, sub, pill: { cls: 'hot' | 'wait' | 'go', text } | null } and del: true for such a home.
  */
 export function homeRow(c) {
   const alone = c.kind === 'pair' && c.people < 2;
@@ -410,6 +412,9 @@ export function homeRow(c) {
     const acc = nameAcc(c.moved.name, c.moved.gender);
     sub = acc ? `${acc} унесли` : `${g(c.moved.gender, '{Кота|Кошку}')} ${c.moved.name} унесли`;
   } else sub = 'Кто-то шуршит в коробке';
+  if (c.kind !== 'pair' && (c.botGone || c.shut)) {
+    return { title: c.title, sub: `${sub} · ${c.botGone ? 'бота нет в группе' : 'не открывается'}`, pill: null, del: true };
+  }
   if (c.house) sub += ` · 🏠 «${c.house}»`;
   const w = c.want, e = c.egg;
   let pill = null;
