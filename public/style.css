@@ -164,7 +164,7 @@ input { font: inherit; }
 .gp-in { min-height: 0; overflow: hidden; }
 .gp-box { padding: 2px 0 12px; }
 .gp-title { margin: 0 0 6px; color: #5f6178; font-size: 14px; font-weight: 900; }
-.gp-empty { margin: 2px 0 0; padding: 12px 10px; border-radius: 12px; background: #fbf7f2; color: #5f6178; text-align: center; font-weight: 800; }
+.gp-empty { margin: 2px 0 0; padding: 12px 10px; border-radius: 12px; background: #fbf7f2; color: #5f6178; text-align: center; font-size: 15px; font-weight: 800; }
 .gp-play { margin-top: 10px; min-height: 48px; }
 @media (prefers-reduced-motion: reduce) { .game-panel, .game-row .chev { transition: none; } }
 .prizes.tour-prizes { margin: 12px 0 8px; }
