@@ -1,10 +1,13 @@
 /* Fitting room. The try-on is local and private. Buying, wearing and toys go only through the callbacks
-   the game passes in (`actions`): this module itself never calls payment, inventory or bot APIs. */
+   the game passes in (`actions`): this module itself never calls payment, inventory or bot APIs.
+   Messages («Куплено», payment errors) go to the game's toast, `actions.toast`.
+   What does not need the DOM (tabs, a card's word, poses, trying on, the bottom) is in ./fitting.js. */
 import { mountCat } from '../cat-live.js';
 import { visibleGear, thumbnail } from './render.js';
-import { choices, categories } from './preview-data.js';
+import { choices } from './preview-data.js';
 import { LOOKS } from './looks.js';
 import { ITEMS, rewardLevel } from '../shared.js';
+import { fittingTabs, cardTag, nextPose, poseName, rewardNote, tryOn, bottomOf } from './fitting.js';
 
 // Price pictures instead of «мон.» and a black «★»: a gold coin and a Telegram-style gold star.
 const COIN='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="17" r="14" fill="#c8811c"/><circle cx="16" cy="15" r="14" fill="#ffc83a"/><circle cx="16" cy="15" r="10.5" fill="#ffdc6a" stroke="#e39b22" stroke-width="2"/><path d="M11 12.5c0-2 2.3-3.4 5-3.4s5 1.4 5 3.4" fill="none" stroke="#fff3b8" stroke-width="2.2" stroke-linecap="round"/><path d="M16 10.5v9" stroke="#d48a1d" stroke-width="2.6" stroke-linecap="round"/></svg>');
@@ -23,8 +26,11 @@ export function mountWardrobePreview(target,own,close,actions={}){
    if(name==='button')n.type='button';
    return n;
  };
+ const say=text=>{if(text)actions.toast?.(text)}; // the game's toast: over the sheet, never below the edge
  const css=add('style');
-// In the game's own style (public/style.css .btn): rounded, a pressed-down shadow, the coral→pink gradient.
+// In the game's own style (public/style.css .btn, .shop-tab, .coins): rounded, a pressed-down shadow, the coral→pink gradient.
+// From the top: the title with my coins → the cat (pose and «видно только вам» in its corners) → the sections → the things →
+// the picked thing or the basket at the bottom. The grid takes what is left, so nothing goes below the edge at 320 px.
  css.textContent=
   '[hidden]{display:none!important}:host{display:flex;flex-direction:column;height:100%;min-height:0;color:#2b2d42;font:14px/1.3 ui-rounded,"SF Pro Rounded",-apple-system,system-ui,sans-serif}*{box-sizing:border-box}'+
   'button,select,input{font:inherit;color:inherit;min-width:0}'+
@@ -35,47 +41,48 @@ export function mountWardrobePreview(target,own,close,actions={}){
   '.buy,.close{background:linear-gradient(135deg,#ff7a59,#ff4d8d);color:#fff;border:0;box-shadow:0 4px 0 #c43b6b}'+
   '.cartbtn{background:linear-gradient(135deg,#ffc83d,#ff9f1c);color:#5a3300;border:0;box-shadow:0 4px 0 #d17a00}'+
   '.green{background:linear-gradient(135deg,#3ad29f,#20a87e);color:#fff;border:0;box-shadow:0 4px 0 #13855f}'+
-  '.top{display:flex;justify-content:space-between;align-items:center;gap:6px;flex:0 0 auto}.top b{font-size:18px;font-weight:900}.top button{font-size:13px;min-height:44px}'+
+  '.top{display:flex;align-items:center;gap:8px;flex:0 0 auto}.top b{flex:1;min-width:0;font-size:18px;font-weight:900}.top .close{font-size:13px;min-height:44px;padding:8px 14px}'+
+  '.coins{background:#fff3c4;color:#8a6100;padding:6px 12px;border-radius:99px;font-weight:800;font-size:15px;white-space:nowrap;box-shadow:0 2px 0 #f2d77c}'+
+  '.look{width:100%;margin:6px 0 0;flex:0 0 auto}'+
   '.hero{flex:0 0 auto;height:clamp(110px,22vh,180px);position:relative;text-align:center;background:linear-gradient(160deg,#fff6e1,#ffeef5);border-radius:18px;margin:6px 0;overflow:hidden}.hero svg{height:100%;width:100%}.hero img{position:absolute;left:63%;bottom:6%;height:31%}'+
-  '.poses{position:absolute;left:6px;right:6px;bottom:6px;display:flex;justify-content:space-between;gap:6px;pointer-events:none}.poses>*{pointer-events:auto;min-height:44px;font-size:12px;padding:5px 9px;border-radius:12px;background-color:#ffffffd9}.poses .raise{background:linear-gradient(135deg,#3ad29f,#20a87e);color:#fff;border:0;box-shadow:0 3px 0 #13855f}'+
-  '.choices{display:grid;grid-template-columns:1.3fr 1fr;gap:6px;margin:4px 0;flex:0 0 auto}'+
-  '.grid{flex:1 1 auto;min-height:150px;display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));grid-auto-rows:max-content;align-content:start;gap:8px;overflow-y:auto;padding:4px 2px 10px;overscroll-behavior:contain}'+
-  // a card grows with its name (two lines at most), the price always stays inside the card;
+  // the pose: one small chip in the corner, the finger gets 48 px (::before), the cat is not covered
+  '.pose{position:absolute;right:8px;top:8px;min-height:36px;padding:4px 10px;border-radius:18px;font-size:12px;background:#ffffffd9;box-shadow:0 2px 0 #e5d8c8}.pose::before{content:"";position:absolute;inset:-6px}'+
+  '.only{position:absolute;left:8px;bottom:8px;padding:3px 8px;border-radius:10px;background:#ffffffc7;color:#8d8fa3;font-size:11px;font-weight:800;pointer-events:none}'+
+  '.tabs{flex:0 0 auto;position:relative;display:flex;gap:6px;overflow-x:auto;overflow-y:hidden;padding:2px 2px 6px;margin:0 -2px;scrollbar-width:none;overscroll-behavior-x:contain}.tabs::-webkit-scrollbar{display:none}'+
+  '.tab{flex:0 0 auto;position:relative;min-height:46px;min-width:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:2px 8px;font-size:11px;color:#6b6d82;box-shadow:0 3px 0 #efe3d4;white-space:nowrap;line-height:1.15}'+
+  '.tab .em{font-size:19px;line-height:1.1}.tab[aria-pressed=true]{color:#c2185b;box-shadow:0 3px 0 #ffc2d8}'+
+  '.tab i{position:absolute;top:3px;right:4px;width:8px;height:8px;border-radius:50%;background:#ff4d8d}'+
+  '.tab small{position:absolute;top:2px;right:2px;font-size:9px;font-weight:800;color:#fff;background:#b9bccb;border-radius:6px;padding:0 4px;line-height:13px}'+
+  // three cards in a row at 320 px; a card grows with its name (two lines at most), the word under it always stays inside;
   // rows take the tallest card and the name never shrinks, else the second word is cut (PR #45)
-  '.card{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:3px;min-height:118px;height:auto;padding:8px 6px 10px;font-size:12px;border-radius:16px;overflow:hidden}.card img{width:72px;height:56px;object-fit:contain;flex:none}.card>b{flex:none;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.15;text-align:center;hyphens:auto;overflow-wrap:normal}.card span{font-size:11px;color:#62526d;margin-top:auto}'+
-  '.name{font-weight:800;min-height:20px;text-align:center;overflow-wrap:anywhere;flex:0 0 auto}.note{text-align:center;color:#8d8fa3;font-size:12px;margin-top:4px;flex:0 0 auto}'+
-  '.colors{display:flex;justify-content:center;gap:6px;margin:4px 0;flex:0 0 auto}.colors img{width:36px;height:32px;object-fit:contain}.colors button{padding:3px 5px;flex:0 1 56px}'+
-  '.tools{display:grid;grid-template-columns:1fr auto;gap:6px;margin:4px 0;flex:0 0 auto}.tools input{border:2px solid #f0e6da;border-radius:14px;padding:8px 10px;background:#fff}'+
-  '.deal{flex:0 0 auto;background:#fff8ef;border:2px solid #f6dfc4;border-radius:16px;padding:8px 10px;margin:4px 0;font-size:13px}.deal b{display:block}.deal .row{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}.deal .row button{flex:1 1 30%}'+
+  '.grid{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(86px,1fr));grid-auto-rows:max-content;align-content:start;gap:6px;overflow-y:auto;padding:2px 2px 8px;overscroll-behavior:contain}'+
+  '.card{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:2px;min-height:98px;height:auto;padding:5px 4px 7px;font-size:12px;border-radius:16px;overflow:hidden}.card img{width:64px;height:46px;object-fit:contain;flex:none}.card>b{flex:none;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.15;text-align:center;hyphens:auto;overflow-wrap:normal}.card>span{margin-top:auto}'+
+  '.tag{font-size:12px;font-weight:900;padding:1px 8px;border-radius:9px;white-space:nowrap}.tag.on{color:#c2185b;background:#ffe3ee}.tag.my{color:#1f8a57;background:#e7f8ef}.tag.cart{color:#8a5a00;background:#fff3c4}.tag.soon{color:#9a9cb0;background:#f3f1ee}'+
+  '.empty{grid-column:1/-1;text-align:center;color:#8d8fa3;font-size:12px;margin-top:12px}'+
+  // the bottom panel: the picked thing (its colours, the name once, one row of buttons) or the basket
+  '.deal{flex:0 0 auto;margin-top:6px;background:#fff;border:2px solid #f0e6da;border-radius:18px;padding:8px 10px;box-shadow:0 -6px 16px rgba(120,70,30,.08);font-size:13px}'+
+  '.deal>b{display:block;font-size:15px;font-weight:900;line-height:1.25}.deal .was{color:#8d8fa3;font-size:12px;font-weight:700;margin-top:2px}.deal .lack{color:#bc2459;font-size:12px;font-weight:800;margin-top:2px}'+
+  '.deal .row{display:flex;gap:6px;margin-top:8px}.deal .row button{min-height:44px;padding:6px;font-size:14px;line-height:1.15;text-wrap:balance}.deal .row>:first-child{flex:1 1 auto}'+
+  '.deal .row .buy{flex:1 1 auto;font-size:15px}.deal .row .tryall{flex:none;width:min-content}.deal .row .add{flex:0 0 52px;position:relative;padding:6px;font-size:15px}.deal .row .x{flex:0 0 44px;padding:0;margin-left:auto;font-size:16px}'+
+  '.badge{position:absolute;top:-7px;right:-7px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:#ff4d8d;color:#fff;font-size:12px;line-height:20px;text-align:center}'+
+  '.colors{display:flex;gap:6px;margin:0 0 6px;padding:2px 2px 4px;overflow-x:auto;scrollbar-width:none}.colors::-webkit-scrollbar{display:none}.colors button{flex:0 0 44px;height:44px;padding:2px;border-radius:12px;box-shadow:0 2px 0 #e5d8c8}.colors img{width:36px;height:32px;object-fit:contain;display:block;margin:auto}'+
   '.cartlist{list-style:none;margin:6px 0 0;padding:0;max-height:22vh;overflow-y:auto}.cartlist li{display:flex;align-items:center;gap:6px;padding:3px 0;border-bottom:1px dashed #f0e6da}.cartlist li span:first-child{flex:1}.cartlist button{padding:2px 8px;box-shadow:none}'+
-  '.cartbar{flex:0 0 auto;display:flex;align-items:center;gap:8px;margin-top:6px;padding:6px 6px 6px 12px;border-radius:16px;background:#fff3c4;font-weight:800}.cartbar .sum{flex:1;display:flex;gap:8px;align-items:center}'+
-  '.card.mine::after{content:"✓";position:absolute;margin:-4px 0 0 70px;color:#2f8a57;font-weight:800}.card{position:relative}.look{width:100%;margin:4px 0;flex:0 0 auto}'+
-  '.price{display:inline-flex;align-items:center;gap:3px;vertical-align:middle;font-weight:800}.price img{width:1.15em;height:1.15em;display:block}.card .price{font-size:12px;color:#62526d;margin-top:auto}';
- let eq={...pet.equipped},under=null,section='hats',picked=null,toy=null;
- const label=add('div','','name'),hero=add('div','','hero'),grid=add('div','','grid'),colors=add('div','','colors');
- const top=add('div','','top'),quit=add('button','Готово','close'),reset=add('button','Сбросить');
- const coin=add('select'),tabs=add('select'),filters=add('div','','choices'),note=add('div','Примерка видна только вам.','note');
- label.setAttribute('aria-live','polite');
- tabs.setAttribute('aria-label','Раздел');coin.setAttribute('aria-label','Валюта');
- for(const [id,name] of Object.entries(categories))tabs.add(new Option(name,id));
- tabs.value=section;
- for(const [name,id] of [['Все цены',''],['Монеты','coins'],['Stars','XTR']])coin.add(new Option(name,id));
- top.append(add('b','Примерка'),reset,quit);filters.append(tabs,coin);
- const actor=add('div'),raise=add('button','🐾 Поднять лапу','raise'),mode=add('select'),moves=add('div','','poses')
- actor.style.cssText='position:absolute;inset:0;touch-action:pan-y'
- mode.setAttribute('aria-label','Поза питомца')
- for(const [key,name] of Object.entries({idle:'Покой',want:'Просьба',happy:'Радость',play:'Игра',eat:'Еда',sleep:'Сон',pet:'Ласка',litter:'Лоток'}))mode.add(new Option(name,key))
- moves.append(raise,mode)
- hero.append(actor,moves) // pose controls sit on the picture: more room for the things below
- const tools=add('div','','tools'),search=add('input'),mine=add('button','Мои вещи'),look=add('select','','look'),deal=add('div','','deal');
- search.type='search';search.placeholder='Поиск: «матроска», «мята»…';search.setAttribute('aria-label','Поиск');
- mine.setAttribute('aria-pressed','false');
+  '.cartbar{flex:0 0 auto;display:flex;align-items:center;gap:8px;margin-top:6px;padding:6px 6px 6px 12px;border-radius:16px;background:#fff3c4;font-weight:800}.cartbar .sum{flex:1;display:flex;gap:8px;align-items:center}.cartbar button{min-height:44px}'+
+  '.price{display:inline-flex;align-items:center;gap:3px;vertical-align:middle;font-weight:800}.price img{width:1.15em;height:1.15em;display:block}.card .price{font-size:12px;color:#62526d}';
+ let eq={...pet.equipped},under=null,section='hats',picked=null,toy=null,pose='idle';
+ const top=add('div','','top'),quit=add('button','Готово','close'),coins=add('span','','coins');
+ top.append(add('b','Примерка'),coins,quit);
+ const hero=add('div','','hero'),actor=add('div'),poseChip=add('button','','pose');
+ actor.style.cssText='position:absolute;inset:0;touch-action:pan-y';
+ poseChip.title='Сменить позу';
+ hero.append(actor,poseChip,add('div','👁 видно только вам','only'));
+ const tabs=add('div','','tabs'),grid=add('div','','grid'),deal=add('div','','deal'),cartbar=add('div','','cartbar'),look=add('select','','look');
+ tabs.setAttribute('aria-label','Разделы');
+ deal.setAttribute('aria-live','polite');deal.hidden=true;cartbar.hidden=true;
  look.setAttribute('aria-label','Готовый образ');
  look.add(new Option('Мой питомец',''));
  for(const [i,x] of LOOKS.entries())look.add(new Option('№'+x.number+' '+x.title+' · '+x.breed+' · '+x.price+(x.currency==='coins'?' 🪙':' ⭐'),String(i)));
- tools.append(search,mine);deal.hidden=true;
- const cartbar=add('div','','cartbar');cartbar.hidden=true;
- root.append(css,top,hero,label,colors,deal,filters,tools,grid,cartbar,note);
+ root.append(css,top,hero,tabs,grid,deal,cartbar);
  if(actions.devLooks!==false)root.insertBefore(look,hero);
  let preset=null; // a gallery look is applied to a local copy of the cat only
  const shown=()=>preset?{...pet,look:undefined,big:undefined,...preset.pet,status:'alive'}:pet; // the look comes from the breed, as in the gallery
@@ -99,7 +106,7 @@ export function mountWardrobePreview(target,own,close,actions={}){
    return n;
  };
  const serial=Math.random().toString(36).slice(2);
- const live=mountCat(actor,{...shown(),sleeping:false,emotion:null,equipped:eq},{prefix:'try'+serial,onStroke(){},onError(){note.textContent='Поза недоступна. Попробуйте ещё раз.'}});
+ const live=mountCat(actor,{...shown(),sleeping:false,emotion:null,equipped:eq},{prefix:'try'+serial,onStroke(){},onError(){say('Поза недоступна. Попробуйте ещё раз.')}});
  const pause=()=>live.pause(document.hidden)
  document.addEventListener('visibilitychange',pause)
  let stopped=false;
@@ -117,56 +124,41 @@ export function mountWardrobePreview(target,own,close,actions={}){
    clearTimeout(surpriseTimer);surpriseTimer=setTimeout(()=>{if(!stopped)move()},SURPRISE_MS);
  }
  function move(){
-   const pose=mode.value;
    const emotion=pose!=='sleep'&&Date.now()<surprisedUntil?'surprised':null;
    live.update({...shown(),sleeping:pose==='sleep',emotion:null,equipped:eq},pose,emotion)
-   raise.textContent=pose==='want'?'Опустить лапу':'Поднять лапу'
-   raise.setAttribute('aria-pressed',String(pose==='want'))
+   poseChip.textContent='🐾 '+poseName(pose);
  }
- mode.onchange=move
- raise.onclick=()=>{mode.value=mode.value==='want'?'idle':'want';move()}
+ poseChip.onclick=()=>{pose=nextPose(pose);move()}; // through all 8 poses
  function paint(){
    move()
-   hero.querySelector('img')?.remove()
+   hero.querySelector(':scope>img')?.remove()
    if(toy){const t=image(toy);t.loading='eager';t.alt=toy.name;hero.append(t)}
-   if(picked)label.replaceChildren(picked.name+' · ',priceOf(picked));else label.textContent='Выберите вещь или игрушку';
-   colors.replaceChildren();
-   if(picked&&picked.slot!=='toy'){
-     for(const x of data.filter(v=>v.model===picked.model)){
-       const b=add('button');
-       b.title=x.name;b.setAttribute('aria-label',x.name+' · '+cost(x));
-       b.setAttribute('aria-pressed',String(x.id===picked.id));b.append(image(x));
-       b.onclick=()=>choose(x);colors.append(b);
-     }
-   }
-   for(const b of grid.children)b.setAttribute('aria-pressed',String(b.dataset.model===picked?.model));
+   coins.textContent='🪙 '+pet.coins;
+   for(const b of grid.children)b.setAttribute('aria-pressed',String(b.dataset.id?b.dataset.id===picked?.id:b.dataset.model===picked?.model));
    offer();
  }
- // What the buyer sees before confirming: the try-on on the cat, price, currency, who gets it, what it hides or replaces.
+ // What the buyer sees before confirming: the try-on on the cat, price, currency, what it hides or replaces.
  function sums(ids){const t={coins:0,XTR:0};for(const id of ids){const x=byId(id);if(x)t[x.currency]+=x.price}return t}
- function drawCart(){
-   cart=cart.filter(id=>byId(id)&&!has(byId(id)));
-   try{localStorage.setItem(cartKey,JSON.stringify(cart))}catch{}
-   cartbar.replaceChildren();cartbar.hidden=!cart.length||!actions.buy||!!preset;
-   if(cartbar.hidden)return;
+ function drawCart(show){
+   cartbar.replaceChildren();cartbar.hidden=!show;
+   if(!show)return;
    const t=sums(cart),sum=add('span','','sum');sum.append('🛒 '+cart.length);
    if(t.coins)sum.append(price(t.coins,'coins'));if(t.XTR)sum.append(price(t.XTR,'XTR'));
    const open=add('button',showCart?'Скрыть':'Корзина','cartbtn');open.onclick=()=>{showCart=!showCart;paint()};
    cartbar.append(sum,open);
  }
  function cartView(){
-   deal.replaceChildren();deal.hidden=false;
    deal.append(add('b','🛒 Корзина → '+pet.name));
    const ul=add('ul','','cartlist');
    for(const id of cart){const x=byId(id),li=add('li'),del=add('button','✕');li.append(add('span',x.name),priceOf(x),del);
      del.setAttribute('aria-label','Убрать '+x.name);del.onclick=()=>{cart=cart.filter(c=>c!==id);if(!cart.length)showCart=false;paint()};ul.append(li)}
    deal.append(ul);
    const t=sums(cart),row=add('div','','row');
-   const tryAll=add('button','Примерить всё');tryAll.onclick=()=>{eq={...pet.equipped};for(const id of cart)eq[byId(id).slot]=id;picked=null;note.textContent='Примерка всей корзины.';move()};
-   const buyAll=add('button','','buy');buyAll.append('Купить всё');
-   if(t.XTR&&!t.coins)buyAll.append(' · ',price(t.XTR,'XTR'));else if(t.coins)buyAll.append(' · ',price(t.coins,'coins'));
-   const lack=t.coins>pet.coins;buyAll.disabled=lack;if(lack)deal.append(add('div','Не хватает монет на всю корзину'));
-   if(t.XTR)deal.append(add('div','Вещи за звёзды оплачиваются по очереди, каждая своим счётом'));
+   const tryAll=add('button','Примерить всё','tryall');tryAll.onclick=()=>{eq={...pet.equipped};for(const id of cart)eq[byId(id).slot]=id;picked=null;paint()};
+   const buyAll=add('button','','buy');buyAll.append('Купить\u00a0всё'); // a narrow phone wraps after «·», not inside the words
+   if(t.XTR&&!t.coins)buyAll.append('\u00a0· ',price(t.XTR,'XTR'));else if(t.coins)buyAll.append('\u00a0· ',price(t.coins,'coins'));
+   const lack=t.coins>pet.coins;buyAll.disabled=lack;if(lack)deal.append(add('div','Не хватает монет на всю корзину','lack'));
+   if(t.XTR)deal.append(add('div','Вещи за звёзды оплачиваются по очереди, каждая своим счётом','was'));
    buyAll.onclick=()=>buyCart(buyAll);
    row.append(tryAll,buyAll);deal.append(row);
  }
@@ -177,59 +169,77 @@ export function mountWardrobePreview(target,own,close,actions={}){
    for(const id of order){
      const x=byId(id);if(!x||has(x))continue;
      try{const next=await actions.buy(id,x.currency);if(stopped)return;if(next)pet=next;n++;cart=cart.filter(c=>c!==id)}
-     catch(e){if(!stopped)note.textContent=(n?'Куплено: '+n+'. ':'')+(e?.message||'Не получилось');break}
+     catch(e){if(!stopped)say((n?'Куплено: '+n+'. ':'')+(e?.message||'Не получилось'));break}
    }
    if(stopped)return;
-   if(!cart.length){showCart=false;note.textContent='Куплено: '+n+' 🎉'}
+   if(!cart.length){showCart=false;say('Куплено: '+n+' 🎉')}
    if(n)surprise(); // the bought things are on her now
    eq={...pet.equipped};under=null;list();
  }
+ // ✕ on the panel: back to what the cat really wears, nothing picked, no toy by the paws
+ function cancel(){eq={...pet.equipped};picked=null;under=null;toy=null;list()}
  function offer(){
-   drawCart();
-   if(showCart&&cart.length&&!preset&&actions.buy)return cartView();
-   deal.replaceChildren();deal.hidden=!picked||!actions.buy;
-   if(deal.hidden)return;
-   const x=picked,owned=has(x),row=add('div','','row');
+   cart=cart.filter(id=>byId(id)&&!has(byId(id)));
+   try{localStorage.setItem(cartKey,JSON.stringify(cart))}catch{}
+   const where=bottomOf({picked,showCart,cartSize:cart.length,canBuy:!!actions.buy,preset:!!preset});
+   drawCart(where.bar);
+   deal.replaceChildren();deal.hidden=!where.panel;
+   if(where.panel==='cart')return cartView();
+   if(where.panel!=='item')return;
+   const x=picked,owned=has(x),row=add('div','','row'),undo=add('button','✕','x');
+   undo.setAttribute('aria-label','Отмена');undo.onclick=cancel;
    if(preset){deal.append(add('b','Это образ из галереи: здесь только примерка. Вернитесь к своему питомцу, чтобы купить.'));return}
    if(x.slot==='toy'){
-     if(!owned){deal.append(add('b',x.name),add('span',actions.devToys?'В DEV игрушки выдаёт кнопка «Все игрушки».':'Скоро в магазине'))}
+     deal.append(add('b',x.name));
+     if(!owned)deal.append(add('div',actions.devToys?'В DEV игрушки выдаёт кнопка «Все игрушки».':'Скоро в магазине','was'));
      else{
        const on=pet.activeToy===x.id,b=add('button',on?'Играет с ней':'Играть с этой игрушкой',on?'':'buy');
        b.disabled=on;b.onclick=()=>run(()=>actions.toy(x.id),'Игрушка выбрана');
-       row.append(b);deal.append(add('b',x.name),row);
+       row.append(b);
      }
-     if(actions.devToys){const all=add('button','Все игрушки (DEV)');all.onclick=()=>run(()=>actions.devToys(),'50 игрушек у питомца');row.append(all);if(!row.isConnected)deal.append(row)}
+     if(actions.devToys){const all=add('button','Все игрушки (DEV)');all.onclick=()=>run(()=>actions.devToys(),'50 игрушек у питомца');row.append(all)}
+     row.append(undo);deal.append(row);
      return;
    }
+   const colors=add('div','','colors');
+   for(const v of data.filter(v=>v.model===x.model)){
+     const b=add('button');
+     b.title=v.name;b.setAttribute('aria-label',v.name+' · '+cost(v));
+     b.setAttribute('aria-pressed',String(v.id===x.id));b.append(image(v));
+     b.onclick=()=>choose(v);colors.append(b);
+   }
    const worn=pet.equipped?.[x.slot]===x.id;
-   const nameOf=id=>choices.find(c=>c.id===id)?.name||ITEMS[id]?.name||'другая вещь';
+   // another colour of the same thing is named in full, another thing by its model: «вместо «Ромашковый луг»»
+   const nameOf=id=>{const c=byId(id);return c?(c.model===x.model?c.name:c.name.split(' · ')[0]):ITEMS[id]?.name||'другая вещь'};
    const replaced=pet.equipped?.[x.slot]&&!worn?nameOf(pet.equipped[x.slot]):null;
    const hidden=Object.keys(pet.equipped||{}).filter(k=>visibleGear({...pet.equipped,[x.slot]:x.id})[k]===undefined&&k!==x.slot)
      .map(k=>nameOf(pet.equipped[k]));
    const blocked=visibleGear({...pet.equipped,[x.slot]:x.id})[x.slot]!==x.id;
-   const art=x.slot==='toy'||thumbnail(x.id);
-   {const head=add('b');head.append(x.name+' · ',priceOf(x),' → '+pet.name);deal.append(head)}
-   if(replaced)deal.append(add('div','Заменит: '+replaced));
-   if(hidden.length)deal.append(add('div','Скроет под костюмом: '+hidden.join(', ')));
+   const art=thumbnail(x.id);
+   deal.append(colors,add('b',x.name));
+   if(replaced)deal.append(add('div','вместо «'+replaced+'»','was'));
+   if(hidden.length)deal.append(add('div','Скроет под костюмом: '+hidden.join(', '),'was'));
    if(owned){
      const b=add('button',worn?'Снять':'Надеть',worn?'':'buy');
      b.disabled=!worn&&blocked;
      b.onclick=()=>run(()=>actions.equip(x.id,!worn),worn?'Снято':'Надето',!worn);
      row.append(b);
    }else if(rewardLevel(x.id)){
-     deal.append(add('div','Награда за '+rewardLevel(x.id)+'-й уровень тапов — её не купить. Тапайте кошку всем чатом!'));
+     deal.append(add('div',rewardNote(rewardLevel(x.id),pet.gender),'was'));
    }else{
      const b=add('button','','buy');b.append('Купить за ',price(x.price,x.currency));b.setAttribute('aria-label','Купить за '+cost(x));
      const why=blocked?'Костюм закрывает это место':!art?'Рисунок не загрузился':x.currency==='coins'&&pet.coins<x.price?'Не хватает монет':'';
-     b.disabled=!!why;if(why)deal.append(add('div',why));
+     b.disabled=!!why;if(why)deal.append(add('div',why,'lack'));
      b.onclick=()=>{b.disabled=true;run(()=>actions.buy(x.id,x.currency),'Куплено',true)}; // a bought thing goes on at once
-     const inCart=cart.includes(x.id),c=add('button',inCart?'✓ В корзине':'🛒 В корзину','cartbtn');
+     // «+🛒» with the number of things in the basket: the basket's strip is hidden while a thing is picked
+     const inCart=cart.includes(x.id),c=add('button',inCart?'✓🛒':'+🛒','cartbtn add');
+     c.setAttribute('aria-label',(inCart?'В корзине':'В корзину')+(cart.length?', в корзине '+cart.length:''));
+     if(cart.length)c.append(add('span',String(cart.length),'badge'));
      c.disabled=inCart||blocked||!art;
      // one thing per place: a new hat replaces the hat already in the basket
-     c.onclick=()=>{cart=cart.filter(id=>byId(id).slot!==x.slot);cart.push(x.id);note.textContent='В корзине: '+cart.length;paint()};
+     c.onclick=()=>{cart=cart.filter(id=>byId(id).slot!==x.slot);cart.push(x.id);paint()};
      row.append(b,c);
    }
-   const undo=add('button','Отмена');undo.style.flex='0 1 auto';undo.onclick=()=>{eq={...pet.equipped};picked=null;under=null;list();note.textContent='Примерка отменена.'};
    row.append(undo);deal.append(row);
  }
  async function run(fn,done,wornNow=false){
@@ -239,59 +249,65 @@ export function mountWardrobePreview(target,own,close,actions={}){
      if(next)pet=next;
      eq={...pet.equipped};under=null;
      if(wornNow)surprise();
-     note.textContent=done;list();
-   }catch(e){if(!stopped){note.textContent=e?.message||'Не получилось';offer()}}
+     say(done);list();
+   }catch(e){if(!stopped){say(e?.message||'Не получилось');offer()}}
  }
  function choose(x){
-   if(x.slot==='toy'){toy=x;note.textContent='Игрушка появится рядом с лапами.'}
-   else{
-     let message='';
-     if(x.slot==='body'&&x.section==='costumes'&&!String(eq.body||'').startsWith('costumes_'))under=eq.body;
-     if(x.slot==='body'&&x.section==='clothes')under=null;
-     const next={...eq,[x.slot]:x.id};
-     if(visibleGear(next)[x.slot]!==x.id){
-       if(under)next.body=under;else delete next.body;
-       under=null;message='Костюм снят на время примерки.';
-     }
-     eq=next;
-     const effective=visibleGear(eq);
-     if(Object.keys(eq).some(k=>!effective[k]))message='Костюм временно закрывает часть аксессуаров.';
-     note.textContent=message||'Примерка видна только вам.';
-   }
-   picked=x;paint();
+   const next=tryOn({eq,under,toy,picked,showCart},x);
+   ({eq,under,toy,picked,showCart}=next);
+   say(next.note);paint();
  }
- function list(){
-   section=tabs.value;coin.disabled=section==='toys';
-   const families=new Map();
-   const q=search.value.trim().toLowerCase(),only=mine.getAttribute('aria-pressed')==='true';
-   for(const x of data)if(x.section===section&&(coin.disabled||!coin.value||coin.value===x.currency)
-     &&(!q||x.name.toLowerCase().includes(q))&&(!only||has(x))){
-     if(!families.has(x.model))families.set(x.model,[]);
-     families.get(x.model).push(x);
+ // The cards of the open tab: a section shows a card per model (the colour picked, worn, in the basket or bought first);
+ // «Моё» shows every bought thing of every section.
+ function cards(){
+   if(section==='mine')return data.filter(has).map(x=>({x,ids:[x.id],one:true}));
+   const on=Object.values(pet.equipped||{}),families=new Map();
+   for(const x of data)if(x.section===section){if(!families.has(x.model))families.set(x.model,[]);families.get(x.model).push(x)}
+   return [...families.values()].map(options=>({ids:options.map(r=>r.id),
+     x:options.find(r=>r.id===picked?.id)||options.find(r=>on.includes(r.id))||options.find(r=>cart.includes(r.id))||options.find(has)||options[0]}));
+ }
+ function drawTabs(row){
+   const left=tabs.scrollLeft;tabs.replaceChildren();
+   for(const t of row){
+     const b=add('button','','tab');
+     b.append(add('span',t.emoji,'em'),t.count?t.name+' '+t.count:t.name);
+     if(t.dot)b.append(add('i'));
+     if(t.soon)b.append(add('small','скоро'));
+     b.setAttribute('aria-pressed',String(t.id===section));
+     b.setAttribute('aria-label',(t.count?t.name+' '+t.count:t.name)+(t.dot?', что-то надето':'')+(t.soon?', скоро':''));
+     b.onclick=()=>{if(section===t.id)return;section=t.id;picked=null;list();grid.scrollTop=0;showTab()};
+     tabs.append(b);
    }
+   tabs.scrollLeft=left;
+ }
+ function showTab(){ // the open tab in view: the row is scrolled by hand, scrollIntoView would move the sheet too
+   const b=[...tabs.children].find(c=>c.getAttribute('aria-pressed')==='true');if(!b)return;
+   if(b.offsetLeft<tabs.scrollLeft)tabs.scrollLeft=b.offsetLeft-8;
+   else if(b.offsetLeft+b.offsetWidth>tabs.scrollLeft+tabs.clientWidth)tabs.scrollLeft=b.offsetLeft+b.offsetWidth-tabs.clientWidth+8;
+ }
+ function list(){ // the grid keeps its scroll: after «Купить» the card is where it was, now «на ней»
+   const tabList=fittingTabs(data,{has,equipped:pet.equipped}),y=grid.scrollTop;
+   if(!tabList.some(t=>t.id===section))section='hats';
    grid.replaceChildren();
-   for(const [model,options] of families){
-     const x=options.find(r=>r.id===picked?.id)||options.find(has)||options[0],b=add('button','',options.some(has)?'card mine':'card');
-     b.dataset.model=model;
-     b.append(image(x),add('b',x.name.split(' · ')[0]),priceOf(x));
+   const gender=pet.gender,on=Object.values(pet.equipped||{});
+   for(const {x,ids,one} of cards()){
+     const b=add('button','','card');
+     b.dataset.model=x.model;if(one)b.dataset.id=x.id;
+     const tag=cardTag(ids,{on,cart,gender,mine:id=>has(byId(id)),toy:x.slot==='toy'});
+     b.append(image(x),add('b',x.name.split(' · ')[0]),tag?add('span',tag.text,'tag '+tag.kind):priceOf(x));
      b.onclick=()=>choose(x);grid.append(b)
    }
-   if(!grid.children.length)grid.append(add('div',only?'Здесь пока ничего нет':'Ничего не нашлось','note'));
-   grid.scrollTop=0;paint();
+   if(!grid.children.length)grid.append(add('div','Здесь пока ничего нет','empty'));
+   if(grid.scrollTop!==y)grid.scrollTop=y;drawTabs(tabList);paint();
  }
- search.oninput=()=>list();
- mine.onclick=()=>{mine.setAttribute('aria-pressed',String(mine.getAttribute('aria-pressed')!=='true'));list()};
  look.onchange=()=>{
    preset=look.value===''?null:LOOKS[Number(look.value)];
    eq={...(preset?preset.pet.equipped:pet.equipped)};under=null;picked=null;
    data=choices.filter(fits);
-   mode.value=preset?.pose||'idle';
-   note.textContent=preset?'№'+preset.number+' «'+preset.title+'»: '+preset.items.map(i=>i.name+' '+i.price).join(', ')+' · всего '+preset.price+(preset.currency==='coins'?' 🪙':' ⭐')+' · только примерка, без покупки':'Снова ваш питомец.';
-   list();
+   pose=preset?.pose||'idle';
+   say(preset?'№'+preset.number+' «'+preset.title+'»: '+preset.items.map(i=>i.name+' '+i.price).join(', ')+' · всего '+preset.price+(preset.currency==='coins'?' 🪙':' ⭐')+' · только примерка, без покупки':'Снова ваш питомец.');
+   list();grid.scrollTop=0;
  };
- const change=()=>{picked=null;list()};
- tabs.onchange=change;coin.onchange=change;
- reset.onclick=()=>{preset=null;look.value='';data=choices.filter(fits);eq={...pet.equipped};under=toy=picked=null;mode.value='idle';note.textContent='Исходный образ восстановлен.';list()};
  quit.onclick=()=>{dispose();close()};
  list();
  return dispose;

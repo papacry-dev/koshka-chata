@@ -829,6 +829,7 @@ const handlers = {
     // Buying, wearing and toys go through the usual game API: the server checks gender, covers, price and ownership
     const after = (st) => { S.state = st; render(); return petData(S.state.pet); };
     const actions = {
+      toast, // «Куплено», payment errors: the game's toast over the sheet, not a line below the edge
       buy: async (item, currency) => {
         if (currency === 'coins') return after((await api('/api/buy', { chat: S.chat, item })).state);
         const r = await api('/api/stars/invoice', { chat: S.chat, item });

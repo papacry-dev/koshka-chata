@@ -1,0 +1,74 @@
+/* The fitting room without the DOM: its tabs, what a card says instead of the price, the poses, trying a thing on
+   and what the bottom shows. shop.js draws it; test/wardrobe-fitting.test.js checks it. */
+import { g } from '../shared.js';
+import { visibleGear } from './render.js';
+
+/** The catalogue's sections as a row of tabs, like the shop's: an emoji and a short word (ids as in preview-data.js). */
+export const SECTIONS = [
+  { id: 'hats', emoji: '🎩', name: 'Шапки' },
+  { id: 'clothes', emoji: '👕', name: 'Одежда' },
+  { id: 'costumes', emoji: '🎭', name: 'Костюмы' },
+  { id: 'glasses', emoji: '👓', name: 'Очки' },
+  { id: 'collars', emoji: '🎀', name: 'Ошейники' },
+  { id: 'jewelry', emoji: '💍', name: 'Подвески' },
+  { id: 'backs', emoji: '🎒', name: 'На спину' },
+  { id: 'leashes', emoji: '🦮', name: 'Поводки' },
+  { id: 'toys', emoji: '🧸', name: 'Игрушки', soon: true }, // not sold yet
+];
+
+/** «✓ Моё N» first when something is bought (every section at once), then the sections; a dot where a thing is on the cat. */
+export function fittingTabs(catalog, { has, equipped = {} }) {
+  const mine = catalog.filter(has).length;
+  const sectionOf = new Map(catalog.map((x) => [x.id, x.section]));
+  const worn = new Set(Object.values(equipped).map((id) => sectionOf.get(id)));
+  return [
+    ...(mine ? [{ id: 'mine', emoji: '✓', name: 'Моё', count: mine }] : []),
+    ...SECTIONS.map((s) => ({ ...s, dot: worn.has(s.id) })),
+  ];
+}
+
+/** The word on a card instead of the price, or null to show the price. ids: the colours the card stands for;
+ *  on: what the pet wears; cart: the basket; mine(id): bought; toy: a toy, not sold yet. */
+export function cardTag(ids, { on = [], cart = [], mine = () => false, toy = false, gender } = {}) {
+  if (ids.some((id) => on.includes(id))) return { kind: 'on', text: g(gender, 'на {нём|ней}') };
+  if (ids.some((id) => cart.includes(id))) return { kind: 'cart', text: 'в 🛒' };
+  if (ids.some((id) => mine(id))) return { kind: 'my', text: '✓ моё' };
+  return toy ? { kind: 'soon', text: 'скоро' } : null;
+}
+
+/** The 8 poses of the fitting room in the order a tap on «🐾 …» goes through them. */
+export const FIT_POSES = [['idle', 'Покой'], ['want', 'Просьба'], ['happy', 'Радость'], ['play', 'Игра'], ['eat', 'Еда'], ['sleep', 'Сон'], ['pet', 'Ласка'], ['litter', 'Лоток']];
+const poseAt = (pose) => FIT_POSES.findIndex(([key]) => key === pose);
+export const nextPose = (pose) => FIT_POSES[(poseAt(pose) + 1) % FIT_POSES.length][0];
+export const poseName = (pose) => (FIT_POSES[poseAt(pose)] || FIT_POSES[0])[1];
+
+/** A thing for a tapping level is not sold: the line on its panel, in the pet's gender. */
+export const rewardNote = (level, gender) => g(gender, `🏆 Награда за ${level}-й уровень тапов, не продаётся. Тапайте {кота|кошку} всем чатом!`);
+
+const hiddenSlots = (eq) => { const shown = visibleGear(eq); return Object.keys(eq).filter((slot) => !shown[slot]); };
+
+/** Trying a thing on, nothing bought. view: { eq, under, toy, picked, showCart }; under is the shirt a tried costume
+ *  hides, it comes back when the costume comes off. Returns a new view and `note`, a word for the toast ('' if none). */
+export function tryOn(view, x) {
+  if (x.slot === 'toy') return { ...view, toy: x, picked: x, note: '' };
+  let { eq, under } = view, note = '';
+  if (x.slot === 'body' && x.section === 'costumes' && !String(eq.body || '').startsWith('costumes_')) under = eq.body ?? null;
+  if (x.slot === 'body' && x.section === 'clothes') under = null;
+  const next = { ...eq, [x.slot]: x.id };
+  if (visibleGear(next)[x.slot] !== x.id) { // a costume covers this place: off with it while trying
+    if (under) next.body = under; else delete next.body;
+    under = null;
+    note = 'Костюм снят на время примерки.';
+  }
+  const before = hiddenSlots(eq);
+  if (hiddenSlots(next).some((slot) => !before.includes(slot))) note = 'Костюм временно закрывает часть аксессуаров.';
+  return { ...view, eq: next, under, picked: x, note };
+}
+
+/** The bottom of the fitting room: `panel` is the open basket ('cart'), the picked thing ('item') or null;
+ *  `bar` is the basket's strip, shown when nothing is picked (with a thing picked, «+🛒» carries the number). */
+export function bottomOf({ picked, showCart, cartSize, canBuy, preset }) {
+  const basket = canBuy && !preset && cartSize > 0;
+  if (basket && showCart) return { panel: 'cart', bar: true }; // «Скрыть» on the strip closes the basket
+  return { panel: picked && canBuy ? 'item' : null, bar: basket && !picked };
+}
