@@ -4,7 +4,7 @@ import { config } from './src/config.js';
 import { openDb } from './src/db.js';
 import { Game, GameError } from './src/game.js';
 import { fail } from './src/util.js';
-import { validateInitData, decodeChat, getBotUsername, appLink, inviteLink } from './src/telegram.js';
+import { validateInitData, decodeChat, getBotUsername, appLink, inviteLink, boxLink } from './src/telegram.js';
 import { createIO, startBot, verifyMembership, checkGroupAdmin, isAdminStatus } from './src/bot.js';
 import { tg } from './src/telegram.js';
 import { log, captureConsole } from './src/log.js';
@@ -277,7 +277,7 @@ const routes = {
       user_id: user.id,
       result: {
         type: 'gif', id: `box${pet.id}${Date.now().toString(36)}`, gif_url: url, thumbnail_url: url, gif_width: BOX_SIZE, gif_height: BOX_SIZE, caption,
-        reply_markup: { inline_keyboard: [[{ text: pair ? '📦 Открыть коробку' : '🤲 Приласкать', url: appLink(c) }]] },
+        reply_markup: { inline_keyboard: [[{ text: pair ? '📦 Открыть коробку' : '🤲 Приласкать', url: boxLink(c, pair ? game.getChat(c)?.invite : null) }]] },
       },
       allow_user_chats: true, allow_group_chats: true, allow_bot_chats: false, allow_channel_chats: false,
     });
