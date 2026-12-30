@@ -1047,7 +1047,7 @@ const handlers = {
           closeSheet(); hapticN('success');
           S.me = await api('/api/me');
           S.chat = r.to; S.tour = S.fair = S.pair = null; S.tab = 'pet';
-          await loadState(); toast(`🧳 ${pet.name} переехала!`);
+          await loadState(); toast(`🧳 ${pet.name} переехал{|а}!`);
         });
       }; });
     });
