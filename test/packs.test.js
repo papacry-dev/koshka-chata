@@ -70,6 +70,15 @@ test('a cat in things of a pack: every slot is drawn, in every pose and age', ()
   assert.match(catSVG({ stage: 3, equipped: wearing('zz_gem') }, 'sleep'), /data-part="chest" visibility="hidden"/);
 });
 
+test('a tall backpack makes the cat smaller, so its top stays in the picture', () => {
+  use();
+  usePacks([{ id: 'zz', items: [{ ...thing('zz_bag', 'backs', 'back', { box: [-130, -290, 260, 270] }) }] }]);
+  for (const breed of ['', 'mainecoon']) for (const stage of [1, 2, 3, 4]) {
+    const svg = catSVG({ stage, breed, equipped: { back: 'zz_bag' } });
+    assert.ok(290 * Number(/<g transform="scale\(([\d.]+)\)">/.exec(svg)[1]) <= GEAR_FRAME.top, `${breed} ${stage}`);
+  }
+});
+
 test('a kitten wears a smaller hat than an adult', () => {
   use();
   const k = (stage) => Number(/data-wear="zz_hat" transform="[^"]*scale\(([\d.]+)\)/.exec(catSVG({ stage, equipped: wearing('zz_hat') }))?.[1] ?? 1);
