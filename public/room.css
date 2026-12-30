@@ -345,8 +345,9 @@
 .click-count small { margin-left: 1.4cqw; font-size: 4.4cqw; font-weight: 900 }
 .click-row { display: flex; gap: 3cqw; align-items: center; margin-bottom: 3.6cqw; color: var(--ink); font-family: ui-rounded, "SF Pro Rounded", "Avenir Next", -apple-system, system-ui, sans-serif }
 .click-energy { flex: 1; font-size: 3.4cqw; font-weight: 800; font-variant-numeric: tabular-nums }
-.click-energy > div { display: flex; justify-content: space-between; white-space: nowrap }
-.click-power { color: #c8325e }
+/* «+14 за тап · 💞 ×2» of a pair does not fit next to the taps: it goes under them, the button keeps its place */
+.click-energy > div { display: flex; flex-wrap: wrap; column-gap: 2cqw; justify-content: space-between; white-space: nowrap }
+.click-power { margin-left: auto; color: #c8325e }
 .click-energy .click-bar { height: 2.8cqw }
 .click-energy .click-bar > i { background: linear-gradient(90deg,#ffd23d,#ff9f1c) }
 .click-energy.empty { animation: click-shake .3s }

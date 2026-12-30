@@ -329,6 +329,9 @@ export const FAIR_WEIGHTS = { beauty: 0.3, fitness: 0.25, joy: 0.3, friendship: 
 /** Purrs for each act of care and each rewarded game; taps give their own. */
 export const CARE_PURRS = 10;
 export const CARE_KINDS = ['warm', 'feed', 'play', 'pet', 'litter', 'heal', 'want'];
+// «На двоих» (владелец 30.12): тап, золотая лапка и забота дают кошке пары во столько раз больше мурр. Моторчик как у всех,
+// шкала уровней одна (переезд между парой и группой ничего не ломает), личный счёт людей не умножается (src/clicker.js).
+export const PAIR_PURRS = 2;
 // 30 levels by every purr the chat's cat ever got (clicker.total). The owner's scale (28–29.12): the average cat of 29.12
 // (31 565 purrs) stands at level 1.75, and each next level needs ×1.15 more purrs than the one before (three significant
 // digits). Nobody went down: a cat keeps the level it had on the old 10-level scale until this one catches up (clicker.floor).

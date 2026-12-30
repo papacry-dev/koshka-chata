@@ -1,9 +1,10 @@
 // Tapping: the chat's cat has one purr counter and level, each person has their own energy.
 // Purrs live apart from needs: tapping changes no needs, prices or chat messages. Only a new level gives coins and things
 // (levelRewards: 50 🪙 a level, a thing nobody can buy on 3, 6 … 27, a set on 10, 20, 30), shown in the chat's feed.
+// A pair («на двоих») gets PAIR_PURRS times the purrs for a tap, the golden paw and care; the motor and people's own counts are as everywhere.
 import { tx } from './db.js';
-import { fail, HOUR_MS } from './util.js';
-import { CARE_PURRS, CLICK_LEVELS, CLICK_UPGRADES, CLICK_REWARD_COINS, CLICK_REWARDS } from '../public/shared.js';
+import { fail, HOUR_MS, PAIR_BASE, isPairId } from './util.js';
+import { CARE_PURRS, CLICK_LEVELS, CLICK_UPGRADES, CLICK_REWARD_COINS, CLICK_REWARDS, PAIR_PURRS } from '../public/shared.js';
 
 export const ENERGY = 300;
 export const ENERGY_REFILL = 30 * 60e3; // empty → full
@@ -18,6 +19,8 @@ export const clickLevel = (total, floor = 0) => Math.max(floor, CLICK_LEVELS.fin
 export const upgradeCost = (id, level) => Math.round(CLICK_UPGRADES[id].cost * CLICK_UPGRADES[id].growth ** level);
 
 const power = (c) => clickLevel(c.total, c.floor) + c.paw;
+/** How many times the purrs of a tap and of care count for this cat: PAIR_PURRS in a pair, 1 in a group. */
+const pairX = (pet) => (isPairId(pet.chat_id) ? PAIR_PURRS : 1);
 const energyMax = (c) => ENERGY + CLICK_UPGRADES.stamina.step * c.stamina;
 const energyNow = (c, u, now) => Math.min(energyMax(c), u.energy + Math.max(0, now - u.energy_at) * energyMax(c) / ENERGY_REFILL);
 
@@ -47,11 +50,12 @@ export function installClicker(Game) {
       if (got || !c.motor) c.idle_at = now;
       return got;
     },
-    /** Care and games feed the same counter as taps: one level for everything the chat does. */
+    /** Care and games feed the same counter as taps: one level for everything the chat does.
+     *  A pair's cat gets PAIR_PURRS times more; the person's own count stays CARE_PURRS an act. */
     creditCare(pet, userId, now = Date.now()) {
       const c = this.clickRow(pet.id, now);
-      c.purrs += CARE_PURRS;
-      c.total += CARE_PURRS;
+      c.purrs += CARE_PURRS * pairX(pet);
+      c.total += CARE_PURRS * pairX(pet);
       const got = this.levelRewards(pet, c);
       this.saveClick(c);
       if (got) this.rewarded(pet, userId, got);
@@ -116,7 +120,7 @@ export function installClicker(Game) {
         const pet = this.clickPet(chatId);
         const c = this.clickRow(pet.id, now);
         const u = this.clickUser(pet.id, chatId, userId, c, now);
-        const per = power(c);
+        const per = power(c) * pairX(pet); // the golden paw too; `taps` below stays a count of taps
         const energy = energyNow(c, u, now);
         const taps = Math.min(n, Math.floor(energy));
         let gold = 0;
@@ -163,7 +167,8 @@ export function installClicker(Game) {
       const level = clickLevel(c.total, c.floor);
       return {
         purrs: c.purrs, total: c.total, level, from: CLICK_LEVELS[level - 1].from, next: CLICK_LEVELS[level]?.from ?? null,
-        power: power(c), energy: energyNow(c, u, now), energyMax: energyMax(c), refill: ENERGY_REFILL,
+        // what one tap really gives (a pair's ×PAIR_PURRS included): the screen adds unsent taps by it
+        power: power(c) * pairX(pet), pairX: pairX(pet), energy: energyNow(c, u, now), energyMax: energyMax(c), refill: ENERGY_REFILL,
         idle: idle(c, now), goldenIn: Math.max(0, u.golden_at - now),
         upgrades: Object.fromEntries(Object.entries(CLICK_UPGRADES).map(([id, up]) => [id, { level: c[id], cost: c[id] < up.max ? upgradeCost(id, c[id]) : null }])),
         // only this chat's taps: a moved cat must not show who knew it before
@@ -179,8 +184,12 @@ export function purrStats(db) {
   const all = db.prepare(`SELECT c.total, c.paw, c.stamina, c.motor FROM clicker c JOIN pets p ON p.id = c.pet_id
     WHERE p.status = 'alive' ORDER BY c.total`).all();
   const totals = all.map((r) => r.total);
-  const at = (q) => (totals.length ? totals[Math.min(totals.length - 1, Math.floor(q * totals.length))] : 0);
+  const quantile = (sorted, q) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))] : 0);
+  const at = (q) => quantile(totals, q);
   const sum = totals.reduce((a, b) => a + b, 0);
+  // «на двоих» apart (their purrs count ×PAIR_PURRS): do pairs keep up with groups on the same scale
+  const pairs = db.prepare(`SELECT c.total FROM clicker c JOIN pets p ON p.id = c.pet_id
+    WHERE p.status = 'alive' AND p.chat_id <= ? ORDER BY c.total`).all(PAIR_BASE).map((r) => r.total);
   return {
     cats: totals.length,
     avg: totals.length ? Math.round(sum / totals.length) : 0,
@@ -188,5 +197,9 @@ export function purrStats(db) {
     levels: CLICK_LEVELS.map((l, i) => totals.filter((t) => clickLevel(t) === i + 1).length), // by purrs alone, without the old floor
     taps_people: db.prepare('SELECT COUNT(*) n FROM clicker_users WHERE taps > 0').get().n,
     taps_avg: Math.round(db.prepare('SELECT AVG(taps) a FROM clicker_users WHERE taps > 0').get().a || 0),
+    pairs: {
+      cats: pairs.length, median: quantile(pairs, 0.5),
+      taps_people: db.prepare('SELECT COUNT(*) n FROM clicker_users WHERE taps > 0 AND chat_id <= ?').get(PAIR_BASE).n,
+    },
   };
 }
