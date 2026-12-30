@@ -179,6 +179,16 @@ export function openDb(file = config.dbPath) {
     CREATE INDEX IF NOT EXISTS wants_open ON wants(status, expires_at);
     CREATE INDEX IF NOT EXISTS wants_chat ON wants(chat_id, status);
 
+    -- Посты кошки в чатах: уходят через 3 часа (game.js removeOldPosts). chat_id — где лежит сообщение:
+    -- копия пары лежит в личке человека
+    CREATE TABLE IF NOT EXISTS posts (
+      chat_id INTEGER NOT NULL,
+      message_id INTEGER NOT NULL,
+      remove_at INTEGER NOT NULL,
+      PRIMARY KEY (chat_id, message_id)
+    );
+    CREATE INDEX IF NOT EXISTS posts_due ON posts(remove_at);
+
     -- Покупки за Telegram Stars
     CREATE TABLE IF NOT EXISTS purchases (
       id TEXT PRIMARY KEY,                    -- invoice payload
