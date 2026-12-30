@@ -147,12 +147,30 @@ export class Game {
   isMember(chatId, userId) {
     return !!this.db.prepare('SELECT 1 FROM members WHERE chat_id = ? AND user_id = ?').get(chatId, userId);
   }
-  userChats(userId) {
-    return this.db.prepare(`SELECT c.chat_id, c.title, c.kind, c.house, p.name AS pet_name, p.look, p.status, p.stage, p.gender, p.breed
+  /** «Твои котики»: the person's homes, the last visited first, with what waits there (homeRow in public/shared.js words it). */
+  userChats(userId, now = Date.now()) {
+    return this.db.prepare(`SELECT c.chat_id, c.title, c.kind, c.house, p.id AS pet_id, p.name AS pet_name, p.look, p.status, p.stage, p.gender, p.breed
       FROM members m JOIN chats c ON c.chat_id = m.chat_id
       LEFT JOIN pets p ON p.chat_id = c.chat_id AND p.status != 'gone'
       WHERE m.user_id = ? ORDER BY m.last_seen DESC`).all(userId)
-      .map((r) => ({ ...r, look: r.look ? JSON.parse(r.look) : null, canNameHouse: this.canNameHouse(r.chat_id, userId) }));
+      .map(({ pet_id: petId, ...r }) => ({
+        ...r, look: r.look ? JSON.parse(r.look) : null, canNameHouse: this.canNameHouse(r.chat_id, userId), ...this.homeNews(r, petId, userId, now),
+      }));
+  }
+  /** What waits in a home: an open «мяу» and whether this person answered it, the kitten's caresses, the people of a pair
+   *  (1: the half has not come), the cat carried away last while the home has none since (not one who left for the neighbour). */
+  homeNews(r, petId, userId, now = Date.now()) {
+    const w = r.status === 'alive' ? this.openWant(r.chat_id) : null;
+    const warmers = r.status === 'egg' ? this.eggWarmers({ id: petId }) : null;
+    const moved = r.status ? null : this.db.prepare(`SELECT p.name, p.gender, m.created_at AS at FROM pet_moves m JOIN pets p ON p.id = m.pet_id
+      WHERE m.from_chat = ? ORDER BY m.id DESC LIMIT 1`).get(r.chat_id);
+    const gone = moved ? this.db.prepare(`SELECT MAX(gone_at) AS at FROM pets WHERE chat_id = ? AND status = 'gone'`).get(r.chat_id).at : null;
+    return {
+      want: w && w.expires_at > now ? { kind: w.kind, need: w.need, have: w.responders.length, mine: w.responders.some((x) => x.id === userId) } : null,
+      egg: warmers && { need: config.hatchWarmers, have: warmers.length, mine: warmers.some((x) => x.user_id === userId) },
+      people: r.kind === 'pair' ? this.pairMembers(r.chat_id).length : null,
+      moved: moved && !(gone > moved.at) ? { name: moved.name, gender: moved.gender, at: moved.at } : null,
+    };
   }
   memberName(chatId, userId) {
     return this.db.prepare('SELECT name FROM members WHERE chat_id = ? AND user_id = ?').get(chatId, userId)?.name || 'Кто-то';

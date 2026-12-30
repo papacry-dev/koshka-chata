@@ -5,6 +5,7 @@ import { createClicker, clickHud, clickRow } from './clicker.js';
 import { catSfx, sound } from './sfx.js';
 import {
   LOOK, LOOK_LABELS, randomLook, randomName, randomGender, g, MOVE, ITEMS, SHOP_TABS, RARITY, TRAITS, WANTS, LIMITS, STAGES, HABITS, habitName, BRANCHES, GAMES, GROW_DAYS, breedInfo, FAIR_CATEGORIES, FAIR_WEIGHTS, plural, itemEffects, CLICK_REWARD_COINS,
+  homeRow, warmRule,
 } from './shared.js';
 import { V3_TOYS } from './wardrobe-v2/toys.js';
 import { thumbnail } from './wardrobe-v2/render.js';
@@ -114,7 +115,6 @@ function closeSheet() {
 }
 
 const petData = (p) => ({ ...p, sleeping: p.sleeping, want: p.want?.kind || null });
-const bar = (v, color) => `<div class="bar"><i style="width:${Math.max(2, Math.round(v))}%;background:${color}"></i></div>`;
 const needColor = (v) => (v > 60 ? 'var(--green)' : v > 30 ? 'var(--yellow)' : 'var(--red)');
 
 // ------------------------------------------------------------------ boot
@@ -317,20 +317,30 @@ function chatsScreen() {
       ${DEV ? `<button class="btn secondary block" style="margin-top:10px" data-a="pickChat" data-v="-100500">🧪 Тестовый чат</button>` : ''}
     </div></div>`;
   }
+  // the order is the last visit's; a row says who lives there and, on the right, only what waits for you (homeRow)
   return `<div class="screen">${notice}
-    <div class="center" style="margin:20px 0 10px">${catPic({ look: randomLook(), stage: 3, mood: 90 }, { size: 150 })}</div>
-    <h2 class="center" style="margin:0 0 6px">Кошка чата</h2>
-    <p class="center muted" style="margin:0 0 18px">Общая кошка для вашей группы. Она мяукает в чат, когда ей что-то нужно — выхаживайте её вместе и соревнуйтесь с другими чатами!</p>
-    <div class="section-title">Твои котики</div>${chats.map((c) => `<button class="chat-item" data-a="pickChat" data-v="${c.chat_id}">
-      ${c.look ? catPic({ look: c.look, stage: c.stage, status: c.status, mood: 80 }, { size: 46, animate: false }) : '<span style="font-size:36px">🐾</span>'}
-      <div style="flex:1"><b>${c.kind === 'pair' ? '💞 ' : ''}${esc(c.title)}</b><div class="muted">${c.pet_name ? esc(c.pet_name) : 'Пока без котика'}${c.house ? ` · 🏠 дом «${esc(c.house)}»` : ''}</div></div>${c.canNameHouse && !c.house ? '<i class="house-dot"></i>' : ''}</button>
-      ${c.canNameHouse ? `<button class="house-btn${c.house ? '' : ' glow'}" data-a="nameHouse" data-v="${c.chat_id}">🏠 ${c.house ? 'Переименовать дом' : 'Назвать дом — вы сердце дома'}</button>` : ''}`).join('')}
-    <button class="btn block" style="margin-top:12px" data-a="addToGroup">📦 Отправить коробку в другую группу</button>
-    ${PAIRS ? `<button class="btn blue block" style="margin-top:10px" data-a="createPair">💞 Котёнок на двоих</button>
-      <p class="muted center" style="margin:6px 0 0;font-size:13px">Растите котёнка вдвоём с кем-то особенным: он будет мяукать вам обоим в личку</p>` : ''}
+    <div class="homes-head"><h2>Твои котики</h2><span>${chats.length}</span></div>
+    ${chats.map(homeCard).join('')}
+    <div class="section-title">Ещё котик</div>
+    <div class="more-cats">
+      <button class="btn" data-a="addToGroup">📦 В группу<small>котёнок всему чату</small></button>
+      ${PAIRS ? '<button class="btn blue" data-a="createPair">💞 На двоих<small>мяукает вам в личку</small></button>' : ''}
+    </div>
     ${channelBtn()}
     ${DEV ? `<button class="btn secondary block" style="margin-top:10px" data-a="pickChat" data-v="-100500">🧪 Тестовый чат</button>` : ''}
   </div>`;
+}
+
+/** A home in «Твои котики»: the whole row opens it; the heart of the home names the house in a strip at the bottom. */
+function homeCard(c) {
+  const { title, sub, pill } = homeRow(c);
+  const pic = c.status === 'egg' ? catPic({ status: 'egg', look: c.look }, { size: 50, warmers: 1, animate: false }) // the kitten peeks out
+    : c.status ? catPic({ look: c.look, stage: c.stage, status: c.status, breed: c.breed, mood: 80 }, { size: 47, animate: false })
+    : catPic({ status: 'egg', look: {} }, { size: 50, warmers: 0, animate: false }); // the closed box
+  return `<div class="home"><button class="home-row" data-a="pickChat" data-v="${c.chat_id}">
+      <span class="home-pic">${pic}</span><span class="home-txt"><b>${esc(title)}</b><i>${esc(sub)}</i></span>
+      ${pill ? `<span class="home-pill ${pill.cls}">${pill.text}</span>` : '<span class="home-chev" aria-hidden="true">›</span>'}</button>
+    ${c.canNameHouse ? `<button class="house-band" data-a="nameHouse" data-v="${c.chat_id}">🏠 ${c.house ? 'Переименовать дом' : 'Назвать дом'}<em>вы сердце дома ›</em></button>` : ''}</div>`;
 }
 
 function optChips(key) {
@@ -397,10 +407,10 @@ function boxScreen() {
       <h2 class="pet-name">Кто-то шуршит в коробке…</h2>
       <p class="muted" style="margin:4px 0 14px">${S.state.chat?.kind === 'pair' ? 'К вашему дому прибился бездомный котёнок и спрятался. Загляни — кто там?' : 'К вашему чату прибился бездомный котёнок и спрятался. Загляни — кто там?'}</p>
       <button class="btn block big-cta" data-a="openBox">📦 Открыть коробку</button>
-      ${channelBtn()}
     </div>
     ${departedCard()}
     ${mem.length ? `<div class="card"><h3>🕯️ Они жили у вас</h3><div class="memorial">${mem.map((m) => `<div class="m">${catPic({ ...m, mood: 50 }, { size: 60, animate: false })}<div>${esc(m.name)}</div></div>`).join('')}</div><p class="muted" style="margin:6px 0 0">Ушли к соседке, которая их кормила. С новой кошкой будьте внимательнее 💛</p></div>` : ''}
+    ${channelBtn()}
   </div>`;
 }
 
@@ -433,26 +443,30 @@ function eggCall(egg) {
 
 function eggScreen() {
   const { pet, egg } = S.state;
+  const pair = S.state.chat?.kind === 'pair';
   const jump = S.jump ? 'jump-out' : '';
   S.jump = false;
+  // places for caresses, like the «мяу»: a name per person who caressed, an empty circle per person still missing
+  const slots = `${egg.warmers.map((n) => `<span class="ws-who">🤲 ${esc(n)}</span>`).join('')}${'<span class="ws-slot" aria-hidden="true">?</span>'.repeat(Math.max(0, egg.need - egg.warmers.length))}`;
   return `<div class="screen">
     <div class="topbar">${backBtn()}</div>
     <div class="card pet-stage">
       <div class="pet-wrap ${jump}" data-a="poke">${catPic({ ...pet, status: 'alive', stage: 1, mood: 70 }, { size: 210 })}</div>
       <h2 class="pet-name">${esc(pet.name)}</h2>
       ${breedBadge(pet)}
-      <p class="muted" style="margin:4px 0 12px">{Выпрыгнул|Выпрыгнула} из коробки и осторожно осматривается. Чтобы {он остался|она осталась} в чате, {его|её} должны приласкать ${egg.need} разных человека</p>
-      <div style="width:80%;margin-bottom:12px">${bar((egg.warmers.length / egg.need) * 100, 'linear-gradient(90deg,#ffb703,#ff4d8d)')}<div class="center muted" style="margin-top:4px">🤲 ${egg.warmers.length} / ${egg.need}${egg.warmers.length ? ` · ${egg.warmers.map(esc).join(', ')}` : ''}</div></div>
+      <div class="warm-slots">${slots}</div>
+      <p class="warm-rule">${warmRule(egg.need, pair)}</p>
       ${egg.iWarmed ? '' : `<button class="btn block big-cta" data-a="warm">🤲 Приласкать</button>`}${eggCall(egg)}
-      <button class="btn secondary block" style="margin-top:10px" data-a="play" data-v="catch">🎮 Пока ждём — поиграть в «Рыбный дождь»</button>
-      <div class="subtle-row">
-        <button class="link" data-a="rename">✏️ Переименовать</button>
-        <button class="link" data-a="reroll">🔄 Другой котёнок</button>
-        <button class="link" data-a="customOpen">🎨 Собрать самому</button>
+      <button class="btn secondary block wait-play" data-a="play" data-v="catch">${GAMES.catch.emoji} Поиграть, пока ждём</button>
+      <p class="restyle-title">Пока не приютили:</p>
+      <div class="restyle">
+        <button data-a="rename">✏️ Имя</button>
+        <button data-a="reroll">🔄 Другой</button>
+        <button data-a="customOpen">🎨 Собрать</button>
       </div>
-      <p class="grow-note">🌱 Котёнок будет расти каждые ${GROW_DAYS} дней — с ним появятся новые вещи и привычки</p>
-      ${channelBtn()}
+      <p class="grow-note">🌱 Растёт каждые ${GROW_DAYS} дней: новые вещи и привычки</p>
     </div>
+    ${channelBtn()}
   </div>`;
 }
 
@@ -884,7 +898,15 @@ const handlers = {
   pickChat: (v) => guarded(async () => { const back = S.chat; S.chat = Number(v); S.ctor = null; S.boxLook = null; S.tour = S.fair = S.pair = null; S.tab = 'pet'; S.notice = null; try { await loadState(); } catch (e) { S.chat = back; throw e; } }),
   openChannel: () => { const u = `https://t.me/${S.me.bot}?start=sub`; haptic(); u.startsWith('https://t.me/') && tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u, '_blank'); },
   toggleSound: () => { sound.on = !sound.on; haptic(); render(); toast(sound.on ? '🔊 Звук включён' : '🔇 Без звука'); },
-  switchChat: () => { S.chat = null; S.state = null; S.notice = null; render(); },
+  // what waits in each home changes while you are in one (a «мяу» answered, a kitten caressed): the list asks again
+  switchChat: () => {
+    S.chat = null; S.state = null; S.notice = null; render();
+    api('/api/me').then(({ chats }) => {
+      const changed = JSON.stringify(chats) !== JSON.stringify(S.me.chats);
+      S.me.chats = chats;
+      if (changed && !S.chat) render();
+    }).catch(() => {});
+  },
   // the heart of the home names the house: «Луна из дома «…»» in the top
   nameHouse: (v) => {
     const c = S.me.chats.find((x) => String(x.chat_id) === String(v));
