@@ -72,6 +72,19 @@ function share(text, link = S.state?.link) {
   if (tg?.openTelegramLink) tg.openTelegramLink(url); else window.open(url, '_blank');
 }
 
+/** «Похвастаться», «Пригласить», «Зайди погладить»: Telegram 8.0+ sends a card the server makes (the cat, one line, one button),
+ *  like the box of «Позвать». A bare link got Telegram's big preview under it; older apps and a failure still send it. */
+async function shareCard(kind, extra, text, link) {
+  if (tg?.shareMessage && tg.isVersionAtLeast?.('8.0')) {
+    try {
+      const r = await api('/api/share/card', { chat: S.chat, kind, ...extra });
+      if (!r.id) { toast('(тест) Карточка готова, бот без токена её не отправил'); return; }
+      return tg.shareMessage(r.id, (sent) => { if (sent) { hapticN('success'); toast('📣 Отправлено'); } });
+    } catch (e) { console.warn('card share failed, falling back', e); }
+  }
+  share(text, link);
+}
+
 // A still picture of a cat outside its room. The box with a kitten is still drawn by pet.js.
 let pics = 0;
 function catPic(pet, { size = 200, ...opts } = {}) {
@@ -1128,7 +1141,7 @@ const handlers = {
     share(pair ? `💞 Котёнок «${name}» ждёт нас двоих — загляни в коробку 🐾` : `🥺 К нашему чату прибился котёнок «${name}»! Зайди приласкать — нужно, чтобы он решился остаться 🐈`,
       pair ? S.state.inviteLink : S.state.link);
   },
-  shareFair: () => share('🐈 Заведи кошку своему чату и приходи на кошачью выставку!', S.state?.homeLink),
+  shareFair: () => shareCard('fair', {}, '🐈 Заведи кошку своему чату и приходи на кошачью выставку!', S.state?.homeLink),
 
   act: (kind) => {
     const pet = S.state.pet;
@@ -1160,7 +1173,7 @@ const handlers = {
   buy: (id) => guarded(async () => { const r = await api('/api/buy', { chat: S.chat, item: id }); S.state = r.state; hapticN('success'); toast(`Куплено: ${r.got} ✨`); render(); }),
   equip: (v) => guarded(async () => { const [id, on] = v.split('|'); S.state = { ...S.state, ...(await api('/api/equip', { chat: S.chat, item: id, on: on === '1' })) }; haptic(); render(); }),
   fairGo: (v) => { const [tab, kind] = v.split(':'); if (kind) S.shopTab = kind; handlers.tab(tab); },
-  shareCare: () => share(g(S.state.pet.gender, `🐈 ${S.state.pet.name} на выставке! Зайди {его|её} погладить: чем больше нас, тем больше очков`)),
+  shareCare: () => shareCard('care', {}, g(S.state.pet.gender, `🐈 ${S.state.pet.name} на выставке! Зайди {его|её} погладить: чем больше нас, тем больше очков`)),
   fairRegister: () => guarded(async () => { S.fair = await api('/api/fair/register', { chat: S.chat }); hapticN('success'); toast('Записаны на выставку! 🏆'); render(); }),
   vote: (v, el) => guarded(async () => {
     el.classList.add('win'); haptic('medium');
@@ -1215,7 +1228,7 @@ async function startGame(game) {
         const r = await api('/api/game/finish', { sid, score });
         openSheet(resultSheet(r, game, { left: r.gamesLeft ?? Math.max(0, S.state.me.limits.games - 1), pet: S.state.pet }), (el) => {
           el.querySelector('[data-x=again]').onclick = () => { closeSheet(); startGame(game); };
-          el.querySelector('[data-x=share]').onclick = () => share(bragText(r, game, S.state.chat?.title));
+          el.querySelector('[data-x=share]').onclick = () => shareCard('brag', { game, score: r.score }, bragText(r, game, S.state.chat?.title));
         });
         S.tour = null;
         S.state = await api(`/api/state?chat=${S.chat}`);
