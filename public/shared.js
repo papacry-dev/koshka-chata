@@ -370,3 +370,53 @@ export const CLICK_UPGRADES = {
   stamina: { emoji: '👆', name: 'Терпение', cost: 80, growth: 1.8, step: 100, max: 10 },
   motor: { emoji: '🛋️', name: 'Моторчик', cost: 120, growth: 1.6, step: 60, max: 30 },
 };
+
+// ---------- «Твои котики»: строка дома (public/app.js chatsScreen, данные из src/game.js userChats) ----------
+const TOGETHER = { 2: 'двое', 3: 'трое', 4: 'четверо', 5: 'пятеро', 6: 'шестеро', 7: 'семеро' };
+/** Under the kitten's places for caresses: «Останется в чате, когда приласкают двое»; a pair: «у вас, когда приласкаете оба». */
+export function warmRule(need, pair = false) {
+  if (need <= 1) return pair ? 'Останется у вас, когда {его|её} приласкаете' : 'Останется в чате, когда {его|её} приласкают';
+  return pair ? 'Останется у вас, когда приласкаете оба' : `Останется в чате, когда приласкают ${TOGETHER[need] || `${need} человек`}`;
+}
+
+/** «Барсика унесли»: the name in the accusative where the rule is sure, else null (Дымок → Дымка, Лев → Льва, «Сэр Мурлыка»). */
+export function nameAcc(name, gender) {
+  const n = String(name ?? '').trim();
+  if (!/^[А-ЯЁа-яё][а-яё]+$/.test(n)) return null;
+  if (/[бвгджзклмнпрстфхцчшщ]а$/.test(n)) return `${n.slice(0, -1)}у`; // Мурка → Мурку, Тиша → Тишу
+  if (/я$/.test(n)) return `${n.slice(0, -1)}ю`; // Кузя → Кузю
+  if (/[оеёиыуюэ]$/.test(n)) return n; // Мими
+  if (gender !== 'm' || /а$/.test(n)) return null;
+  if (n === 'Пушок') return 'Пушка';
+  if (n === 'Пельмень') return 'Пельменя';
+  if (n.length < 4 || /(ок|ёк|ек|ец|ел|ёл|ер|ёр|ев|ёв|ень|онь|[вб]ей)$/.test(n)) return null; // a vowel may drop out
+  return /[йь]$/.test(n) ? `${n.slice(0, -1)}я` : `${n}а`; // Тимофей → Тимофея, Барсик → Барсика
+}
+
+/**
+ * A home in «Твои котики» (c is a row of game.userChats): the chat's name, a line about the cat under it, and one pill
+ * on the right only where you are awaited — a «мяу» you have not answered, a kitten you have not caressed, a pair
+ * without its half, a kitten waiting for the others, a closed box. The forms are resolved for the home's own cat.
+ * Returns { title, sub, pill: { cls: 'hot' | 'wait' | 'go', text } | null }.
+ */
+export function homeRow(c) {
+  const alone = c.kind === 'pair' && c.people < 2;
+  let sub;
+  if (c.status && alone) sub = `${c.pet_name} · ждёт половинку`;
+  else if (c.status === 'egg') sub = `${c.pet_name} в коробке`;
+  else if (c.status) sub = `${c.pet_name} · ${g(c.gender, STAGES[c.stage]?.name || '').toLowerCase()}`;
+  else if (alone) sub = 'Половинка ещё не пришла';
+  else if (c.moved) {
+    const acc = nameAcc(c.moved.name, c.moved.gender);
+    sub = acc ? `${acc} унесли` : `${g(c.moved.gender, '{Кота|Кошку}')} ${c.moved.name} унесли`;
+  } else sub = 'Кто-то шуршит в коробке';
+  if (c.house) sub += ` · 🏠 «${c.house}»`;
+  const w = c.want, e = c.egg;
+  let pill = null;
+  if (w && !w.mine) pill = { cls: 'hot', text: `${WANTS[w.kind]?.emoji || '🐾'} Мяу!` };
+  else if (e && !e.mine) pill = { cls: 'hot', text: '🤲 Приласкать' };
+  else if (alone) pill = { cls: 'go', text: '💌 Позвать' };
+  else if (e) pill = { cls: 'wait', text: `🤲 ${e.have} из ${e.need}` };
+  else if (!c.status) pill = { cls: 'go', text: '📦 Открыть' };
+  return { title: c.title, sub, pill };
+}
