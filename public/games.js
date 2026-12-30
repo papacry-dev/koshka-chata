@@ -1328,10 +1328,10 @@ export function recordLine(rec) {
   return `<div class="game-record">${avatar(p)}<span class="who">👑 ${p.who}</span><b>— ${p.best}</b>${mine}</div>`;
 }
 
-/** Under a game's name in «Мои рекорды»: who holds the group's record, when anyone played it. */
+/** Under a game's name in «Мои рекорды»: the face of who holds the group's record and «👑 Аня 1240», when anyone played it. */
 export function recordSub(rec) {
   const p = holder(rec);
-  return p ? `<span class="game-crown">👑 <span class="who">${p.who}</span> ${p.best}</span>` : '';
+  return p ? `<span class="game-crown">${avatar(p)}👑 <span class="who">${p.who}</span> ${p.best}</span>` : '';
 }
 
 /** On the result sheet: the five best of the group (a pair: the two of us), me marked; me lower than five on a row of my own. */
@@ -1343,16 +1343,27 @@ export function recordsCard(rec, { pairs = false, fresh = false } = {}) {
   return `<div class="rs-records"><h4>🏆 Рекорды ${pairs ? 'у вас' : 'группы'}</h4>${fresh ? `<p class="rec-new">👑 Новый рекорд ${pairs ? 'у вас' : 'группы'}!</p>` : ''}<ol class="lb rec-lb">${rec.top.map((p, i) => row(p, i + 1)).join('')}${below}</ol></div>`;
 }
 
-/** Faces instead of letters once the photos come: load(user_id) → Promise of a data: address or null (no photo: the letter stays). */
+/** A face per person, asked once a visit whoever shows it (the list, the countdown, the result): ask(user_id) → a data:
+ *  address or null. A person without a photo, or one the server would not show, keeps the letter. */
+export function faceCache(ask) {
+  const faces = new Map();
+  return (userId) => {
+    if (!faces.has(userId)) faces.set(userId, Promise.resolve().then(() => ask(userId)).then((src) => src || null, () => null));
+    return faces.get(userId);
+  };
+}
+
+/** Faces instead of letters once the photos come (load: faceCache). A photo seen before goes in at once: no letter blinks. */
 export function fillAvatars(root, load) {
   for (const el of root.querySelectorAll('.ava[data-ava]')) {
-    Promise.resolve(load(Number(el.dataset.ava))).then((src) => {
+    load(Number(el.dataset.ava)).then((src) => {
       if (!src || !el.isConnected) return;
       const im = new Image();
       im.alt = '';
-      im.onload = () => { el.textContent = ''; el.append(im); el.classList.add('photo'); };
+      const put = () => { el.textContent = ''; el.append(im); el.classList.add('photo'); };
       im.src = src;
-    }, () => {});
+      if (im.complete && im.naturalWidth) put(); else im.onload = put;
+    });
   }
 }
 

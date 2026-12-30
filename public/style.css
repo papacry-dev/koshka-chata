@@ -150,8 +150,9 @@ input { font: inherit; }
 .fair-cat.game-row { min-height: 60px; }
 .game-tile { display: grid; place-items: center; flex: none; width: 46px; height: 46px; border-radius: 14px; background: #fff1e6; box-shadow: 0 3px 0 #ffd9b8; font-size: 26px; line-height: 1; }
 .game-stat { color: #68677c; }
-/* «👑 Аня 1240» under a game's name: who holds the group's record (a long name gets «…», never the number) */
-.game-crown { display: flex; align-items: baseline; gap: 4px; margin-top: 1px; color: #a87400; font-size: 13px; font-weight: 800; line-height: 18px; white-space: nowrap; }
+/* «(face) 👑 Аня 1240» under a game's name: who holds the group's record (a long name gets «…», never the number) */
+.game-crown { display: flex; align-items: center; gap: 4px; margin-top: 1px; color: #a87400; font-size: 13px; font-weight: 800; line-height: 18px; white-space: nowrap; }
+.game-crown .ava { width: 18px; height: 18px; font-size: 10px; }
 .game-crown .who { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .prizes.tour-prizes { margin: 12px 0 8px; }
 .tour-prize-note { margin: 0; }

@@ -7,7 +7,7 @@ import { openDb } from '../src/db.js';
 import { Game } from '../src/game.js';
 import { config, weekKey, DAY } from '../src/config.js';
 import { GAMES, g } from '../public/shared.js';
-import { recordLine, recordSub, recordsCard, resultSheet } from '../public/games.js';
+import { recordLine, recordSub, recordsCard, resultSheet, faceCache, fillAvatars } from '../public/games.js';
 
 const weeksAgo = (n) => weekKey(Date.now() - n * 7 * DAY);
 const NAMES = ['Аня', 'Боря', 'Вика', 'Гоша', 'Даша', 'Егор', 'Жора'];
@@ -134,12 +134,35 @@ test('the countdown: the holder of the record with a face, «👑 Аня — 124
   assert.match(recordLine({ top: [{ user_id: 3, name: '', best: 10 }], me: null }), />\?<\/span>/, 'no name: «?» in the circle');
 });
 
-test('the list of games: who holds the record, small under the name', () => {
-  assert.equal(recordSub(rec()), '<span class="game-crown">👑 <span class="who">Аня</span> 1240</span>', 'the numbers as everywhere on the screen: 1240');
-  assert.match(recordSub(rec({ me: { rank: 1, user_id: 2, name: 'Аня', best: 1240 } })), /<span class="who">Ты<\/span>/);
+test('the list of games: the face of who holds the record, then «👑 Аня 1240», small under the name (the owner: «давай все с фото»)', () => {
+  assert.match(recordSub(rec()), /^<span class="game-crown"><span class="ava" data-ava="2" style="background:#[0-9a-f]{6}" aria-hidden="true">А<\/span>👑 <span class="who">Аня<\/span> 1240<\/span>$/,
+    'the numbers as everywhere on the screen: 1240');
+  assert.match(recordSub(rec({ me: { rank: 1, user_id: 2, name: 'Аня', best: 1240 } })), /data-ava="2"[^>]*>А<\/span>👑 <span class="who">Ты<\/span>/);
   assert.equal(recordSub({ top: [], me: null }), '');
   assert.equal(recordSub(undefined), '');
   assert.match(recordSub(rec({ top: [{ user_id: 9, name: '<b>x</b>', best: 5 }] })), /&lt;b&gt;x/);
+});
+
+test('faces: one request per person for the list, the countdown and the result; no photo or an error leaves the letter', async () => {
+  const asked = [];
+  const load = faceCache(async (id) => { asked.push(id); if (id === 7) throw new Error('Такого человека нет в этом чате'); return { 2: 'data:image/jpeg;base64,AAAA' }[id] || null; });
+  globalThis.Image = class { set src(v) { this.url = v; this.complete = true; this.naturalWidth = 1; } get src() { return this.url; } };
+  const face = (id) => ({ dataset: { ava: String(id) }, isConnected: true, textContent: 'А', kids: [], classList: { on: new Set(), add(c) { this.on.add(c); } }, append(x) { this.kids.push(x); } });
+  // the list: Аня holds three games, Боря one, someone who left the chat one
+  const list = [face(2), face(5), face(2), face(2), face(7)];
+  fillAvatars({ querySelectorAll: () => list }, load);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(asked, [2, 5, 7], 'Аня is asked once though she holds three records');
+  for (const i of [0, 2, 3]) assert.equal(list[i].kids[0]?.src, 'data:image/jpeg;base64,AAAA');
+  assert.ok(list[0].classList.on.has('photo') && list[0].textContent === '');
+  assert.deepEqual([list[1].kids, list[1].textContent, list[4].kids, list[4].textContent], [[], 'А', [], 'А'], 'no photo, an error: the letter stays');
+  // the countdown and the result after it: nothing asked again
+  const countdown = [face(2)];
+  fillAvatars({ querySelectorAll: () => countdown }, load);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(asked, [2, 5, 7]);
+  assert.equal(countdown[0].kids.length, 1);
+  delete globalThis.Image;
 });
 
 test('the result: up to five with a face, place and points; me marked; me below the five on a row of my own', () => {

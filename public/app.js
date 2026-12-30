@@ -1,6 +1,6 @@
 import { petSVG } from './pet.js';
 import { catSVG, poseFor, emotionFor } from './cat-live.js';
-import { runGame, STAT_LABEL, leftTime, tourStatus, rewardsLine, playerRows, resultSheet, bragText, leagueTabs, leaguePrizes, recordSub, fillAvatars } from './games.js';
+import { runGame, STAT_LABEL, leftTime, tourStatus, rewardsLine, playerRows, resultSheet, bragText, leagueTabs, leaguePrizes, recordSub, faceCache, fillAvatars } from './games.js';
 import { createClicker, clickHud, clickRow } from './clicker.js';
 import { catSfx, sound } from './sfx.js';
 import {
@@ -290,6 +290,7 @@ function render(reaction, playedItem) {
   fitTopbar();
   bind();
   clicker.sync();
+  if (S.tab === 'games' && S.tour) fillAvatars($app, faceOf); // who holds each game's record, a face before «👑 Аня 1240»
 }
 
 /** The chat name in the back button matters more than the word «Идея»: when the name is cut, 💡 stays alone.
@@ -872,19 +873,10 @@ function buyButton(pet, id, it, owned) {
 }
 
 // ------------------------------------------------------------------ data loaders
-async function loadTour() {
-  try {
-    S.tour = await api(`/api/tournament?chat=${S.chat}`);
-    for (const r of Object.values(S.tour.records || {})) if (r.top[0]) faceOf(r.top[0].user_id); // the countdown shows them at once
-    if (S.tab === 'games') render();
-  } catch (e) { toast(e.message); }
-}
-/** A face for the records (the gallery's own photo or Telegram's, /api/avatar), asked once a visit; null: the letter stays. */
-const faces = new Map();
-function faceOf(userId) {
-  if (!faces.has(userId)) faces.set(userId, api(`/api/avatar?chat=${S.chat}&user=${userId}`).then((r) => r.src || null, () => null));
-  return faces.get(userId);
-}
+async function loadTour() { try { S.tour = await api(`/api/tournament?chat=${S.chat}`); if (S.tab === 'games') render(); } catch (e) { toast(e.message); } }
+/** Faces in the records (the gallery's own photo or Telegram's, /api/avatar): the list, the countdown and the result share them,
+ *  one request per person; the list asks first, so the countdown has them at once. */
+const faceOf = faceCache((userId) => api(`/api/avatar?chat=${S.chat}&user=${userId}`).then((r) => r.src));
 async function loadFair() { try { S.fair = await api(`/api/fair?chat=${S.chat}`); if (S.tab === 'fair') render(); } catch (e) { toast(e.message); } }
 async function loadPair() {
   S.pair = false;
