@@ -340,9 +340,13 @@ export const CARE_KINDS = ['warm', 'feed', 'play', 'pet', 'litter', 'heal', 'wan
 // «На двоих» (владелец 30.12): тап, золотая лапка и забота дают кошке пары во столько раз больше мурр. Моторчик как у всех,
 // шкала уровней одна (переезд между парой и группой ничего не ломает), личный счёт людей не умножается (src/clicker.js).
 export const PAIR_PURRS = 2;
-// 30 levels by every purr the chat's cat ever got (clicker.total). The owner's scale (28–29.12): the average cat of 29.12
-// (31 565 purrs) stands at level 1.75, and each next level needs ×1.15 more purrs than the one before (three significant
-// digits). Nobody went down: a cat keeps the level it had on the old 10-level scale until this one catches up (clicker.floor).
+// 30 levels by every purr the chat's cat ever got (clicker.total). The owner's scale (28–29.12, the numbers below): the average
+// cat of 29.12 (31 565 purrs) stood at level 1.75, and each next level needs ×1.15 more purrs than the one before (three
+// significant digits). Nobody went down: a cat keeps the level it had on the old 10-level scale until this one catches up
+// (clicker.floor). 31.12 the owner halved every threshold, for groups and pairs alike, «чтобы пользователи не переставали
+// играть»; the full scale may come back later together with a tap bonus for watching ads. The cats got the rewards of their
+// new levels at the next start (catchUpLevelRewards).
+export const CLICK_LEVEL_SCALE = 0.5;
 export const CLICK_LEVELS = [
   { from: 0, name: 'Присматривается' }, { from: 42100, name: 'Подставляет ушко' }, { from: 90500, name: 'Тёплый бок' },
   { from: 146000, name: 'Трётся о ноги' }, { from: 210000, name: 'Спит на клавиатуре' }, { from: 284000, name: 'Пузо не ловушка' },
@@ -354,7 +358,7 @@ export const CLICK_LEVELS = [
   { from: 5000000, name: 'Мурчит на весь квартал' }, { from: 5790000, name: 'Звезда чата' }, { from: 6700000, name: 'Мурчащий вулкан' },
   { from: 7750000, name: 'Мурчит на весь город' }, { from: 8960000, name: 'Кошачья мудрость' }, { from: 10300000, name: 'Мурчит на всю страну' },
   { from: 11900000, name: 'Пушистая вселенная' }, { from: 13800000, name: 'Мурчит на всю планету' }, { from: 15900000, name: 'Божество чата' },
-];
+].map((l) => ({ ...l, from: Math.round(l.from * CLICK_LEVEL_SCALE) }));
 /** Every new level gives the chat's cat coins; levels 3, 6 … 27 a thing nobody can buy; 10, 20 and 30 a set (clothes, hat, collar). */
 export const CLICK_REWARD_COINS = 50;
 export const CLICK_REWARDS = {
