@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import { openDb } from '../src/db.js';
 import { Game } from '../src/game.js';
 import { weekKey } from '../src/config.js';
-import { catCardSVG, cardGIF, cardText, SIZE } from '../src/share-card.js';
+import { catCardSVG, cardGIF, cardText, gameBadgeSVG, SIZE } from '../src/share-card.js';
+import { GAMES } from '../public/shared.js';
 import { petView } from '../src/scene.js';
 
 // «Похвастаться» and the exhibition's two calls used to send a bare link, and Telegram drew its big preview under it
@@ -62,4 +63,25 @@ test('the app sends the three as cards and keeps the link only for old Telegram'
   assert.match(src, /shareCare: \(\) => shareCard\('care'/);
   assert.match(src, /shareCard\('brag', \{ game, score: r\.score \}/);
   assert.match(src, /api\('\/api\/share\/card'/);
+});
+
+test('«Похвастаться» shows the game it boasts of: a badge with that game\'s prop in the corner, for every game', async (t) => {
+  const pet = petView({ status: 'alive', stage: 3, mood: 80, hunger: 80, health: 100, clean: 100, look: {}, equipped: {} });
+  for (const game of Object.keys(GAMES)) {
+    const badge = gameBadgeSVG(game);
+    assert.ok(badge && badge.includes('<circle') && /<svg x="[\d.-]+" y="[\d.-]+" width="[\d.]+" height="[\d.]+" viewBox=/.test(badge), game);
+    assert.ok(catCardSVG(pet, { game }).includes(badge), `${game}: the badge is on the card`);
+  }
+  assert.equal(gameBadgeSVG('nope'), null);
+  assert.ok(!catCardSVG(pet).includes('#ffc9a3'), 'the exhibition\'s cards have no badge');
+  const egg = catCardSVG({ ...pet, status: 'egg' }, { game: 'match3' });
+  assert.ok(egg.includes(gameBadgeSVG('match3')) && egg.includes('<svg x="-22"'), 'a kitten in its box boasts too');
+  const gif = await cardGIF({ ...pet, status: 'egg' }, { game: 'catch' });
+  if (!gif) return t.skip('no renderer here (@resvg/resvg-js is optional)');
+  assert.equal(gif.subarray(0, 6).toString(), 'GIF89a');
+});
+
+test('the server puts the game of the boast on the card', () => {
+  const src = readFileSync(new URL('../server.js', import.meta.url), 'utf8');
+  assert.match(src, /cardGIF\(petView\(pet\), \{ pair: game\.isPair\(c\), game: kind === 'brag' \? String\(body\.game\) : null \}\)/);
 });
