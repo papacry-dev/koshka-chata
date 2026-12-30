@@ -322,6 +322,37 @@ async function totals(db, ctx, scope, a, b, dnFrom, dnTo, readFrom = a) {
   return { flat, t, days, firstDay };
 }
 
+/** One day by hours (today, yesterday): read straight from the base, it is one day of rows. */
+function hoursOf(db, ctx, scope, a, b) {
+  const H = (col) => `CAST(((${col} + ${tzMs()}) % ${DAY}) / ${HOUR} AS INTEGER)`;
+  const S = scopeSql(scope);
+  const zero = () => Array(24).fill(0);
+  const people = Array.from({ length: 24 }, () => new Set());
+  const out = { players: zero(), deeds: zero(), levels: zero(), taps: zero(), golden: zero(), stars: zero(), homes: zero(), coinBuys: zero(), live: zero() };
+  const live = Array.from({ length: 24 }, () => new Set());
+  for (const r of db.prepare(`SELECT ${H('created_at')} h, kind, user_id, chat_id, COUNT(*) n FROM actions
+    WHERE created_at >= ? AND created_at < ? AND user_id != 0 ${S} GROUP BY h, kind, user_id, chat_id`).all(a, b)) {
+    people[r.h].add(ctx.user(r.user_id));
+    live[r.h].add(r.chat_id);
+    if (r.kind !== 'level') out.deeds[r.h] += r.n;
+    if (r.kind === 'buy') out.coinBuys[r.h] += r.n;
+  }
+  for (const r of db.prepare(`SELECT ${H('created_at')} h, detail FROM actions WHERE created_at >= ? AND created_at < ? AND kind = 'level' AND user_id != 0 ${S}`).all(a, b)) out.levels[r.h] += levelsIn(r.detail);
+  for (const r of db.prepare(`SELECT ${H('at')} h, name, uid, cid, SUM(n) n FROM events WHERE name IN ('open', 'taps', 'golden') AND at >= ? AND at < ? GROUP BY h, name, uid, cid`).all(a, b)) {
+    if (!ctx.cidIn(scope, r.cid)) continue;
+    if (r.name !== 'golden' && r.uid) people[r.h].add(r.uid);
+    if (r.name === 'taps') { out.taps[r.h] += r.n || 0; const chat = ctx.chatOf(r.cid); if (chat != null) live[r.h].add(chat); }
+    if (r.name === 'golden') out.golden[r.h] += r.n || 0;
+  }
+  for (const r of db.prepare(`SELECT ${H('paid_at')} h, SUM(stars) n FROM purchases WHERE status = 'paid' AND paid_at >= ? AND paid_at < ? ${S} GROUP BY h`).all(a, b)) out.stars[r.h] += r.n;
+  for (const r of db.prepare(`SELECT ${H('created_at')} h, kind, COUNT(*) n FROM chats WHERE created_at >= ? AND created_at < ? GROUP BY h, kind`).all(a, b)) {
+    if (inScope(scope, r.kind === 'pair' ? PAIR_BASE : -1)) out.homes[r.h] += r.n;
+  }
+  people.forEach((set, h) => { out.players[h] = set.size; });
+  live.forEach((set, h) => { out.live[h] = set.size; });
+  return out;
+}
+
 // ---------- what was bought ----------
 const TAB = Object.fromEntries(SHOP_TABS.map((t) => [t.kind, `${t.emoji} ${t.name}`]));
 /** name, emoji, the shop's section and price of an item id as purchases and actions keep it; unknown ids stay as they are */
@@ -433,6 +464,7 @@ async function compute(db, period, now) {
     period: { ...period, until: b, partial: b < startOf(dnTo + 1) },
     days, cur: cur.flat, prev,
     series: Object.fromEntries(Object.entries(series).map(([k, f]) => [k, days.map((_, i) => f(dnFrom + i))])),
+    hours: period.days === 1 ? hoursOf(db, ctx, scope, a, b) : null, // a day is shown by hours
     lists: {
       kinds: [...t.kinds].map(([kind, n]) => ({ kind, n })).sort((x, y) => y.n - x.n),
       games: [...t.games].map(([game, x]) => ({ game, name: GAMES[game]?.name || game, emoji: GAMES[game]?.emoji || '🎮', n: x.n, players: x.players.size, avg: Math.round(x.sum / x.n) }))
