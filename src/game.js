@@ -816,7 +816,7 @@ export class Game {
     this.db.prepare('INSERT INTO game_sessions (sid, chat_id, user_id, game, started_at) VALUES (?, ?, ?, ?, ?)')
       .run(sid, chatId, userId, game, Date.now());
     this.db.prepare('DELETE FROM game_sessions WHERE started_at < ?').run(Date.now() - DAY);
-    return { sid };
+    return { sid, records: this.gameRecords(chatId, userId, [game])[game] }; // the countdown: who holds the record here
   }
 
   finishGame(userId, sid, rawScore) {
@@ -839,6 +839,7 @@ export class Game {
       const wasIdx = before.findIndex((r) => r.chat_id === chatId);
       const prev = this.db.prepare('SELECT best FROM game_scores WHERE week = ? AND chat_id = ? AND user_id = ? AND game = ?')
         .get(week, chatId, userId, s.game);
+      const groupBest = this.db.prepare('SELECT MAX(best) AS best FROM game_scores WHERE chat_id = ? AND game = ?').get(chatId, s.game).best || 0;
       this.db.prepare(`INSERT INTO game_scores (week, chat_id, user_id, game, best, plays) VALUES (?, ?, ?, ?, ?, 1)
         ON CONFLICT(week, chat_id, user_id, game) DO UPDATE SET best = MAX(best, excluded.best), plays = plays + 1`)
         .run(week, chatId, userId, s.game, score);
@@ -873,8 +874,34 @@ export class Game {
         score, best, newRecord, rewards, league, chatRank: myRank, chats: after.length,
         chatWas: wasIdx + 1 || null, chatGain: (after[myRank - 1]?.score || 0) - (before[wasIdx]?.score || 0),
         gamesLeft: Math.max(0, REWARDED_GAMES_PER_DAY - this.usedToday(chatId, userId, 'game')),
+        // the result sheet: the group's records with this game in them; above everyone's best of all time is a new one
+        records: this.gameRecords(chatId, userId, [s.game])[s.game], groupRecord: score > groupBest,
       };
     });
+  }
+
+  /**
+   * Records of the group (or the pair) in each game, all time: every person's best over all the weeks (game_scores keeps
+   * them), the first five and the viewer's own place. On the same score who reached it in an earlier week stands higher.
+   * Zero is no record. { [game]: { top: [{ user_id, name, best }], me: { rank, user_id, name, best } | null } }
+   */
+  gameRecords(chatId, userId, games = Object.keys(GAMES)) {
+    const out = Object.fromEntries(games.map((k) => [k, { top: [], me: null }]));
+    const rows = this.db.prepare(`SELECT s.game, s.user_id, s.best, m.name FROM (
+        SELECT game, user_id, best, week, ROW_NUMBER() OVER (PARTITION BY game, user_id ORDER BY best DESC, week) AS rn
+        FROM game_scores WHERE chat_id = ? AND best > 0) s
+      LEFT JOIN members m ON m.chat_id = ? AND m.user_id = s.user_id
+      WHERE s.rn = 1 ORDER BY s.game, s.best DESC, s.week, s.user_id`).all(chatId, chatId);
+    const places = {};
+    for (const r of rows) {
+      const rec = out[r.game];
+      if (!rec) continue;
+      const rank = places[r.game] = (places[r.game] || 0) + 1;
+      const p = { user_id: r.user_id, name: r.name || 'Игрок', best: r.best };
+      if (rank <= 5) rec.top.push(p);
+      if (r.user_id === userId) rec.me = { rank, ...p };
+    }
+    return out;
   }
 
   /**
@@ -940,6 +967,7 @@ export class Game {
       },
       players: Object.values(byUser).sort((a, b) => Object.keys(GAMES).reduce((acc, k) => acc + b[k] - a[k], 0)),
       myBest: byUser[userId] || Object.fromEntries(Object.keys(GAMES).map((k) => [k, 0])),
+      records: this.gameRecords(chatId, userId), // «👑 Аня 1 240» under each game: the group's records of all time
       lastWeek,
     };
   }

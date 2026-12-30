@@ -1,4 +1,4 @@
-// Canvas mini-games. runGame(name, {color, onEnd(score)}) shows a fullscreen overlay.
+// Canvas mini-games. runGame(name, {color, pet, records, avatar, onEnd(score)}) shows a fullscreen overlay.
 // At the end: the «Игры» screen pieces (tournament card, records, rules card, result sheet) as pure functions for app.js.
 
 import { catHeadSVG } from './pet.js';
@@ -65,10 +65,11 @@ export function runGame(name, opts) {
     setTimeout(() => { cleanup(); opts.onEnd?.(score); }, 1100);
   };
 
-  // countdown then start; the rules card stays for the whole 3-2-1
+  // countdown then start; the rules card stays for the whole 3-2-1, over it who holds the group's record (opts.records)
   let n = 3;
   center.classList.add('intro');
-  center.innerHTML = `<div class="countdown">${n}</div>${rulesCard(GAMES[name])}`;
+  center.innerHTML = `<div class="countdown">${n}</div>${recordLine(opts.records)}${rulesCard(GAMES[name])}`;
+  if (opts.avatar) fillAvatars(center, opts.avatar);
   const draw0 = { match3: match3Game, catch: catchGame, power: powerGame, laser: laserGame, mice: miceGame, memory: memoryGame }[name] || catchGame;
   const face = opts.pet ? makeFace(opts.pet) : null;
   const game = draw0({ ctx, get W() { return W; }, get H() { return H; }, color: opts.color, face, hudL, hudR, finish, isStopped: () => stopped, canvas });
@@ -1310,6 +1311,53 @@ export function rulesCard(def) {
   return `<div class="game-rules"><div class="items">${def.rules.map(item).join('')}</div><p class="how">👆 ${def.how}</p></div>`;
 }
 
+// Records of the group in each game, all time (src/game.js gameRecords): { top: up to five { user_id, name, best }, me: my
+// place or null }. A person is a round face: the first letter on a colour (the gallery's) until the photo comes (fillAvatars).
+const AVA_BG = ['#ff7aa8', '#6aa8ff', '#ffb444', '#9b7bff', '#4cc38a', '#ff8a5c'];
+/** «1 240»: thousands apart, never broken over two lines. */
+const num = (n) => String(Math.floor(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+function avatar(p) {
+  const ch = ([...String(p.name || '').trim()][0] || '?').toUpperCase();
+  return `<span class="ava" data-ava="${p.user_id}" style="background:${AVA_BG[Math.abs(p.user_id) % AVA_BG.length]}" aria-hidden="true">${esc(ch)}</span>`;
+}
+const holder = (rec) => { const p = rec?.top?.[0]; return p && { ...p, who: rec.me?.user_id === p.user_id ? 'Ты' : esc(p.name) }; };
+
+/** Over the rules on the countdown, one line: who holds the record here, and mine when it is not me. */
+export function recordLine(rec) {
+  const p = holder(rec);
+  if (!p) return '';
+  const mine = rec.me && rec.me.rank > 1 ? `<span class="mine">у тебя ${num(rec.me.best)}</span>` : '';
+  return `<div class="game-record">${avatar(p)}<span class="who">👑 ${p.who}</span><b>— ${num(p.best)}</b>${mine}</div>`;
+}
+
+/** Under a game's name in «Мои рекорды»: who holds the group's record, when anyone played it. */
+export function recordSub(rec) {
+  const p = holder(rec);
+  return p ? `<span class="game-crown">👑 <span class="who">${p.who}</span> ${num(p.best)}</span>` : '';
+}
+
+/** On the result sheet: the five best of the group (a pair: the two of us), me marked; me lower than five on a row of my own. */
+export function recordsCard(rec, { pairs = false, fresh = false } = {}) {
+  if (!rec?.top?.length) return '';
+  const meId = rec.me?.user_id;
+  const row = (p, rank, cls = p.user_id === meId ? 'me' : '') => `<li${cls ? ` class="${cls}"` : ''}><span class="pos">${rank === 1 ? '👑' : rank}</span>${avatar(p)}<span class="name">${esc(p.name)}</span><span class="sc">${num(p.best)}</span></li>`;
+  const below = rec.me && rec.me.rank > rec.top.length ? row(rec.me, rec.me.rank, 'me below') : '';
+  return `<div class="rs-records"><h4>🏆 Рекорды ${pairs ? 'у вас' : 'группы'}</h4>${fresh ? `<p class="rec-new">👑 Новый рекорд ${pairs ? 'у вас' : 'группы'}!</p>` : ''}<ol class="lb rec-lb">${rec.top.map((p, i) => row(p, i + 1)).join('')}${below}</ol></div>`;
+}
+
+/** Faces instead of letters once the photos come: load(user_id) → Promise of a data: address or null (no photo: the letter stays). */
+export function fillAvatars(root, load) {
+  for (const el of root.querySelectorAll('.ava[data-ava]')) {
+    Promise.resolve(load(Number(el.dataset.ava))).then((src) => {
+      if (!src || !el.isConnected) return;
+      const im = new Image();
+      im.alt = '';
+      im.onload = () => { el.textContent = ''; el.append(im); el.classList.add('photo'); };
+      im.src = src;
+    }, () => {});
+  }
+}
+
 /** Coin steps of one game as this cat is paid (src/game.js: a playful cat +50%): the reached step and the next one. */
 export function coinLadder(score, mult = 1) {
   const steps = GAME_COIN_STEPS.map((s) => ({ ...s, coins: Math.round(s.coins * mult) }));
@@ -1329,7 +1377,7 @@ export function chatLine(r) {
   return `${pairs ? 'Паре' : 'Чату'} <b>+${r.chatGain}</b> · <b>${r.chatRank}-е</b> ${ofLeague(r.chats, pairs)}${up}`;
 }
 
-/** The result sheet: score, record, coin steps (got filled, next dashed), rewards, the chat, games with a reward left. */
+/** The result sheet: score, record, coin steps (got filled, next dashed), rewards, the chat, the group's records, games with a reward left. */
 export function resultSheet(r, name, { left = 0, pet = {} } = {}) {
   const def = GAMES[name], rw = r.rewards;
   const { steps, at, next } = coinLadder(r.score, pet.traits?.includes('playful') ? TRAIT_PERKS.playfulGames : 1);
@@ -1347,6 +1395,7 @@ export function resultSheet(r, name, { left = 0, pet = {} } = {}) {
     ${rw ? `<div class="coin-steps">${steps.map(tile).join('')}</div><p class="coin-next">${next ? `ещё ${next.score - r.score} ${points(next.score - r.score)} — и 🪙 ${next.coins} за игру` : 'высшая ступень 🎉'}</p><div class="rewards">${chips}</div>` : ''}
     ${egg ? `<p class="muted center">Очки пошли в турнир ${isPairs(r) ? 'пар' : 'чатов'}. Монеты и опыт начнутся, когда котёнка приютят 🐾</p>` : ''}
     ${chat ? `<p class="rs-chat">${chat}</p>` : ''}
+    ${recordsCard(r.records, { pairs: isPairs(r), fresh: r.groupRecord })}
     ${egg ? '' : `<p class="rs-left">${rewardDots(left)}${left > 0 ? `с наградой ещё ${left} из ${REWARDED_GAMES_PER_DAY}` : 'награды завтра'}</p>`}
     <div class="row rs-btns"><button class="btn" data-x="again">🔁 Ещё раз</button><button class="btn secondary" data-x="share">📣 Похвастаться</button></div>`;
 }

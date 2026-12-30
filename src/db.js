@@ -118,6 +118,7 @@ export function openDb(file = config.dbPath) {
       plays INTEGER NOT NULL DEFAULT 0,
       PRIMARY KEY (week, chat_id, user_id, game)
     );
+    CREATE INDEX IF NOT EXISTS game_scores_chat ON game_scores(chat_id, game); -- the group's records of all time (gameRecords)
 
     CREATE TABLE IF NOT EXISTS week_results (
       week TEXT NOT NULL,
