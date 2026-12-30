@@ -150,6 +150,9 @@ input { font: inherit; }
 .fair-cat.game-row { min-height: 60px; }
 .game-tile { display: grid; place-items: center; flex: none; width: 46px; height: 46px; border-radius: 14px; background: #fff1e6; box-shadow: 0 3px 0 #ffd9b8; font-size: 26px; line-height: 1; }
 .game-stat { color: #68677c; }
+/* «👑 Аня 1240» under a game's name: who holds the group's record (a long name gets «…», never the number) */
+.game-crown { display: flex; align-items: baseline; gap: 4px; margin-top: 1px; color: #a87400; font-size: 13px; font-weight: 800; line-height: 18px; white-space: nowrap; }
+.game-crown .who { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .prizes.tour-prizes { margin: 12px 0 8px; }
 .tour-prize-note { margin: 0; }
 .tour-prize-note span { white-space: nowrap; } /* a narrow phone breaks the line at «·», not inside a phrase */
@@ -355,6 +358,15 @@ input { font: inherit; }
 .rs-btns { flex-wrap: wrap; }
 .rs-btns .btn { flex: 1 1 140px; padding-inline: 12px; white-space: nowrap; }
 .rs-rec .nw { white-space: nowrap; } /* «недели · +10 🪙» moves to the next line whole */
+/* the group's records under the buttons */
+.rs-records { margin: 16px 0 0; }
+.rs-records h4 { margin: 0 0 6px; text-align: center; font-size: 15px; font-weight: 900; }
+.rec-new { margin: 0 0 6px; padding: 4px 10px; border-radius: 12px; background: linear-gradient(#fff6d6, #ffe39a); box-shadow: 0 3px 0 #efc04f; color: #8a6100; text-align: center; font-weight: 900; }
+.rec-lb li { gap: 8px; padding: 2px 10px; min-height: 32px; }
+.rec-lb .ava { width: 26px; height: 26px; font-size: 13px; }
+.rec-lb .pos { width: 22px; flex: none; }
+.rec-lb .sc { flex: none; font-variant-numeric: tabular-nums; }
+.rec-lb li.below { margin-top: 6px; } /* me lower than the five */
 @media (max-width: 359px) {
   /* 320 px: the two buttons stack; a little less air keeps both of them on a short screen */
   .result-big { margin: 0; font-size: 46px; }
@@ -392,6 +404,16 @@ input { font: inherit; }
 .game-rules .how { margin: 10px 0 0; color: #5f6178; font-size: 15px; font-weight: 800; }
 @media (max-width: 359px) { .game-rules { max-width: calc(100% - 16px); padding: 10px; } .game-rules .items { gap: 6px; } .game-rules .items span { padding: 5px 8px; font-size: 19px; } .game-rules b { font-size: 15px; } .game-rules .how { font-size: 14px; } }
 @media (prefers-reduced-motion: reduce) { .countdown, .game-hud .hurry { animation: none; } }
+/* a person in the records: a round face, the first letter until the photo comes */
+.ava { display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; overflow: hidden; color: #fff; font-size: 14px; font-weight: 900; line-height: 1; }
+.ava img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* the countdown: over the rules, one line, who holds the group's record and mine */
+.game-record { display: flex; align-items: center; gap: 8px; max-width: calc(100% - 32px); padding: 5px 16px 5px 5px; border-radius: 99px; background: #fff; box-shadow: 0 4px 0 #f0e6da, 0 10px 24px rgba(120, 70, 30, .1); color: #2b2d42; font-size: 17px; font-weight: 800; line-height: 1.2; white-space: nowrap; }
+.game-record .ava { width: 34px; height: 34px; font-size: 16px; }
+.game-record .who { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.game-record b { flex: none; margin-left: -3px; font-weight: 900; } /* «Аня — 1240»: a space's width, not the gap's */
+.game-record .mine { flex: none; padding-left: 8px; border-left: 2px solid #efe6dc; color: #68677c; font-size: 14px; }
+@media (max-width: 359px) { .game-record { max-width: calc(100% - 16px); gap: 6px; padding-right: 12px; font-size: 15px; } .game-record .ava { width: 30px; height: 30px; } .game-record .mine { padding-left: 6px; font-size: 13px; } }
 .game-over { font-size: 32px; font-weight: 900; display: flex; flex-direction: column; align-items: center; background: #fff; padding: 20px 40px; border-radius: 24px; box-shadow: 0 10px 40px rgba(0,0,0,.15); animation: pop .4s; }
 .game-over b { font-size: 64px; color: var(--primary-2); }
 @keyframes pop { from { transform: scale(.3); opacity: 0; } 60% { transform: scale(1.15); } to { transform: scale(1); opacity: 1; } }

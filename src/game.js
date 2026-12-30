@@ -967,7 +967,7 @@ export class Game {
       },
       players: Object.values(byUser).sort((a, b) => Object.keys(GAMES).reduce((acc, k) => acc + b[k] - a[k], 0)),
       myBest: byUser[userId] || Object.fromEntries(Object.keys(GAMES).map((k) => [k, 0])),
-      records: this.gameRecords(chatId, userId), // «👑 Аня 1 240» under each game: the group's records of all time
+      records: this.gameRecords(chatId, userId), // «👑 Аня 1240» under each game: the group's records of all time
       lastWeek,
     };
   }

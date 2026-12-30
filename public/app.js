@@ -1,6 +1,6 @@
 import { petSVG } from './pet.js';
 import { catSVG, poseFor, emotionFor } from './cat-live.js';
-import { runGame, STAT_LABEL, leftTime, tourStatus, rewardsLine, playerRows, resultSheet, bragText, leagueTabs, leaguePrizes } from './games.js';
+import { runGame, STAT_LABEL, leftTime, tourStatus, rewardsLine, playerRows, resultSheet, bragText, leagueTabs, leaguePrizes, recordSub, fillAvatars } from './games.js';
 import { createClicker, clickHud, clickRow } from './clicker.js';
 import { catSfx, sound } from './sfx.js';
 import {
@@ -685,7 +685,7 @@ function gamesTab() {
     <div class="games-bonus">${rewardsLine(S.state.me.limits.games)}</div>
     ${open.map(([k, x]) => `<button class="fair-cat game-row" data-a="play" data-v="${k}">
       <span class="game-tile" aria-hidden="true">${x.emoji}</span>
-      <span class="info"><span class="nm">${x.name}</span><span class="go">Играть ›<span class="game-stat">${STAT_LABEL[x.stat]}</span></span></span>
+      <span class="info"><span class="nm">${x.name}</span>${recordSub(t.records?.[k])}<span class="go">Играть ›<span class="game-stat">${STAT_LABEL[x.stat]}</span></span></span>
       <span class="pts"><b>${t.myBest[k] || 0}</b></span>
     </button>`).join('')}
   </div>
@@ -872,7 +872,19 @@ function buyButton(pet, id, it, owned) {
 }
 
 // ------------------------------------------------------------------ data loaders
-async function loadTour() { try { S.tour = await api(`/api/tournament?chat=${S.chat}`); if (S.tab === 'games') render(); } catch (e) { toast(e.message); } }
+async function loadTour() {
+  try {
+    S.tour = await api(`/api/tournament?chat=${S.chat}`);
+    for (const r of Object.values(S.tour.records || {})) if (r.top[0]) faceOf(r.top[0].user_id); // the countdown shows them at once
+    if (S.tab === 'games') render();
+  } catch (e) { toast(e.message); }
+}
+/** A face for the records (the gallery's own photo or Telegram's, /api/avatar), asked once a visit; null: the letter stays. */
+const faces = new Map();
+function faceOf(userId) {
+  if (!faces.has(userId)) faces.set(userId, api(`/api/avatar?chat=${S.chat}&user=${userId}`).then((r) => r.src || null, () => null));
+  return faces.get(userId);
+}
 async function loadFair() { try { S.fair = await api(`/api/fair?chat=${S.chat}`); if (S.tab === 'fair') render(); } catch (e) { toast(e.message); } }
 async function loadPair() {
   S.pair = false;
@@ -1217,16 +1229,19 @@ async function doAct(kind, item) {
 
 async function startGame(game) {
   if (S.busy) return;
-  let sid;
-  try { ({ sid } = await api('/api/game/start', { chat: S.chat, game })); } catch (e) { toast(e.message); return; }
+  let sid, records;
+  try { ({ sid, records } = await api('/api/game/start', { chat: S.chat, game })); } catch (e) { toast(e.message); return; }
   runGame(game, {
     color: S.state.pet.look.fur,
     pet: S.state.pet,
+    records, // «👑 Аня — 1240» over the rules
+    avatar: faceOf,
     onEnd: async (score) => {
       if (score === null) return;
       try {
         const r = await api('/api/game/finish', { sid, score });
         openSheet(resultSheet(r, game, { left: r.gamesLeft ?? Math.max(0, S.state.me.limits.games - 1), pet: S.state.pet }), (el) => {
+          fillAvatars(el, faceOf);
           el.querySelector('[data-x=again]').onclick = () => { closeSheet(); startGame(game); };
           el.querySelector('[data-x=share]').onclick = () => shareCard('brag', { game, score: r.score }, bragText(r, game, S.state.chat?.title));
         });

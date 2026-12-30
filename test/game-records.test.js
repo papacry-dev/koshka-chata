@@ -9,7 +9,6 @@ import { config, weekKey, DAY } from '../src/config.js';
 import { GAMES, g } from '../public/shared.js';
 import { recordLine, recordSub, recordsCard, resultSheet } from '../public/games.js';
 
-const NB = ' ';
 const weeksAgo = (n) => weekKey(Date.now() - n * 7 * DAY);
 const NAMES = ['Аня', 'Боря', 'Вика', 'Гоша', 'Даша', 'Егор', 'Жора'];
 
@@ -119,14 +118,14 @@ const rec = (over) => ({
 });
 const both = (html) => ['m', 'f'].map((sex) => g(sex, html));
 
-test('the countdown: the holder of the record with a face, «👑 Аня — 1 240», mine when I am not first', () => {
+test('the countdown: the holder of the record with a face, «👑 Аня — 1240», mine when I am not first', () => {
   const line = recordLine(rec());
   assert.match(line, /^<div class="game-record">/);
   assert.match(line, /<span class="ava" data-ava="2" style="background:#[0-9a-f]{6}" aria-hidden="true">А<\/span>/);
-  assert.match(line, new RegExp(`👑 Аня</span><b>— 1${NB}240</b>`));
+  assert.match(line, /👑 Аня<\/span><b>— 1240<\/b>/);
   assert.match(line, /<span class="mine">у тебя 540<\/span>/);
   const mine = recordLine(rec({ me: { rank: 1, user_id: 2, name: 'Аня', best: 1240 } }));
-  assert.match(mine, new RegExp(`👑 Ты</span><b>— 1${NB}240</b>`));
+  assert.match(mine, /👑 Ты<\/span><b>— 1240<\/b>/);
   assert.doesNotMatch(mine, /у тебя/);
   assert.doesNotMatch(recordLine(rec({ me: null })), /у тебя/, 'never played: only the holder');
   assert.equal(recordLine({ top: [], me: null }), '');
@@ -136,7 +135,7 @@ test('the countdown: the holder of the record with a face, «👑 Аня — 1 2
 });
 
 test('the list of games: who holds the record, small under the name', () => {
-  assert.equal(recordSub(rec()), `<span class="game-crown">👑 <span class="who">Аня</span> ${'1' + NB + '240'}</span>`);
+  assert.equal(recordSub(rec()), '<span class="game-crown">👑 <span class="who">Аня</span> 1240</span>', 'the numbers as everywhere on the screen: 1240');
   assert.match(recordSub(rec({ me: { rank: 1, user_id: 2, name: 'Аня', best: 1240 } })), /<span class="who">Ты<\/span>/);
   assert.equal(recordSub({ top: [], me: null }), '');
   assert.equal(recordSub(undefined), '');
@@ -147,7 +146,7 @@ test('the result: up to five with a face, place and points; me marked; me below 
   const card = recordsCard(rec());
   assert.match(card, /<h4>🏆 Рекорды группы<\/h4>/);
   assert.equal(card.match(/<li/g).length, 5);
-  assert.match(card, new RegExp(`<li><span class="pos">👑</span><span class="ava" data-ava="2"[^>]*>А</span><span class="name">Аня</span><span class="sc">1${NB}240</span></li>`));
+  assert.match(card, /<li><span class="pos">👑<\/span><span class="ava" data-ava="2"[^>]*>А<\/span><span class="name">Аня<\/span><span class="sc">1240<\/span><\/li>/);
   assert.match(card, /<li class="me"><span class="pos">3<\/span><span class="ava" data-ava="1"[^>]*>В<\/span><span class="name">Вика<\/span><span class="sc">540<\/span><\/li>/);
   assert.match(card, /&lt;b&gt;Даша&lt;\/b&gt;/);
   assert.doesNotMatch(card, /Новый рекорд/);
@@ -171,9 +170,9 @@ test('the result: a new record of the group is said; a pair has no group', () =>
 const alive = { status: 'alive', traits: [] };
 const done = (over) => ({ score: 540, best: 610, newRecord: false, rewards: { coins: 10, xp: 16, stat: 'agility', gain: 0.53, mood: 8, next: 600 }, chatRank: 4, chats: 9, chatWas: 4, chatGain: 0, ...over });
 
-test('the result sheet shows the records card between the chat line and the buttons', () => {
+test('the result sheet shows the records card under the buttons: a short screen keeps both buttons in sight', () => {
   const h = resultSheet(done({ records: rec(), groupRecord: false }), 'catch', { left: 4, pet: alive });
-  assert.match(h, /<p class="rs-chat">[^]*<div class="rs-records">[^]*<p class="rs-left">[^]*data-x="again"/);
+  assert.match(h, /<p class="rs-chat">[^]*<p class="rs-left">[^]*data-x="share"[^]*<\/div>\s*<div class="rs-records">/);
   assert.doesNotMatch(resultSheet(done(), 'catch', { left: 4, pet: alive }), /rs-records/, 'no records: no card');
   const pair = resultSheet(done({ league: 'pairs', records: rec(), groupRecord: true }), 'catch', { left: 4, pet: alive });
   assert.match(pair, /Рекорды у вас/);
