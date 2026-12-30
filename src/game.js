@@ -18,6 +18,7 @@ import { installClicker } from './clicker.js';
 import { installGallery } from './gallery.js';
 import { petView } from './scene.js';
 import { v3Item, v3OnSale, coveredSlots, fitsGender } from './wardrobe-v3.js';
+import { installGifts } from './gifts.js';
 
 /** Old shop items, then the V3 wardrobe (its ids never clash with ITEMS). */
 const itemOf = (id) => (Object.hasOwn(ITEMS, id) ? ITEMS[id] : v3Item(id));
@@ -69,16 +70,17 @@ export class Game {
     // plain: one line of text without the cat's picture.
     // Every post leaves the chat POST_HOURS later (removeOldPosts): the base remembers where it lies, a pair's copies
     // in each private chat, so a restart of the server forgets nothing.
-    const posted = (chatId, onSent) => (messageId, sentChat, ...rest) => {
+    // keepHours: a post that waits for something longer (the owner's gift waits to be opened, src/gifts.js)
+    const posted = (chatId, onSent, hours = POST_HOURS) => (messageId, sentChat, ...rest) => {
       this.db.prepare('INSERT OR IGNORE INTO posts (chat_id, message_id, remove_at) VALUES (?, ?, ?)')
-        .run(sentChat ?? chatId, messageId, Date.now() + POST_HOURS * HOUR);
+        .run(sentChat ?? chatId, messageId, Date.now() + hours * HOUR);
       onSent?.(messageId, sentChat, ...rest);
     };
     this.notify = (chatId, text, opts = {}) => {
       const kind = opts.kind ?? (opts.replyTo ? 'always' : 'extra');
       if (kind !== 'always' && !this.takePost(chatId, kind)) return false;
       const t = voice.fit(g(opts.gender ?? genderOf(chatId), text));
-      const out = { ...picture(chatId, opts), onSent: posted(chatId, opts.onSent) };
+      const out = { ...picture(chatId, opts), onSent: posted(chatId, opts.onSent, opts.keepHours) };
       // a pair has no group chat: every message goes to both people privately
       if (isPairId(chatId)) for (const u of pairMembers(chatId)) notify(u, t, { ...out, replyTo: undefined, linkChat: chatId });
       else notify(chatId, t, out);
@@ -128,7 +130,7 @@ export class Game {
   migrateChat(oldId, newId) {
     tx(this.db, () => {
       if (this.getChat(newId)) this.db.prepare('DELETE FROM chats WHERE chat_id = ?').run(newId);
-      for (const t of ['chats', 'members', 'pets', 'actions', 'game_sessions', 'game_scores', 'week_results', 'fair_entries', 'fair_results', 'wants', 'purchases', 'clicker_users']) {
+      for (const t of ['chats', 'members', 'pets', 'actions', 'game_sessions', 'game_scores', 'week_results', 'fair_entries', 'fair_results', 'wants', 'purchases', 'clicker_users', 'gifts']) {
         this.db.prepare(`UPDATE OR IGNORE ${t} SET chat_id = ? WHERE chat_id = ?`).run(newId, oldId);
       }
       // posts: the ids are the old group's, in the new chat they would be other people's messages. Forget them
@@ -691,6 +693,7 @@ export class Game {
   /** Can this item be bought right now (permanent things only once)? */
   checkBuyable(pet, itemId, currency) {
     const item = itemOf(itemId);
+    if (item?.gift) fail('🎁 Это подарок, его не купить'); // the owner's New Year gift (src/gifts.js)
     if (!item || !item.price) fail('Это не продаётся');
     if (rewardLevel(itemId)) fail(`Это награда за ${rewardLevel(itemId)}-й уровень тапов — её не купить`);
     if (item.originPack === 'wardrobe-v2') {
@@ -1272,6 +1275,7 @@ export class Game {
         out.history = this.petHistory(pet, userId);
         out.move = this.moveCheck(pet, userId, now);
         out.clicker = this.clickerView(pet, chatId, userId, now);
+        out.gift = this.giftView(pet, userId, now); // a box from the author waits here (src/gifts.js)
       }
     }
     return out;
@@ -1360,3 +1364,4 @@ installAge(Game);
 installPairs(Game);
 installClicker(Game);
 installGallery(Game);
+installGifts(Game, { postHours: POST_HOURS });

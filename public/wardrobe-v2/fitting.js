@@ -2,9 +2,20 @@
    and what the bottom shows. shop.js draws it; test/wardrobe-fitting.test.js checks it. */
 import { g } from '../shared.js';
 import { visibleGear } from './render.js';
+import { atelierItems, atelierItem } from './atelier.js';
 
-/** The catalogue's sections as a row of tabs, like the shop's: an emoji and a short word (ids as in preview-data.js). */
+/** «Зимнее ателье» as cards of the fitting room (the shape of preview-data.js `choices`): one card per set, Stars only;
+ *  a gift set has no price, it is given (src/gifts.js), never sold. The server checks all of it again. */
+export const ATELIER_CHOICES = atelierItems.map((x) => ({
+  id: x.id, slot: 'body', model: x.id, section: x.section, gender: x.gender, name: x.name,
+  price: x.price, currency: x.currency, gift: x.gift, parts: x.parts, atelier: true,
+}));
+
+/** The catalogue's sections as a row of tabs, like the shop's: an emoji and a short word (ids as in preview-data.js).
+ *  The New Year sets come first: the fitting room opens on them. */
 export const SECTIONS = [
+  { id: 'winter', emoji: '🎄', name: 'Новый год' },
+  { id: 'jewels', emoji: '💎', name: 'Драгоценная коллекция' },
   { id: 'hats', emoji: '🎩', name: 'Шапки' },
   { id: 'clothes', emoji: '👕', name: 'Одежда' },
   { id: 'costumes', emoji: '🎭', name: 'Костюмы' },
@@ -28,11 +39,12 @@ export function fittingTabs(catalog, { has, equipped = {} }) {
 }
 
 /** The word on a card instead of the price, or null to show the price. ids: the colours the card stands for;
- *  on: what the pet wears; cart: the basket; mine(id): bought; toy: a toy, not sold yet. */
-export function cardTag(ids, { on = [], cart = [], mine = () => false, toy = false, gender } = {}) {
+ *  on: what the pet wears; cart: the basket; mine(id): bought; toy: a toy, not sold yet; gift: a gift set, not sold. */
+export function cardTag(ids, { on = [], cart = [], mine = () => false, toy = false, gift = false, gender } = {}) {
   if (ids.some((id) => on.includes(id))) return { kind: 'on', text: g(gender, 'на {нём|ней}') };
   if (ids.some((id) => cart.includes(id))) return { kind: 'cart', text: 'в 🛒' };
   if (ids.some((id) => mine(id))) return { kind: 'my', text: '✓ моё' };
+  if (gift) return { kind: 'gift', text: '🎁 Подарок' };
   return toy ? { kind: 'soon', text: 'скоро' } : null;
 }
 
@@ -53,7 +65,9 @@ const hiddenSlots = (eq) => { const shown = visibleGear(eq); return Object.keys(
 export function tryOn(view, x) {
   if (x.slot === 'toy') return { ...view, toy: x, picked: x, showCart: false, note: '' };
   let { eq, under } = view, note = '';
-  if (x.slot === 'body' && x.section === 'costumes' && !String(eq.body || '').startsWith('costumes_')) under = eq.body ?? null;
+  // a costume or an atelier set goes over the shirt: the shirt is remembered and comes back when it comes off
+  const suit = (id) => String(id || '').startsWith('costumes_') || !!atelierItem(id);
+  if (x.slot === 'body' && (x.section === 'costumes' || x.atelier) && !suit(eq.body)) under = eq.body ?? null;
   if (x.slot === 'body' && x.section === 'clothes') under = null;
   const next = { ...eq, [x.slot]: x.id };
   if (visibleGear(next)[x.slot] !== x.id) { // a costume covers this place: off with it while trying

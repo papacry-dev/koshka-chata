@@ -1,4 +1,5 @@
 import { visibleGear, piece, isDressed, gearScale, frontGear, tailoring, sleeve, stitchSleeve, v2Key, wrapCollar, hatSize } from './wardrobe-v2/render.js';
+import { atelierItem } from './wardrobe-v2/atelier.js';
 // The live cat has no dependency on the room or the DOM until mountCat().
 import { BREEDS, LOOK } from './shared.js';
 import { moveFrame, planReturn, rootStyle, STEPS } from './cat-moves.js';
@@ -81,7 +82,7 @@ function model(pet) {
   const width = age.width * (branch === 'sweet' ? 1.22 : branch === 'sport' ? .89 : 1);
   const p = { ...palette(l), bare: pet.breed === 'sphynx', branch, wise: stage === 4,
     eyes: age.eyes, leg: age.leg, legW: age.legW, paw: age.paw, tail: age.tail };
-  return { l, p, equipped, scale, head, height, width, wardrobe: isDressed(equipped), cut: tailoring(equipped.body,width), fittedNeck: !!v2Key(equipped.neck,'neck') };
+  return { l, p, equipped, scale, head, height, width, wardrobe: isDressed(equipped), cut: tailoring(equipped.body,width), fittedNeck: !!v2Key(equipped.neck,'neck') || !!atelierItem(equipped.body) };
 }
 
 function mix(a,b,t) {
@@ -381,7 +382,7 @@ function face(l,p,equipped,size) {
       <g data-part="emoface">@EMOFACE@</g>
     </g>
     <g data-part="emohead">@EMOHEAD@</g>
-    ${fitted ? '' : `<g data-part="neck">${neckItem(equipped.neck) + piece(equipped,'chest',l,p)}</g>`}
+    ${fitted ? '' : `<g data-part="neck">${(neckItem(equipped.neck) || piece(equipped,'neck',l,p)) + piece(equipped,'chest',l,p)}</g>`}
     ${headItem(equipped.head, hatSize(size)) || piece(equipped,'head',l,{ ...p, hat: hatSize(size) })}
     <path class="cat-hit" d="${outline} M-100 -18L-100 -128L-24 -81H24L100 -128V-18Z" fill-rule="nonzero" fill="transparent"/>
   </g>`;
@@ -665,7 +666,10 @@ function draw(cat, weight, motion, set) {
     // Lying down, the bag moves from the flank onto the back: right of the head,
     // over the body and never past the rump. See BACK_REST.
     const rest=side*(1-BACK_REST.shrink*low);
-    tr('wdBack',pose(dx-5+BACK_REST.x*side*low,dy+(BACK_REST.y*low-9*sleep)*height,turn,rest,bodyScale*(1-BACK_REST.shrink*low)));
+    // An atelier set: its stones glint, and its train or wings turn with the body instead of riding on the back.
+    if (cat.cut?.atelier?.premium) set('atGleam','opacity',String(number(.66+.34*f*sin(t*3.15))));
+    if (cat.cut?.atelier) tr('wdBack',pose(dx,dy,turn,clamp(span,.94,1.04),Math.min(1.025,bodyScale)));
+    else tr('wdBack',pose(dx-5+BACK_REST.x*side*low,dy+(BACK_REST.y*low-9*sleep)*height,turn,rest,bodyScale*(1-BACK_REST.shrink*low)));
     tr('wdPack',pose(dx,dy,turn,side,bodyScale));
     show('wdPack',low<.44);
     tr('wdLeash',pose(dx,dy,turn,Math.min(span,1.22),bodyScale));

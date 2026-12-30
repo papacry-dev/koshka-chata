@@ -293,8 +293,30 @@ function render(reaction, playedItem) {
   fitTopbar();
   bind();
   clicker.sync();
+  maybeGift();
   // faces as they are seen: who holds each game's record (before «👑 Аня 1240») and the opened game's five; a closed one waits
   if (S.tab === 'games' && S.tour) for (const el of $app.querySelectorAll('.game-crown, .game-item.open .game-panel')) fillAvatars(el, faceOf);
+}
+
+/** A box from the author waits in this home (state.gift, src/gifts.js): the overlay of public/gift.js, once per visit.
+ *  The first one to tap it opens it for the cat; anyone later sees what was inside and who opened it, once. */
+let giftShown = null;
+function maybeGift() {
+  const gift = S.state?.gift, pet = S.state?.pet;
+  if (!gift || pet?.status !== 'alive' || !S.chat) return;
+  const key = `${S.chat}:${pet.id}:${gift.campaign}`;
+  if (giftShown === key) return;
+  giftShown = key;
+  const chat = S.chat;
+  import('./gift.js').then(({ showGift }) => {
+    if (S.chat !== chat || S.state?.pet?.id !== pet.id) return;
+    showGift({
+      gift, pet: petData(pet), toast, sfx: () => { catSfx.gift(); hapticN('success'); },
+      open: async () => { const r = await api('/api/gift/open', { chat }); S.state = r.state; return r; },
+      wear: async (id) => { S.state = await api('/api/equip', { chat, item: id, on: true }); toast('Надето 👗'); },
+      close: () => { if (S.chat === chat) render(); },
+    });
+  }).catch((e) => console.warn('gift', e));
 }
 
 /** The chat name in the back button matters more than the word «Идея»: when the name is cut, 💡 stays alone.
@@ -535,6 +557,7 @@ const FEED_TEXT = {
   game: (d) => { const [g, s] = (d || '').split(':'); return `${GAMES[g]?.emoji || '🎮'} набрал(а) ${s}`; },
   buy: (d) => `купил(а) ${itemEm(d)}`,
   stars: (d) => `подарил(а) ⭐ ${itemEm(d)}`,
+  gift: () => 'открыл(а) новогодний подарок 🎁',
   want: (d) => `откликнулся(ась) на «мяу» ${WANTS[d]?.emoji || ''}`,
   // a new tapping level: who reached it, or nobody for the gift of 29.12 (the old level's rewards)
   level: (d) => { const [a, b = a] = String(d || '').split('-'); return `🎁 ${a === b ? `уровень ${b}` : `уровни ${a}–${b}`}: +${(b - a + 1) * CLICK_REWARD_COINS} 🪙`; },

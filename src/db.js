@@ -190,6 +190,30 @@ export function openDb(file = config.dbPath) {
     );
     CREATE INDEX IF NOT EXISTS posts_due ON posts(remove_at);
 
+    -- Подарки автора домам (src/gifts.js): одна строка на дом и рассылку; opened_* — кто открыл первым
+    CREATE TABLE IF NOT EXISTS gifts (
+      campaign TEXT NOT NULL,
+      chat_id INTEGER NOT NULL,
+      pet_id INTEGER NOT NULL,
+      items TEXT NOT NULL,                   -- JSON ids at sending (opening gives by the cat's gender then)
+      sent_at INTEGER NOT NULL,
+      messages TEXT NOT NULL DEFAULT '[]',   -- [[chat, message id]] where the message lies (a pair: both private chats)
+      quiet INTEGER NOT NULL DEFAULT 0,      -- 1: the cat was on «🔕 молчать» (chats.freq 'pause'): no message, the box waits in the game
+      opened_at INTEGER,
+      opened_by INTEGER,
+      opened_name TEXT,
+      PRIMARY KEY (campaign, chat_id)
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS gifts_pet ON gifts(campaign, pet_id);
+    -- кто уже видел открытый подарок своего дома: показывается каждому один раз
+    CREATE TABLE IF NOT EXISTS gift_seen (
+      campaign TEXT NOT NULL,
+      pet_id INTEGER NOT NULL,
+      user_id INTEGER NOT NULL,
+      at INTEGER NOT NULL,
+      PRIMARY KEY (campaign, pet_id, user_id)
+    );
+
     -- Покупки за Telegram Stars
     CREATE TABLE IF NOT EXISTS purchases (
       id TEXT PRIMARY KEY,                    -- invoice payload
