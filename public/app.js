@@ -561,6 +561,8 @@ const FEED_TEXT = {
   want: (d) => `откликнулся(ась) на «мяу» ${WANTS[d]?.emoji || ''}`,
   // a new tapping level: who reached it, or nobody for the gift of 29.12 (the old level's rewards)
   level: (d) => { const [a, b = a] = String(d || '').split('-'); return `🎁 ${a === b ? `уровень ${b}` : `уровни ${a}–${b}`}: +${(b - a + 1) * CLICK_REWARD_COINS} 🪙`; },
+  // a new name from the card (src/cat-card.js renamePet): «✏️ Аня переименовал(а): Рыжик → Огонёк», the ✏️ before the name
+  rename: (d) => { let r = {}; try { r = JSON.parse(d) || {}; } catch {} return `переименовал(а): ${esc(r.from)} → ${esc(r.to)}`; },
 };
 
 // A pair «на двоих» has no group chat: the home is for two, the «мяу» comes to each of them privately (the designer, 30.12).
@@ -646,11 +648,11 @@ function petTab() {
   return `
   <section class="pet-stage room-stage" aria-label="Комната">
     <div class="live-room"></div>
-    <div class="room-identity">
+    <button class="room-identity" data-a="petCard" aria-haspopup="dialog">
       <svg viewBox="-22 -22 44 44" aria-hidden="true"><use href="#room-paw" transform="rotate(-12)"/></svg>
-      <div><h2 class="pet-name">${esc(pet.name)}</h2>
-      <div>${STAGES[pet.stage].name} · ${ageText(age.days)}</div></div>
-    </div>
+      <span class="ri-txt"><span class="pet-name">${esc(pet.name)}</span>
+      <span class="ri-age">${STAGES[pet.stage].name} · ${ageText(age.days)}</span></span>
+      <span class="ri-more" aria-hidden="true">›</span></button>
     ${clickHud()}
   </section>
   <div class="pet-panel">
@@ -685,7 +687,7 @@ function petTab() {
   ${favorites.length ? `<div class="card"><h3>💞 Кого больше всех любит ${esc(pet.name)}</h3><ul class="lb">${favorites.map((f, i) => `<li class="${f.user_id === S.me.user.id ? 'me' : ''}"><span class="pos">${['😻', '😺', '🐱'][i]}</span><span class="name">${esc(f.name)}</span><span class="sc">${f.affinity} 💗</span></li>`).join('')}</ul><p class="muted" style="margin:6px 0 0">💗 растёт от заботы и «мяу» · любимчикам чаще подарки 🎁</p></div>` : ''}
   ${habitsCard(pet)}
   <div class="card"><h3>${homeWords().feed}</h3>
-    <ul class="feed">${feedRows.length ? feedRows.map((f) => `<li><span>${f.kind === 'level' && !f.name ? '' : `<b>${esc(f.name || 'Кто-то')}</b> `}${FEED_TEXT[f.kind]?.(f.detail) || f.kind}</span><span class="when">${ago(f.created_at)}</span></li>`).join('') : '<li class="muted">Пока пусто</li>'}</ul>
+    <ul class="feed">${feedRows.length ? feedRows.map((f) => `<li><span>${f.kind === 'rename' ? '✏️ ' : ''}${f.kind === 'level' && !f.name ? '' : `<b>${esc(f.name || 'Кто-то')}</b> `}${FEED_TEXT[f.kind]?.(f.detail) || f.kind}</span><span class="when">${ago(f.created_at)}</span></li>`).join('') : '<li class="muted">Пока пусто</li>'}</ul>
     ${feed.length > feedRows.length ? `<button class="link more" data-a="feedAll">Ещё ${feed.length - feedRows.length} ›</button>` : ''}
   </div>
   ${historyCard()}
@@ -909,6 +911,29 @@ async function loadPair() {
   if (S.tab === 'fair') render();
 }
 
+/** The cat's card (the name plate over the room): `view` is public/cat-card.js, `card` the server's numbers. Its lines lead to
+ *  their tabs; «✏️ Переименовать» turns the sheet into the name input, «Отмена» brings the card back. */
+function showCard(view, card) {
+  openSheet(view.cardHTML(S.state, card, { face: catFace(S.state.pet) }), (el) => {
+    el.querySelectorAll('[data-go]').forEach((b) => { b.onclick = () => { closeSheet(); handlers.tab(b.dataset.go); }; });
+    el.querySelector('[data-x=rename]').onclick = () => {
+      haptic();
+      openSheet(view.renameHTML(S.state.pet), (f) => {
+        const inp = f.querySelector('#newName');
+        setTimeout(() => { inp.focus(); inp.select(); }, 50);
+        const save = () => guarded(async () => {
+          const r = await api('/api/pet/rename', { chat: S.chat, name: inp.value });
+          S.state = r.state; closeSheet(); hapticN('success'); render(); toast(`✏️ Теперь {его|её} зовут ${r.to}`);
+        });
+        f.querySelector('[data-x=ok]').onclick = save;
+        inp.onkeydown = (e) => { if (e.key === 'Enter') save(); };
+        f.querySelector('[data-x=back]').onclick = () => showCard(view, card);
+      });
+    };
+  });
+  document.querySelector('#sheet .sheet-body').scrollTop = 0;
+}
+
 // ------------------------------------------------------------------ handlers
 const handlers = {
   previewWardrobe: () => guarded(async () => {
@@ -1013,6 +1038,12 @@ const handlers = {
   league: (v) => { if (v === S.league || !['groups', 'pairs'].includes(v)) return; S.league = v; haptic(); render(); },
   upgrades: () => { haptic(); clicker.sheet(); },
   feedAll: () => { S.feedAll = S.chat; haptic(); render(); }, // the feed shows 5 rows until asked for the rest
+  // the name plate over the room opens the cat's card; its module comes on the first tap, together with the numbers
+  petCard: () => guarded(async () => {
+    haptic();
+    const [view, card] = await Promise.all([import('./cat-card.js'), api(`/api/pet/card?chat=${S.chat}`)]);
+    if (S.tab === 'pet' && S.state?.pet?.status === 'alive') showCard(view, card);
+  }),
   gallery: () => { haptic(); import('./gallery.js').then(({ openGallery }) => openGallery({ api, chat: S.chat, me: S.me.user.id, pair: S.state.chat?.kind === 'pair', pet: petData(S.state.pet), toast, haptic, share, homeLink: S.state.homeLink, tg })).catch((e) => toast(e.message)); },
   // Tapping earns purrs (clicker.js), never coins or needs.
   poke: (_v, _el, event) => {

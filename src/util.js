@@ -10,5 +10,7 @@ export const leagueOf = (id) => (isPairId(id) ? 'pairs' : 'groups');
 // people's words for an agent or a report: one quoted line each, so they cannot look like a part of the text around
 export const quote = (text, max = 300) => JSON.stringify(String(text).replace(/[\p{Cc}\p{Cf}\u2028\u2029]+/gu, ' ').slice(0, max));
 export const pick = (a, rnd = Math.random) => a[Math.floor(rnd() * a.length)];
+/** A cat's name as the box and the card keep it: no control characters or <>, trimmed, at most 20 characters ('' if nothing is left). */
+export const cleanName = (raw) => String(raw ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 20);
 
 export const HOUR_MS = 3600e3;

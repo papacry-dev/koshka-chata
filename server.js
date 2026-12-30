@@ -136,7 +136,8 @@ async function requireChat(chatIdRaw, user) {
   } else if (config.dev && !config.botToken) {
     if (!game.getChat(chatId)) game.upsertChat(chatId, `Тестовый чат ${String(-chatId).slice(-3)}`);
     ok = !!game.getChat(chatId).bot_active; // a group that removed the bot (POST /api/dev/bot) does not open, as in Telegram
-    game.rememberGroupAdmin(chatId, user.id, true); // DEV without a bot: everyone may try the admin's settings
+    // DEV without a bot: everyone may try the admin's settings, unless POST /api/dev/admin took them away
+    if (!game.admins.has(key)) game.rememberGroupAdmin(chatId, user.id, true);
   } else {
     const status = await verifyMembership(game, chatId, user);
     ok = !!status;
@@ -192,6 +193,8 @@ const devRoutes = {
     return game.state(c, user.id);
   },
   'GET /api/dev/log': async ({ user, q }) => { const c = await requireChat(q.chat, user); return { log: devLog.get(c) || [] }; },
+  // this player stops being the group's admin (admin: false) or is one again: to see what the others see (the 🔔 chip, the card's «Переименовать»)
+  'POST /api/dev/admin': async ({ user, body }) => { const c = await requireChat(body.chat, user); game.rememberGroupAdmin(c, user.id, body.admin !== false); return stateFor(c, user); },
   // the group removes the bot (active: false) or adds it back (true): «бота нет в группе» and «🗑 Удалить» in «Твои котики»
   'POST /api/dev/bot': async ({ user, body }) => {
     const c = Number(body.chat);
@@ -433,6 +436,16 @@ const routes = {
     return game.state(c, user.id);
   },
   'POST /api/restyle': async ({ user, body }) => { const c = await requireChat(body.chat, user); game.restyle(c, user.id, body); return game.state(c, user.id); },
+  // the cat's card (the name plate over the room): its life in numbers and whether this person may rename it
+  'GET /api/pet/card': async ({ user, q }) => game.petCard(await requireChat(q.chat, user), user.id),
+  // a new name for the adopted cat: whether one is the group's admin is asked from Telegram again, as for the 🔔 chip
+  'POST /api/pet/rename': async ({ user, body }) => {
+    const c = await requireChat(body.chat, user);
+    const admin = config.botToken ? await checkGroupAdmin(c, user.id) : game.groupAdmin(c, user.id);
+    game.rememberGroupAdmin(c, user.id, admin);
+    const r = game.renamePet(c, user.id, body.name, { admin });
+    return { ...r, state: stateFor(c, user) };
+  },
   'POST /api/warm': async ({ user, body }) => { const c = await requireChat(body.chat, user); const r = game.warmEgg(c, user.id); return { ...r, state: game.state(c, user.id) }; },
   'POST /api/act': async ({ user, body }) => { const c = await requireChat(body.chat, user); const r = game.act(c, user.id, body.kind, body); return { ...r, state: game.state(c, user.id) }; },
   'POST /api/tap': async ({ user, body }) => game.tap(await requireChat(body?.chat, user), user.id, { n: body.n, golden: body.golden }),
