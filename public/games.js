@@ -1351,8 +1351,11 @@ export function resultSheet(r, name, { left = 0, pet = {} } = {}) {
     <div class="row rs-btns"><button class="btn" data-x="again">🔁 Ещё раз</button><button class="btn secondary" data-x="share">📣 Похвастаться</button></div>`;
 }
 
-/** «Похвастаться»: no «я набрал(а)», the same words whoever writes. A pair's title is the two names: it stays at home. */
+/** «Похвастаться»: no «я набрал(а)», the same words whoever writes. A pair's title is the two names: it stays at home.
+ *  The last place is no boast: then only the score and the challenge (the owner, 30.12). */
 export function bragText(r, name, title) {
   const def = GAMES[name], pairs = isPairs(r);
-  return `${def.emoji} ${r.score} ${points(r.score)} в игре «${def.name}»${title && !pairs ? ` за чат «${title}»` : ''}! Мы на ${r.chatRank}-м месте ${ofLeague(r.chats, pairs)}. Побьёшь? 😏`;
+  const last = r.chats > 1 && r.chatRank >= r.chats;
+  const place = r.chatRank > 0 && !last ? ` Мы на ${r.chatRank}-м месте ${ofLeague(r.chats, pairs)}.` : '';
+  return `${def.emoji} ${r.score} ${points(r.score)} в игре «${def.name}»${title && !pairs ? ` за чат «${title}»` : ''}!${place} Побьёшь? 😏`;
 }

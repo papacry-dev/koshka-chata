@@ -21,6 +21,7 @@ import { sceneSVG, petView } from './src/scene.js';
 import { renderPNG } from './src/picture.js';
 import { loveGIF } from './src/love-card.js';
 import { boxGIF, SIZE as BOX_SIZE } from './src/box-card.js';
+import { cardGIF, cardText, SIZE as CARD_SIZE } from './src/share-card.js';
 import { g } from './public/shared.js';
 import crypto from 'node:crypto';
 
@@ -278,6 +279,33 @@ const routes = {
       result: {
         type: 'gif', id: `box${pet.id}${Date.now().toString(36)}`, gif_url: url, thumbnail_url: url, gif_width: BOX_SIZE, gif_height: BOX_SIZE, caption,
         reply_markup: { inline_keyboard: [[{ text: pair ? '📦 Открыть коробку' : '🤲 Приласкать', url: boxLink(c, pair ? game.getChat(c)?.invite : null) }]] },
+      },
+      allow_user_chats: true, allow_group_chats: true, allow_bot_chats: false, allow_channel_chats: false,
+    });
+    return { id: r.id };
+  },
+  // «Похвастаться», «Пригласить», «Зайди погладить»: the chat's cat, one line and one button, like the box above (Telegram 8.0).
+  // A bare link got Telegram's big preview under it. The words come from the game, not from the player (src/share-card.js).
+  'POST /api/share/card': async ({ user, body }) => {
+    const c = await requireChat(body.chat, user);
+    const pet = game.getPet(c);
+    if (!pet) fail('Здесь пока нет кошки');
+    const kind = String(body.kind || '');
+    const card = cardText(kind, {
+      pet, title: game.getChat(c)?.title, chatLink: appLink(c), homeLink: appLink(null),
+      brag: kind === 'brag' ? game.bragFor(c, user.id, String(body.game || ''), body.score) : null,
+    });
+    if (!card) fail('Этим не поделиться');
+    const gif = await cardGIF(petView(pet), { pair: game.isPair(c) });
+    if (!gif) fail('Картинка не нарисовалась, попробуй позже');
+    if (!config.botToken) return { dev: `data:image/gif;base64,${gif.toString('base64')}`, caption: card.caption, button: card.button.text };
+    if (!config.publicUrl || !getBotUsername()) fail('Бот не запущен');
+    const url = keepPic(gif, 'gif');
+    const r = await tg('savePreparedInlineMessage', {
+      user_id: user.id,
+      result: {
+        type: 'gif', id: `${kind}${pet.id}${Date.now().toString(36)}`, gif_url: url, thumbnail_url: url, gif_width: CARD_SIZE, gif_height: CARD_SIZE,
+        caption: card.caption, reply_markup: { inline_keyboard: [[card.button]] },
       },
       allow_user_chats: true, allow_group_chats: true, allow_bot_chats: false, allow_channel_chats: false,
     });

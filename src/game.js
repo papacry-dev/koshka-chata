@@ -889,6 +889,20 @@ export class Game {
       WHERE g.rn <= 5 GROUP BY g.chat_id ORDER BY score DESC, g.chat_id`).all(week, PAIR_BASE);
   }
 
+  /** «Похвастаться» (src/share-card.js): the card's numbers from the game's own records, not the player's word. The score is
+   *  the one shown on the result sheet when it is no higher than this person's best of the week, else that best. */
+  bragFor(chatId, userId, gameId, claimed) {
+    if (!GAMES[gameId]) fail('Нет такой игры');
+    const week = weekKey();
+    const row = this.db.prepare('SELECT best FROM game_scores WHERE week = ? AND chat_id = ? AND user_id = ? AND game = ?').get(week, chatId, userId, gameId);
+    if (!row) fail('Сначала сыграй — потом похвастаешься');
+    const n = Number(claimed);
+    const score = Number.isInteger(n) && n >= 0 && n <= row.best ? n : row.best;
+    const league = leagueOf(chatId);
+    const ranking = this.weekRanking(week, league);
+    return { game: gameId, score, league, chatRank: ranking.findIndex((r) => r.chat_id === chatId) + 1, chats: ranking.length };
+  }
+
   /** The weekly top of the chat's own league (places, «вас обогнали», /top) and the other league's top for the toggle. */
   tournament(chatId, userId) {
     const week = weekKey();

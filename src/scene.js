@@ -260,6 +260,7 @@ const EVENT_FACES = {
   gift: () => 'surprised', // look what I found
   sick: () => 'sick',
   moved: (cat, m) => (m.away ? 'sad' : 'surprised'), // carried away / a new home
+  share: () => 'happy', // on the card a player sends: «Похвастаться», the exhibition (src/share-card.js)
 };
 
 /**
