@@ -9,6 +9,7 @@ import {
 } from './shared.js';
 import { V3_TOYS } from './wardrobe-v2/toys.js';
 import { thumbnail } from './wardrobe-v2/render.js';
+import { startHints, earlyChat, firstChat } from './boot-chat.js';
 
 const tg = window.Telegram?.WebApp;
 const qs = new URLSearchParams(location.search);
@@ -130,15 +131,19 @@ async function boot() {
     window.bootScreen('Открой игру из Telegram');
     return;
   }
+  // A home known before /api/me (?chat, a «g…» link, the last visit) gets its cat asked for at the same time (boot-chat.js).
+  // A miss stays silent: the answer is dropped and the usual request follows, with its reason for a stranger's home.
+  const hints = startHints({ initData, search: location.search, dev: DEV, last: localStorage.getItem('chat'), lastBy: localStorage.getItem('chatBy') });
+  const early = earlyChat(hints);
   try {
-    S.me = await api(`/api/me${DEV && qs.get('invite') ? `?invite=${encodeURIComponent(qs.get('invite'))}` : ''}`);
+    const me = api(`/api/me${DEV && qs.get('invite') ? `?invite=${encodeURIComponent(qs.get('invite'))}` : ''}`);
+    const earlyState = early && api(`/api/state?chat=${early}`).catch(() => null);
+    S.me = await me;
     if (PAIRS && S.me.invite && !S.me.invite.mine) { $app.innerHTML = inviteScreen(); bind(); return; }
     if (S.me.invite?.mine) { S.chat = S.me.invite.chat; await openFirstChat(); return; }
     if (PAIRS && (S.me.goPair || (DEV && qs.get('go') === 'pair'))) { history.replaceState(null, '', location.pathname); return handlers.createPair(); }
-    const fromUrl = Number(qs.get('chat')) || null;
-    const last = Number(localStorage.getItem('chat')) || null;
-    S.chat = fromUrl || S.me.startChat || (S.me.chats.find((c) => c.chat_id === last) ? last : null) || (S.me.chats.length === 1 ? S.me.chats[0].chat_id : null);
-    if (S.chat) await openFirstChat(); else render();
+    S.chat = firstChat(S.me, hints);
+    if (S.chat) await openFirstChat(S.chat === early ? earlyState : null); else render();
   } catch (e) {
     window.bootScreen(e instanceof TypeError ? 'Нет связи с кошкой' : e.message, 'retry');
   } finally {
@@ -147,17 +152,19 @@ async function boot() {
   setInterval(() => { if (!document.hidden && S.chat && S.tab === 'pet' && !S.busy && !document.querySelector('.game-overlay')) loadState().catch(() => {}); }, 30000);
 }
 
-async function loadState() {
-  S.state = await api(`/api/state?chat=${S.chat}`);
+/** The cat of S.chat on the screen. `early`: its state asked for at start together with /api/me, null if that failed. */
+async function loadState(early) {
+  S.state = (await early) || await api(`/api/state?chat=${S.chat}`);
   localStorage.setItem('chat', S.chat);
+  localStorage.setItem('chatBy', S.me.user.id); // the next start asks for this home early only for the same person
   render();
 }
 
 /** The first cat at start. A button from someone else's home (a forwarded «мяу», a shared score, a chat the bot left)
  * must not end on an error whose «Позвать ещё раз» opens the same home again: show the player's own cats and why. */
-async function openFirstChat() {
+async function openFirstChat(early) {
   try {
-    await loadState();
+    await loadState(early);
   } catch (e) {
     if (e.status !== 400) throw e;
     if (Number(localStorage.getItem('chat')) === S.chat) localStorage.removeItem('chat');
