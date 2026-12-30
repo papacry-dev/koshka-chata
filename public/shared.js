@@ -412,8 +412,8 @@ export function homeRow(c) {
     const acc = nameAcc(c.moved.name, c.moved.gender);
     sub = acc ? `${acc} унесли` : `${g(c.moved.gender, '{Кота|Кошку}')} ${c.moved.name} унесли`;
   } else sub = 'Кто-то шуршит в коробке';
-  if (c.kind !== 'pair' && (c.botGone || c.shut)) {
-    return { title: c.title, sub: `${sub} · ${c.botGone ? 'бота нет в группе' : 'не открывается'}`, pill: null, del: true };
+  if (c.kind !== 'pair' && (c.botGone || c.shut)) { // the reason stays whole on a narrow screen: the line breaks only before it
+    return { title: c.title, sub: `${sub} · ${c.botGone ? 'бота\u00a0нет\u00a0в\u00a0группе' : 'не\u00a0открывается'}`, pill: null, del: true };
   }
   if (c.house) sub += ` · 🏠 «${c.house}»`;
   const w = c.want, e = c.egg;

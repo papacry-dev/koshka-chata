@@ -109,8 +109,12 @@ test('an older database gets members.hidden_at = 0: every home stays in the list
   game.db.close();
 });
 
-const home = (c) => homeRow({ chat_id: -1, kind: 'group', title: 'Тестовая группа', house: null, pet_name: null, status: null, stage: null,
-  gender: null, want: null, egg: null, people: null, moved: null, botGone: false, ...c });
+// the reason under the name is bound with no-break spaces; the checks read them as spaces
+const home = (c) => {
+  const r = homeRow({ chat_id: -1, kind: 'group', title: 'Тестовая группа', house: null, pet_name: null, status: null, stage: null,
+    gender: null, want: null, egg: null, people: null, moved: null, botGone: false, ...c });
+  return { ...r, sub: r.sub.replace(/\u00a0/g, ' ') };
+};
 
 test('row: without the bot it says so and offers «🗑 Удалить» in place of what waits there', () => {
   const kitten = { pet_name: 'Мурка', status: 'egg', stage: 0, gender: 'f', egg: { need: 2, have: 1, mine: true } };
@@ -123,6 +127,9 @@ test('row: without the bot it says so and offers «🗑 Удалить» in plac
     'no «Мяу!» nobody can answer, no house name');
   assert.equal(home({ botGone: true }).sub, 'Кто-то шуршит в коробке · бота нет в группе');
   assert.equal(home({ moved: { name: 'Барсик', gender: 'm', at: 1 }, shut: true }).sub, 'Барсика унесли · не открывается');
+  // on a narrow screen the line breaks before the reason, never inside it
+  assert.match(homeRow({ title: 'Офис', pet_name: 'Мурка', status: 'egg', botGone: true }).sub, / · бота\u00a0нет\u00a0в\u00a0группе$/);
+  assert.match(homeRow({ title: 'Офис', pet_name: 'Мурка', status: 'egg', shut: true }).sub, / · не\u00a0открывается$/);
 });
 
 test('row: a pair never gets «🗑 Удалить»', () => {

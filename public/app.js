@@ -943,7 +943,7 @@ const handlers = {
       el.querySelector('[data-x=ok]').onclick = () => guarded(async () => {
         let r;
         try { r = await api('/api/chats/forget', { chat: c.chat_id }); } catch (e) {
-          if (e.status === 400) { S.shut.delete(c.chat_id); closeSheet(); render(); } // it opens after all: the row as it was
+          if (e.status === 400) { S.shut.delete(c.chat_id); closeSheet(); handlers.switchChat(); } // it opens after all: the list asks again
           throw e;
         }
         S.me.chats = r.chats; S.shut.delete(c.chat_id);
