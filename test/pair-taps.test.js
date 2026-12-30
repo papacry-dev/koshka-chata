@@ -160,8 +160,8 @@ test('after the doubling the new levels pay once at start and quietly; the next 
   let db = openDb(file);
   const built = world('m', db);
   const pair = built.pair;
-  // both at level 2 with its reward given (the catch-up of 29.12); the pair doubles to 160 000: level 4
-  for (const chat of [-1, pair]) setClick(built.game, chat, { purrs: 80000, total: 80000, rewarded: 2 });
+  // both at level 2 with its reward given (the catch-up of 29.12); the pair doubles to 80 000: level 4 (scale of 31.12)
+  for (const chat of [-1, pair]) setClick(built.game, chat, { purrs: 40000, total: 40000, rewarded: 2 });
   const coins = { group: built.game.getPet(-1).coins, pair: built.game.getPet(pair).coins };
   db.exec(`DELETE FROM kv WHERE k = 'pair_purrs_x2'`); db.close();
   const feed = (game) => game.db.prepare(`SELECT detail FROM actions WHERE kind = 'level' AND pet_id = ?`).all(game.getPet(pair).id).map((a) => a.detail);
@@ -176,7 +176,7 @@ test('after the doubling the new levels pay once at start and quietly; the next 
     for (const id of CLICK_REWARDS[3]) assert.ok(cat.items.includes(id), id);
     assert.equal(game.getPet(-1).coins, coins.group);
     const v = game.state(pair, 11).clicker;
-    assert.deepEqual([v.level, v.total, v.purrs], [4, 160000, 160000]);
+    assert.deepEqual([v.level, v.total, v.purrs], [4, 80000, 80000]);
     assert.deepEqual(feed(game), ['3-4'], 'one «🎁» line in the feed');
     assert.deepEqual(sent, [], 'no messages to the chat or to the two');
     db.close();
