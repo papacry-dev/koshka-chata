@@ -10,6 +10,7 @@ import { tg } from './src/telegram.js';
 import { log, captureConsole } from './src/log.js';
 import { createTelemetry } from './src/telemetry.js';
 import { adminStats, isAdmin } from './src/admin.js';
+import { GIFT_NOW } from './src/gifts.js';
 import { createClientErrors, CLIENT_ERROR_LIMIT } from './src/client-error.js';
 import { askFeedback } from './src/feedback.js';
 import { sendLetters } from './src/broadcast.js';
@@ -236,12 +237,19 @@ const routes = {
   // the author's page (public/admin.html): numbers only, for ids from ADMIN_IDS
   'GET /api/admin': async ({ user }) => {
     if (!isAdmin(user.id)) fail('Эта страница только для автора игры');
-    return adminStats(db);
+    return { ...adminStats(db), gift: game.giftCampaign() };
   },
   'POST /api/admin/wishes': async ({ user, body }) => {
     if (!isAdmin(user.id)) fail('Эта страница только для автора игры');
     sortWishes(db, body.ids, body.status);
-    return adminStats(db);
+    return { ...adminStats(db), gift: game.giftCampaign() };
+  },
+  // «🎁 Разослать»: the author's gift to every home, once (src/gifts.js); a second press sends nothing
+  'POST /api/admin/gift': async ({ user, body }) => {
+    if (!isAdmin(user.id)) fail('Эта страница только для автора игры');
+    if (body.campaign !== GIFT_NOW) fail('Нет такого подарка');
+    game.sendGift(GIFT_NOW);
+    return { ...adminStats(db), gift: game.giftCampaign() };
   },
   'POST /api/wish': async ({ user, body }) => { addWish(db, { user: user.id, chat: await requireChat(body.chat, user), text: body.text }); return { ok: true }; },
   // «🗑 Удалить» in «Твои котики»: a group home one cannot get into leaves this person's list (game.hideHome). Telegram is
@@ -447,6 +455,8 @@ const routes = {
     const link = await tg('createInvoiceLink', { title: p.title, description: p.description, payload: p.id, currency: 'XTR', prices: [{ label: p.title, amount: p.amount }] });
     return { link };
   },
+  // the box from the author: the first one opens it for the cat, anyone later sees it once (src/gifts.js)
+  'POST /api/gift/open': async ({ user, body }) => { const c = await requireChat(body.chat, user); const r = game.openGift(c, user.id); return { ...r, state: stateFor(c, user) }; },
   'POST /api/toy': async ({ user, body }) => { const c = await requireChat(body.chat, user); game.setToy(c, user.id, body.toy ?? null); return game.state(c, user.id); },
   'POST /api/equip': async ({ user, body }) => { const c = await requireChat(body.chat, user); game.equip(c, user.id, body.item, !!body.on); return game.state(c, user.id); },
   'POST /api/game/start': async ({ user, body }) => game.startGame(await requireChat(body.chat, user), user.id, body.game),

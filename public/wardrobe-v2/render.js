@@ -1,3 +1,4 @@
+import {atelierItem,atelierPart,atelierCut,atelierMotif,atelierTrim} from './atelier.js'
 // Pure ESM. Runtime vector art for the 960 wearables. Static PNG/SVG thumbnails can stay lazy.
 // Wardrobe artwork. Each layer is expressed in local rig coordinates.
 function wear(section, n, v, c) {
@@ -1085,10 +1086,12 @@ export function v2Key(id,slot){
 }
 export function visibleGear(eq={}){
  const visible={...eq},body=v2Key(eq.body,'body')
+ const suit=atelierItem(eq.body);if(suit)for(const s of suit.covers)delete visible[s]
  if(body?.section==='costumes')for(const [slot,list] of Object.entries(covers))if(list.includes(body.n))delete visible[slot]
  return visible
 }
 export function isDressed(eq={}){
+ if(atelierItem(eq.body))return true
  return Object.keys(eq).some(slot=>v2Key(eq[slot],slot))
 }
 const cache=new Map()
@@ -1099,6 +1102,7 @@ export function thumbnail(id){
  return draw({id,section,art:{palette:palettes[5*Math.floor((n-1)/4)+v-1]}},methods[section])
 }
 export function piece(eq,slot,look={},p={}){
+ const suit=atelierItem(eq.body);if(suit)return atelierPart(suit,slot,look,p)
  const id=eq[slot],spec=v2Key(id,slot)
  if(!spec)return ''
  const {section,n,v}=spec
@@ -1154,6 +1158,11 @@ export function hatFit(look={},p={}){
 // sides (200) is she drawn smaller, just enough to keep it in.
 export const GEAR_FRAME={top:336,side:198}
 export function gearScale(cat){
+ // An atelier set (atelier.js) has its own tallest point per design: the hat and the train stay inside the picture.
+ if(cat.cut?.atelier){
+  const top=[0,164,147,167,153,181,168,170,181,161,185,173,157][cat.cut.atelier.index]
+  return Math.min(cat.scale,.9,330/((85+top)*cat.head+95*cat.height+21))
+ }
  if(!cat.wardrobe)return cat.scale
  const {equipped:eq,head,height,width}=cat
  let fit=cat.scale
@@ -1169,6 +1178,7 @@ export function gearScale(cat){
 // The shirt is assembled in the live rig only. Product thumbnail art remains unchanged.
 // V3: both sleeves are continuous from the fitted chest to the moving cuffs.
 export function tailoring(id,width) {
+ const item=atelierItem(id);if(item)return atelierCut(item,width)
  const spec=v2Key(id,'body')
  if(!spec)return null
  const {section,n,v}=spec
@@ -1197,6 +1207,7 @@ function panels(spec){
 }
 
 function detail(pat,side) {
+ if(pat.atelier)return atelierMotif(pat.atelier,side)
  const {n,v,shell,sweater,sailor,col}=pat
  const {ink,b,d,light,gold,a,e}=col
  if(sailor && side===1) return '<path d="M0 -5V10M-8 3Q0 15 8 3M-5 -1H5" stroke="'+light+'" stroke-width="2.4" fill="none"/><circle cy="-7" r="3" fill="'+a+'" stroke="'+light+'" stroke-width="2"/><path fill="'+light+'" d="M-11 0L-5 2L-10 6ZM11 0L5 2L10 6Z"/>'
@@ -1247,7 +1258,7 @@ export function sleeve(pat,side,cuffOnly=false){
   '<path d="M-17 -8Q0 -2 17 -8L17 -3Q0 7 -17 -3Z" fill="'+ink+'" opacity=".26"/>'+
   embroidery+
   '<path d="'+band+'" stroke="'+ink+'" stroke-width="2.4" fill="'+edge+'"/>'+
-  (ribbed?ridges:stripeLine)+
+  (pat.atelier?atelierTrim(pat.atelier):ribbed?ridges:stripeLine)+
   '<g clip-path="url(#'+ns+'-hem)"><path d="M-21 -10L-13 -9L-12 14H-21ZM19 -11L11 -10L13 14H22Z" fill="'+ink+'" opacity=".18"/></g>'+
   '<path d="M-11 -1l6 1" stroke="'+light+'" stroke-width="2.4" opacity=".72"/>'+
   '</g></g>'

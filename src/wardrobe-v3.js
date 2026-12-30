@@ -3,13 +3,27 @@
 // Рисунок вещей — public/wardrobe-v2/render.js, игрушки у лап — public/wardrobe-v2/toy-scene.js.
 import { readFileSync } from 'node:fs';
 import { config } from './config.js';
+import { atelierItems } from '../public/wardrobe-v2/atelier.js';
 
 export const V3_ITEMS = Object.freeze(JSON.parse(readFileSync(new URL('./wardrobe-v3-items.json', import.meta.url), 'utf8')));
 const ID = /^(?:[a-z]+_(?:0[1-9]|1\d|2[0-4])_0[1-5]|toy_(?:0[1-9]|[1-4]\d|50))$/;
 
-/** The V3 item with this id, or null. Never returns inherited keys. */
+/**
+ * «Зимнее ателье» (public/wardrobe-v2/atelier.js): 12 complete sets, each one thing in the body slot that hides the head,
+ * neck, chest, back, face and leash while worn. Published 31.12 with the owner's prices: Stars only; three are the New Year
+ * gift (gift: true, no price) and can only be given (src/gifts.js), never bought.
+ */
+export const ATELIER = Object.freeze(Object.fromEntries(atelierItems.map((x) => [x.id, Object.freeze({
+  kind: 'wear', originPack: 'wardrobe-v2', collection: 'atelier', section: x.section, model: x.id, gender: x.gender,
+  name: x.name, emoji: x.premium ? '💎' : '🎄', published: true, slot: 'body', covers: Object.freeze([...x.covers]),
+  price: x.price ? Object.freeze({ stars: x.price }) : null, gift: x.gift, desc: x.parts.join(' · '),
+})])));
+
+/** The V3 item with this id (an atelier set too), or null. Never returns inherited keys. */
 export function v3Item(id) {
-  return typeof id === 'string' && ID.test(id) && Object.hasOwn(V3_ITEMS, id) ? V3_ITEMS[id] : null;
+  if (typeof id !== 'string') return null;
+  if (Object.hasOwn(ATELIER, id)) return ATELIER[id];
+  return ID.test(id) && Object.hasOwn(V3_ITEMS, id) ? V3_ITEMS[id] : null;
 }
 
 /** Is the V3 wardrobe on sale? Published by the owner on 2026-12-29. WARDROBE_V3=0 stops sales; things already given stay. */
