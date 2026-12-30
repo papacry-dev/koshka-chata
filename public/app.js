@@ -4,7 +4,7 @@ import { runGame, STAT_LABEL, leftTime, tourStatus, rewardsLine, playerRows, res
 import { createClicker, clickHud, clickRow } from './clicker.js';
 import { catSfx, sound } from './sfx.js';
 import {
-  LOOK, LOOK_LABELS, randomLook, randomName, randomGender, g, MOVE, ITEMS, SHOP_TABS, RARITY, TRAITS, WANTS, LIMITS, STAGES, HABITS, BRANCHES, GAMES, GROW_DAYS, breedInfo, FAIR_CATEGORIES, FAIR_WEIGHTS, plural, itemEffects, CLICK_REWARD_COINS,
+  LOOK, LOOK_LABELS, randomLook, randomName, randomGender, g, MOVE, ITEMS, SHOP_TABS, RARITY, TRAITS, WANTS, LIMITS, STAGES, HABITS, habitName, BRANCHES, GAMES, GROW_DAYS, breedInfo, FAIR_CATEGORIES, FAIR_WEIGHTS, plural, itemEffects, CLICK_REWARD_COINS,
 } from './shared.js';
 import { V3_TOYS } from './wardrobe-v2/toys.js';
 import { thumbnail } from './wardrobe-v2/render.js';
@@ -499,6 +499,20 @@ const FEED_TEXT = {
   level: (d) => { const [a, b = a] = String(d || '').split('-'); return `🎁 ${a === b ? `уровень ${b}` : `уровни ${a}–${b}`}: +${(b - a + 1) * CLICK_REWARD_COINS} 🪙`; },
 };
 
+// A pair «на двоих» has no group chat: the home is for two, the «мяу» comes to each of them privately (the designer, 30.12).
+const HOME_WORDS = {
+  group: {
+    call: 'Позови чат!', feed: '📜 Лента чата', coins: '🪙 Монетки общие для чата',
+    stars: '⭐ Звёзды — подарок {коту|кошке} от тебя, чат увидит 💛', adopted: '🏠 Приютили! Теперь это {кот|кошка} чата',
+  },
+  pair: {
+    call: 'Позови половинку!', feed: '📜 Лента дома', coins: '🪙 Монетки общие на двоих',
+    stars: '⭐ Звёзды — подарок {коту|кошке} от тебя, половинка увидит 💛', adopted: '🏠 Приютили! Теперь это ваш{|а} {кот|кошка}',
+  },
+};
+const inPair = () => S.state?.chat?.kind === 'pair';
+const homeWords = () => HOME_WORDS[inPair() ? 'pair' : 'group'];
+
 function wantBanner(pet) {
   const w = pet.want;
   if (!w) return '';
@@ -508,7 +522,7 @@ function wantBanner(pet) {
   const who = w.need > 1 ? `${w.responders.map((n) => `<span class="wb-who">${esc(n)}</span>`).join('')}${'<span class="wb-slot" aria-hidden="true"></span>'.repeat(left)}` : '';
   return `<div class="want-banner"><div class="wb-head"><span class="wb-em">${def.emoji}</span><div><b>Мяу!</b> ${esc(w.text)}
     <div class="wb-meta"><span class="wb-time" title="Осталось">⏳ ${fmtLeft(w.expires_at - Date.now())}</span>${who}</div></div></div>
-    ${w.mine ? `<div class="center muted" style="margin-top:8px">✅ Ты откликнулся(ась)${left ? ` — нужно ещё ${left}. Позови чат!` : ''}</div>` : `<button class="btn block" style="margin-top:10px" data-a="want" data-v="${w.id}">${def.button}</button>`}</div>`;
+    ${w.mine ? `<div class="center muted" style="margin-top:8px">✅ Ты откликнулся(ась)${left ? ` — нужно ещё ${left}. ${homeWords().call}` : ''}</div>` : `<button class="btn block" style="margin-top:10px" data-a="want" data-v="${w.id}">${def.button}</button>`}</div>`;
 }
 
 /** Sickness and sleep stand by the «мяу»: what the cat needs right now is on top. */
@@ -536,8 +550,8 @@ function habitsCard(pet) {
   const d = pet.age.days;
   const open = HABITS.filter((h) => d >= h.day);
   const next = HABITS.filter((h) => d < h.day).slice(0, 2);
-  return `<div class="card"><h3>✨ Привычки</h3><ul class="habits">${open.map((h) => `<li><span>${h.emoji}</span>${h.name}</li>`).join('')}
-    ${next.map((h) => `<li class="locked"><span>🔒</span>${h.name}<em>через ${h.day - d} дн</em></li>`).join('')}</ul></div>`;
+  return `<div class="card"><h3>✨ Привычки</h3><ul class="habits">${open.map((h) => `<li><span>${h.emoji}</span>${habitName(h, inPair())}</li>`).join('')}
+    ${next.map((h) => `<li class="locked"><span>🔒</span>${habitName(h, inPair())}<em>через ${h.day - d} дн</em></li>`).join('')}</ul></div>`;
 }
 
 function historyCard() {
@@ -606,7 +620,7 @@ function petTab() {
   </div>
   ${favorites.length ? `<div class="card"><h3>💞 Кого больше всех любит ${esc(pet.name)}</h3><ul class="lb">${favorites.map((f, i) => `<li class="${f.user_id === S.me.user.id ? 'me' : ''}"><span class="pos">${['😻', '😺', '🐱'][i]}</span><span class="name">${esc(f.name)}</span><span class="sc">${f.affinity} 💗</span></li>`).join('')}</ul><p class="muted" style="margin:6px 0 0">💗 растёт от заботы и «мяу» · любимчикам чаще подарки 🎁</p></div>` : ''}
   ${habitsCard(pet)}
-  <div class="card"><h3>📜 Лента чата</h3>
+  <div class="card"><h3>${homeWords().feed}</h3>
     <ul class="feed">${feedRows.length ? feedRows.map((f) => `<li><span>${f.kind === 'level' && !f.name ? '' : `<b>${esc(f.name || 'Кто-то')}</b> `}${FEED_TEXT[f.kind]?.(f.detail) || f.kind}</span><span class="when">${ago(f.created_at)}</span></li>`).join('') : '<li class="muted">Пока пусто</li>'}</ul>
     ${feed.length > feedRows.length ? `<button class="link more" data-a="feedAll">Ещё ${feed.length - feedRows.length} ›</button>` : ''}
   </div>
@@ -809,8 +823,8 @@ function shopTab() {
       <div class="fx">${fx.length ? fx.map((f) => `<span>${f}</span>`).join('') : `<span class="say ${hyphenate(it.desc)}">${esc(it.desc || '')}</span>`}${info ? `<span class="own">${info}</span>` : ''}</div></div>${btn}</div>`;
   }).join('')}</div>` : ''}
   ${later.length ? `<div class="card shop-later"><b>🌱 Подрастёт — откроется</b><div>${later.map(([id, it]) => `<button data-a="soon" data-v="${id}"><span>${it.emoji}</span>${wait(it)} дн</button>`).join('')}</div></div>` : ''}
-  <button class="shop-coins" data-a="tab" data-v="games"><b>🪙 Монетки общие для чата</b><span>игры, «мяу», турнир, выставка ›</span></button>
-  <p class="muted center" style="margin:0">⭐ Звёзды — подарок {коту|кошке} от тебя, чат увидит 💛</p>`;
+  <button class="shop-coins" data-a="tab" data-v="games"><b>${homeWords().coins}</b><span>игры, «мяу», турнир, выставка ›</span></button>
+  <p class="muted center" style="margin:0">${homeWords().stars}</p>`;
 }
 
 /** Buy (coins or stars), put on or take off: one button for a permanent thing. Short of coins: the price says how many more. */
@@ -1069,7 +1083,7 @@ const handlers = {
     const r = await api('/api/warm', { chat: S.chat });
     S.state = r.state; hapticN('success'); render();
     r.hatched ? catSfx.hatch() : catSfx.warm();
-    toast(r.hatched ? '🏠 Приютили! Теперь это {кот|кошка} чата' : `🤲 Мрр! ${r.warmers}/${r.need}`);
+    toast(r.hatched ? homeWords().adopted : `🤲 Мрр! ${r.warmers}/${r.need}`);
   }),
   // Telegram 8.0+: the box that twitches with one line and a button; older apps get the text with the link
   shareEgg: async () => {

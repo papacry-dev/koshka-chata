@@ -165,7 +165,7 @@ export function installLife(Game) {
         const w = this.openWant(chatId);
         if (!w || (wantId && w.id !== Number(wantId))) fail('Уже не актуально — передумали 🐈');
         if (Date.now() > w.expires_at) fail('Опоздали… уже обиделись 😾');
-        if (w.responders.some((r) => r.id === userId)) fail('Ты уже откликнулся(ась) — нужен кто-то ещё из чата!');
+        if (w.responders.some((r) => r.id === userId)) fail(this.isPair(chatId) ? 'Ты уже откликнулся(ась) — позови половинку!' : 'Ты уже откликнулся(ась) — нужен кто-то ещё из чата!');
         const pet = this.getPet(chatId);
         if (!pet || pet.status !== 'alive') fail('Кошки нет');
         const name = this.memberName(chatId, userId);

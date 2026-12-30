@@ -41,8 +41,9 @@ export const powerText = (view) => `+${big(view.power)} за тап${view.pairX 
 export const needPurrs = (n) => `Не хватает ${big(n)} мурр — потапайте {кота|кошку}`;
 
 /** «Улучшения чата»: the shared purrs, a row per upgrade like the shop (numbers, a 44 px price, «ещё N» when short),
- *  then who tapped most. Buying (`data-up`) and the toast (`data-short`) are bound by sheet(). */
-export function upgradesSheet(view) {
+ *  then who tapped most. Buying (`data-up`) and the toast (`data-short`) are bound by sheet().
+ *  A pair «на двоих» has no chat: its purrs are «общие на двоих». */
+export function upgradesSheet(view, pair = false) {
   const rows = Object.entries(CLICK_UPGRADES).map(([id, up]) => {
     const { level, cost } = view.upgrades[id];
     const short = cost - view.purrs;
@@ -56,7 +57,8 @@ export function upgradesSheet(view) {
     <ul class="lb">${view.top.map((t, i) => `<li class="${t.me ? 'me' : ''}"><span class="pos">${i + 1}</span><span class="name">${esc(t.name)}</span><span class="sc">${big(t.taps)}</span></li>`).join('')}</ul>` : '';
   // on a narrow phone the line breaks only after the dash: «💗 123,4 тыс мурр —» / «общие на весь чат»
   const sum = `<b>${big(view.purrs)}</b> мурр —`.replaceAll(' ', NBSP);
-  return `<h3>⬆️ Улучшения чата</h3><p class="up-sum">💗${NBSP}${sum} ${'общие на весь чат'.replaceAll(' ', NBSP)}</p><div class="card shop-list up-list">${rows}</div>${top}`;
+  const [title, whose] = pair ? ['⬆️ Улучшения', 'общие на двоих'] : ['⬆️ Улучшения чата', 'общие на весь чат'];
+  return `<h3>${title}</h3><p class="up-sum">💗${NBSP}${sum} ${whose.replaceAll(' ', NBSP)}</p><div class="card shop-list up-list">${rows}</div>${top}`;
 }
 
 export const clickHud = () => `<div class="click-hud">
@@ -237,7 +239,7 @@ export function createClicker(io) {
   async function sheet() {
     await flush();
     if (!base) return;
-    io.openSheet(upgradesSheet(base), (el) => {
+    io.openSheet(upgradesSheet(base, io.state()?.chat?.kind === 'pair'), (el) => {
       el.querySelectorAll('[data-short]').forEach((b) => { b.onclick = () => { io.haptic(); io.toast(needPurrs(Number(b.dataset.short))); }; });
       el.querySelectorAll('[data-up]').forEach((b) => { b.onclick = async () => {
         b.disabled = true;
