@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <!-- the browser link carries its key after #: nothing of the address goes to other sites -->
+  <meta name="referrer" content="no-referrer">
+  <title>Статистика · Кошка чата</title>
+  <script defer src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="stylesheet" href="stats.css">
+  <link rel="modulepreload" href="shared.js">
+  <link rel="modulepreload" href="pet.js">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="logo" id="logo" aria-hidden="true"></span>
+      <div class="titles"><h1>Статистика</h1><p id="when">Кошка чата</p></div>
+      <a class="to-home" id="to-home" href="admin.html" hidden>🏠 Кошкин дом</a>
+    </div>
+    <div class="filters">
+      <div class="presets" role="group" aria-label="Период" id="presets"></div>
+      <form class="custom" id="custom" hidden>
+        <label>с <input type="date" name="from" required></label>
+        <label>по <input type="date" name="to" required></label>
+        <button type="submit">Показать</button>
+      </form>
+      <div class="scopes" role="group" aria-label="Чьи дома" id="scopes"></div>
+    </div>
+  </header>
+  <main id="page" aria-live="polite"><p class="wait">Считаю лапкой… 🐾</p></main>
+  <div id="tip" role="tooltip" hidden></div>
+  <script type="module" src="stats.js"></script>
+</body>
+</html>
