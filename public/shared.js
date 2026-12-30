@@ -312,9 +312,14 @@ export const GAMES = {
     rules: [['✨', '8 пар'], ['ошибка', '−25']], how: 'Чем быстрее, тем больше очков' },
 };
 
-// Турнир недели: тройке монеты и медаль навсегда, остальным чатам по WEEK_PRIZE_REST (src/game.js finalizeWeekIfNeeded)
+// Турнир недели идёт в двух лигах: группы с группами, пары «на двоих» с парами (src/game.js weekRanking). В каждой лиге
+// тройке монеты и медаль навсегда, остальным по WEEK_PRIZE_REST (finalizeWeekIfNeeded). Медали лиги пар только в неделю,
+// когда в ней играло не меньше PAIR_LEAGUE_MEDALS_MIN пар; монеты парам всегда (владелец 30.12).
 export const WEEK_PRIZES = [300, 200, 100];
 export const WEEK_PRIZE_REST = 20;
+export const PAIR_LEAGUE_MEDALS_MIN = 5;
+/** Does the league's top three get medals this week: groups always, pairs from PAIR_LEAGUE_MEDALS_MIN pairs. */
+export const leagueMedals = (league, count) => league !== 'pairs' || count >= PAIR_LEAGUE_MEDALS_MIN;
 
 
 export const FAIR_CATEGORIES = {

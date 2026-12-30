@@ -2,7 +2,7 @@
 // At the end: the «Игры» screen pieces (tournament card, records, rules card, result sheet) as pure functions for app.js.
 
 import { catHeadSVG } from './pet.js';
-import { GAMES, GAME_COIN_STEPS, REWARDED_GAMES_PER_DAY, TRAIT_PERKS, plural } from './shared.js';
+import { GAMES, GAME_COIN_STEPS, REWARDED_GAMES_PER_DAY, TRAIT_PERKS, WEEK_PRIZES, WEEK_PRIZE_REST, PAIR_LEAGUE_MEDALS_MIN, leagueMedals, plural } from './shared.js';
 import { COLS, ROWS, WHITE, newBoard, play, findMoves, adjacent, boardFrom, boardRows } from './match3.js';
 
 // The player's own cat (same fur, pattern and breed as on the main screen), pre-rendered to images
@@ -1254,15 +1254,36 @@ export function leftTime(ms) {
   return d ? `${d} дн ${h} ч` : h ? `${h} ч ${m % 60} мин` : `${m % 60} мин`;
 }
 
+// The tournament has two leagues (src/game.js weekRanking): a group's place is among groups («4-е из 9»), a pair's among
+// pairs («2-е из 6 пар»). `league` comes with the tournament and with a finished game.
+const isPairs = (x) => x?.league === 'pairs';
+/** «из 9» for a group, «из 6 пар» / «из 21 пары» for a pair. */
+const ofLeague = (n, pairs) => `из ${n}${pairs ? ` ${plural(n, 'пары', 'пар', 'пар')}` : ''}`;
+
 /** The tournament card says where the chat is, like the show's card: no medal until the week is over, the leader sees the lead. */
 export function tourStatus(t) {
-  const m = t.mine;
-  if (!m) return `<div class="big">Ждём вас!</div><div class="sub">${t.totalChats ? `Чатов в турнире: ${t.totalChats}` : 'Сыграйте первыми'}</div>`;
+  const m = t.mine, pairs = isPairs(t);
+  if (!m) return `<div class="big">Ждём вас!</div><div class="sub">${t.totalChats ? `${pairs ? 'Пар' : 'Чатов'} в турнире: ${t.totalChats}` : 'Сыграйте первыми'}</div>`;
   const lead = m.rank === 1 && t.top[1] ? t.top[0].score - t.top[1].score : 0;
   const sub = m.rank > 1 ? `Ещё ${m.gapUp} ${points(m.gapUp)}, и вы ${m.rank - 1}-е`
     : t.totalChats < 2 ? 'Пока без соперников'
     : lead > 0 ? `Отрыв ${lead} ${points(lead)}` : 'Поровну со 2-м местом';
-  return `<div class="sub">Сейчас</div><div class="big">${m.rank}-е <span class="of">из ${t.totalChats}</span></div><div class="sub">${sub}</div>`;
+  return `<div class="sub">Сейчас</div><div class="big">${m.rank}-е <span class="of">${ofLeague(t.totalChats, pairs)}</span></div><div class="sub">${sub}</div>`;
+}
+
+/** «👥 Группы · 💞 Пары» over the weekly top: the league shown is on (at first the home's own). */
+export function leagueTabs(shown) {
+  return `<div class="league-tabs" role="tablist">${[['groups', '👥 Группы'], ['pairs', '💞 Пары']].map(([k, label]) =>
+    `<button class="league-tab${k === shown ? ' on' : ''}" role="tab" aria-selected="${k === shown}" data-a="league" data-v="${k}">${label}</button>`).join('')}</div>`;
+}
+
+/** Under the weekly top: the shown league's prizes. Coins the same in both; a pair's medal waits for enough pairs in the week. */
+export function leaguePrizes(league, total) {
+  const pairs = league === 'pairs';
+  const medal = leagueMedals(league, total) ? 'и медаль навсегда'
+    : `и медаль, когда в лиге ${PAIR_LEAGUE_MEDALS_MIN} ${plural(PAIR_LEAGUE_MEDALS_MIN, 'пара', 'пары', 'пар')}`;
+  return `<div class="prizes tour-prizes">${WEEK_PRIZES.map((n, i) => `<div><span>${['🥇', '🥈', '🥉'][i]}</span><b>${n}</b></div>`).join('')}</div>
+    <p class="muted tour-prize-note"><span>${medal}</span> · <span>остальным ${pairs ? 'парам' : 'чатам'} по ${WEEK_PRIZE_REST} 🪙</span></p>`;
 }
 
 /** Games with a reward left today: ●●●○○○. */
@@ -1299,12 +1320,13 @@ export function coinLadder(score, mult = 1) {
 /** Strength or agility gained, one decimal: «+0.5»; nothing when it rounds to zero. */
 export const gainText = (gain) => { const v = Math.round(gain * 10) / 10; return v > 0 ? `+${v}` : ''; };
 
-/** What the game did for the chat: its place and what goes to the tournament, or the points it added and the place it left. */
+/** What the game did for the chat (a pair: «Паре +80 · 2-е из 6 пар»): its place and what goes to the tournament, or the points it added and the place it left. */
 export function chatLine(r) {
   if (!r.chatRank) return '';
-  if (!(r.chatGain > 0)) return `Чат: <b>${r.chatRank}-е</b> из ${r.chats} · в турнир идёт рекорд ${r.best}`;
+  const pairs = isPairs(r);
+  if (!(r.chatGain > 0)) return `${pairs ? 'Пара' : 'Чат'}: <b>${r.chatRank}-е</b> ${ofLeague(r.chats, pairs)} · в турнир идёт рекорд ${r.best}`;
   const up = r.chatWas && r.chatRank < r.chatWas ? ` <span class="up">▲ было ${r.chatWas}-е</span>` : '';
-  return `Чату <b>+${r.chatGain}</b> · <b>${r.chatRank}-е</b> из ${r.chats}${up}`;
+  return `${pairs ? 'Паре' : 'Чату'} <b>+${r.chatGain}</b> · <b>${r.chatRank}-е</b> ${ofLeague(r.chats, pairs)}${up}`;
 }
 
 /** The result sheet: score, record, coin steps (got filled, next dashed), rewards, the chat, games with a reward left. */
@@ -1323,14 +1345,14 @@ export function resultSheet(r, name, { left = 0, pet = {} } = {}) {
     <div class="result-big">${r.score}</div>
     <p class="rs-rec">${rec}</p>
     ${rw ? `<div class="coin-steps">${steps.map(tile).join('')}</div><p class="coin-next">${next ? `ещё ${next.score - r.score} ${points(next.score - r.score)} — и 🪙 ${next.coins} за игру` : 'высшая ступень 🎉'}</p><div class="rewards">${chips}</div>` : ''}
-    ${egg ? '<p class="muted center">Очки пошли в турнир чатов. Монеты и опыт начнутся, когда котёнка приютят 🐾</p>' : ''}
+    ${egg ? `<p class="muted center">Очки пошли в турнир ${isPairs(r) ? 'пар' : 'чатов'}. Монеты и опыт начнутся, когда котёнка приютят 🐾</p>` : ''}
     ${chat ? `<p class="rs-chat">${chat}</p>` : ''}
     ${egg ? '' : `<p class="rs-left">${rewardDots(left)}${left > 0 ? `с наградой ещё ${left} из ${REWARDED_GAMES_PER_DAY}` : 'награды завтра'}</p>`}
     <div class="row rs-btns"><button class="btn" data-x="again">🔁 Ещё раз</button><button class="btn secondary" data-x="share">📣 Похвастаться</button></div>`;
 }
 
-/** «Похвастаться»: no «я набрал(а)», the same words whoever writes. */
+/** «Похвастаться»: no «я набрал(а)», the same words whoever writes. A pair's title is the two names: it stays at home. */
 export function bragText(r, name, title) {
-  const def = GAMES[name];
-  return `${def.emoji} ${r.score} ${points(r.score)} в игре «${def.name}»${title ? ` за чат «${title}»` : ''}! Мы на ${r.chatRank}-м месте из ${r.chats}. Побьёшь? 😏`;
+  const def = GAMES[name], pairs = isPairs(r);
+  return `${def.emoji} ${r.score} ${points(r.score)} в игре «${def.name}»${title && !pairs ? ` за чат «${title}»` : ''}! Мы на ${r.chatRank}-м месте ${ofLeague(r.chats, pairs)}. Побьёшь? 😏`;
 }

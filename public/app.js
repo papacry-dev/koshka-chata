@@ -1,11 +1,10 @@
 import { petSVG } from './pet.js';
 import { catSVG, poseFor, emotionFor } from './cat-live.js';
-import { runGame, STAT_LABEL, leftTime, tourStatus, rewardsLine, playerRows, resultSheet, bragText } from './games.js';
+import { runGame, STAT_LABEL, leftTime, tourStatus, rewardsLine, playerRows, resultSheet, bragText, leagueTabs, leaguePrizes } from './games.js';
 import { createClicker, clickHud, clickRow } from './clicker.js';
 import { catSfx, sound } from './sfx.js';
 import {
   LOOK, LOOK_LABELS, randomLook, randomName, randomGender, g, MOVE, ITEMS, SHOP_TABS, RARITY, TRAITS, WANTS, LIMITS, STAGES, HABITS, BRANCHES, GAMES, GROW_DAYS, breedInfo, FAIR_CATEGORIES, FAIR_WEIGHTS, plural, itemEffects, CLICK_REWARD_COINS,
-  WEEK_PRIZES, WEEK_PRIZE_REST,
 } from './shared.js';
 import { V3_TOYS } from './wardrobe-v2/toys.js';
 import { thumbnail } from './wardrobe-v2/render.js';
@@ -17,7 +16,7 @@ const PAIRS = true; // «котёнок на двоих»: дом-пара по 
 const initData = tg?.initData || '';
 const $app = document.getElementById('app');
 
-const S = { me: null, chat: null, state: null, tab: 'pet', shopTab: 'wear', tour: null, fair: null, pair: null, ctor: null, busy: false };
+const S = { me: null, chat: null, state: null, tab: 'pet', shopTab: 'wear', tour: null, league: null, fair: null, pair: null, ctor: null, busy: false };
 
 // ------------------------------------------------------------------ helpers
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -611,6 +610,9 @@ function gamesTab() {
   const open = Object.entries(GAMES).filter(([, x]) => days >= x.day);
   const later = Object.entries(GAMES).filter(([, x]) => days < x.day);
   const mine = open.reduce((a, [k]) => a + (t.myBest[k] || 0), 0);
+  // two leagues: groups and pairs «на двоих»; the own one is open at first, the toggle shows the other
+  const own = t.league || 'groups', shown = ['groups', 'pairs'].includes(S.league) ? S.league : own;
+  const lg = t.leagues?.[shown] || { top: t.top, total: t.totalChats };
   return `
   <div class="hero fair tour">
     <div class="row between"><h2>Турнир недели</h2><span class="fair-live tour-left">⏳ ${leftTime(t.endsAt - Date.now())}</span></div>
@@ -627,10 +629,10 @@ function gamesTab() {
     </button>`).join('')}
   </div>
   ${later.length ? `<div class="card shop-later"><b>🌱 Подрастёт — откроется</b><div>${later.map(([k, x]) => `<button data-a="soonGame" data-v="${k}"><span>${x.emoji}</span>${x.day - days} дн</button>`).join('')}</div></div>` : ''}
-  <div class="card"><h3>🌍 Топ кошек недели</h3><ul class="lb lb-cats">${t.top.length ? t.top.map(topRow).join('') : '<li class="muted">Никто ещё не играл — станьте первыми!</li>'}</ul>
-    <div class="prizes tour-prizes">${WEEK_PRIZES.map((n, i) => `<div><span>${['🥇', '🥈', '🥉'][i]}</span><b>${n}</b></div>`).join('')}</div>
-    <p class="muted" style="margin:0">и медаль навсегда · остальным чатам по ${WEEK_PRIZE_REST} 🪙</p></div>
-  <div class="card tour-players"><div class="tour-players-head"><h3>👥 Наши игроки</h3><span class="muted">в зачёт 5 лучших в каждой игре</span></div>
+  <div class="card"><h3>🌍 Топ кошек недели</h3>${leagueTabs(shown)}
+    <ul class="lb lb-cats">${lg.top.length ? lg.top.map(topRow).join('') : `<li class="muted">${shown === own ? 'Никто ещё не играл — станьте первыми!' : 'Пока никто не играл'}</li>`}</ul>
+    ${leaguePrizes(shown, lg.total)}</div>
+  <div class="card tour-players"><div class="tour-players-head"><h3>👥 Наши игроки</h3><span class="muted">${own === 'pairs' ? 'в зачёт рекорды обоих' : 'в зачёт 5 лучших в каждой игре'}</span></div>
     <ul class="lb">${playerRows(t.players, S.me.user.id)}</ul></div>
   ${t.lastWeek ? `<p class="muted center">Прошлая неделя: ${t.lastWeek.rank}-е место · ${t.lastWeek.score} ${pointsWord(t.lastWeek.score)}</p>` : ''}`;
 }
@@ -877,7 +879,9 @@ const handlers = {
     if (!S.me.bot) return toast('Бот не запущен');
     tg?.openTelegramLink ? tg.openTelegramLink(url) : window.open(url);
   },
-  tab: (v) => { S.tab = v; haptic(); if (v === 'games') S.tour = null; if (v === 'fair') { S.fair = null; S.pair = null; } render(); window.scrollTo(0, 0); },
+  tab: (v) => { S.tab = v; haptic(); if (v === 'games') { S.tour = null; S.league = null; } if (v === 'fair') { S.fair = null; S.pair = null; } render(); window.scrollTo(0, 0); },
+  // the weekly top: «👥 Группы · 💞 Пары» (S.pair is the show's vote, not this)
+  league: (v) => { if (v === S.league || !['groups', 'pairs'].includes(v)) return; S.league = v; haptic(); render(); },
   upgrades: () => { haptic(); clicker.sheet(); },
   feedAll: () => { S.feedAll = S.chat; haptic(); render(); }, // the feed shows 5 rows until asked for the rest
   gallery: () => { haptic(); import('./gallery.js').then(({ openGallery }) => openGallery({ api, chat: S.chat, me: S.me.user.id, pair: S.state.chat?.kind === 'pair', pet: petData(S.state.pet), toast, haptic, share, homeLink: S.state.homeLink, tg })).catch((e) => toast(e.message)); },

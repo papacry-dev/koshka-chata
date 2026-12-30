@@ -4,11 +4,11 @@ import {
   config, HOUR, DAY, dayKey, localHour, WANTS_PER_DAY, FREQ_MODES, POTTY_DIRT, monthKey, weekKey, prevWeekKey, prevMonthKey, weekEndsAt, monthEndsAt,
 } from './config.js';
 import {
-  ITEMS, TRAITS, LIMITS, REWARDED_GAMES_PER_DAY, CARE_KINDS, BRANCHES, GAMES, FAIR_WEIGHTS, WEEK_PRIZES, WEEK_PRIZE_REST,
+  ITEMS, TRAITS, LIMITS, REWARDED_GAMES_PER_DAY, CARE_KINDS, BRANCHES, GAMES, FAIR_WEIGHTS, WEEK_PRIZES, WEEK_PRIZE_REST, leagueMedals,
   sanitizeLook, randomLook, randomName, randomGender, isStockName, rollBreed, breedInfo, g, gameCoins, nextCoinStep, TRAIT_PERKS, rewardLevel,
 } from '../public/shared.js';
 
-import { GameError, fail, clamp, pick, isPairId } from './util.js';
+import { GameError, fail, clamp, pick, isPairId, PAIR_BASE, LEAGUES, leagueOf } from './util.js';
 import { installLife, eventButton } from './life.js';
 import * as voice from './voice.js';
 import { installTravel } from './travel.js';
@@ -790,7 +790,8 @@ export class Game {
 
       const chatId = s.chat_id;
       const week = weekKey();
-      const before = this.weekRanking(week); // for the result sheet: «Чату +80 · 4-е из 9 ▲ было 5-е»
+      const league = leagueOf(chatId); // a pair's place is among pairs: «Паре +80 · 2-е из 6 пар»
+      const before = this.weekRanking(week, league); // for the result sheet: «Чату +80 · 4-е из 9 ▲ было 5-е»
       const wasIdx = before.findIndex((r) => r.chat_id === chatId);
       const prev = this.db.prepare('SELECT best FROM game_scores WHERE week = ? AND chat_id = ? AND user_id = ? AND game = ?')
         .get(week, chatId, userId, s.game);
@@ -820,30 +821,36 @@ export class Game {
       }
       if (pet) this.logAction(pet, userId, 'game', `${s.game}:${score}`);
 
-      const after = this.weekRanking(week);
+      const after = this.weekRanking(week, league);
       // no «вас обогнали» posts in other chats: unsolicited competitive pings make groups kick the bot
       const myRank = after.findIndex((r) => r.chat_id === chatId) + 1;
       const best = Math.max(score, prev?.best || 0);
       return {
-        score, best, newRecord, rewards, chatRank: myRank, chats: after.length,
+        score, best, newRecord, rewards, league, chatRank: myRank, chats: after.length,
         chatWas: wasIdx + 1 || null, chatGain: (after[myRank - 1]?.score || 0) - (before[wasIdx]?.score || 0),
         gamesLeft: Math.max(0, REWARDED_GAMES_PER_DAY - this.usedToday(chatId, userId, 'game')),
       };
     });
   }
 
-  /** Chat tournament score = sum of the 5 best players' weekly records in each game. */
-  weekRanking(week = weekKey()) {
+  /**
+   * Chat tournament score = sum of the 5 best players' weekly records in each game. One league at a time: groups play
+   * groups, pairs «на двоих» play pairs (two people never reach a group's five; the owner, 30.12).
+   */
+  weekRanking(week = weekKey(), league = 'groups') {
     return this.db.prepare(`SELECT g.chat_id, c.title, SUM(g.best) AS score, COUNT(DISTINCT g.user_id) AS players
       FROM (SELECT chat_id, user_id, best, ROW_NUMBER() OVER (PARTITION BY chat_id, game ORDER BY best DESC) rn
-            FROM game_scores WHERE week = ?) g
+            FROM game_scores WHERE week = ? AND chat_id ${league === 'pairs' ? '<=' : '>'} ?) g
       JOIN chats c ON c.chat_id = g.chat_id
-      WHERE g.rn <= 5 GROUP BY g.chat_id ORDER BY score DESC, g.chat_id`).all(week);
+      WHERE g.rn <= 5 GROUP BY g.chat_id ORDER BY score DESC, g.chat_id`).all(week, PAIR_BASE);
   }
 
+  /** The weekly top of the chat's own league (places, «вас обогнали», /top) and the other league's top for the toggle. */
   tournament(chatId, userId) {
     const week = weekKey();
-    const ranking = this.weekRanking(week);
+    const league = leagueOf(chatId), other = LEAGUES.find((l) => l !== league);
+    const rankings = Object.fromEntries(LEAGUES.map((l) => [l, this.weekRanking(week, l)]));
+    const ranking = rankings[league];
     const idx = ranking.findIndex((r) => r.chat_id === chatId);
     const players = this.db.prepare(`SELECT g.user_id, m.name, g.game, g.best FROM game_scores g
       LEFT JOIN members m ON m.chat_id = g.chat_id AND m.user_id = g.user_id
@@ -857,16 +864,22 @@ export class Game {
     const passer = idx >= 0 ? this.overtakenBy(chatId, userId, week, ranking, idx) : null;
     const shown = [...ranking.slice(0, 10), ranking[idx - 1], ranking[idx], passer && ranking[passer.at]].filter(Boolean);
     const cats = this.weekCats(shown);
-    const row = (r, i) => ({
-      rank: i + 1, chat_id: r.chat_id, cat: cats.get(r.chat_id).cat, house: cats.get(r.chat_id).house, pet: cats.get(r.chat_id).pet, score: r.score, players: r.players,
+    const row = (names) => (r, i) => ({
+      rank: i + 1, chat_id: r.chat_id, cat: names.get(r.chat_id).cat, house: names.get(r.chat_id).house, pet: names.get(r.chat_id).pet, score: r.score, players: r.players,
       ...(r.chat_id === chatId ? { title: r.title } : {}),
     });
+    const top = ranking.slice(0, 10).map(row(cats));
+    const otherTop = rankings[other].slice(0, 10); // its cats are told apart among themselves: they never stand in one list with ours
     return {
-      week, endsAt: weekEndsAt(),
-      top: ranking.slice(0, 10).map(row),
+      week, endsAt: weekEndsAt(), league,
+      top,
       mine: idx >= 0 ? { rank: idx + 1, score: ranking[idx].score, gapUp: idx > 0 ? ranking[idx - 1].score - ranking[idx].score + 1 : 0, ahead: idx > 0 ? cats.get(ranking[idx - 1].chat_id).cat : null } : null,
       overtaken: passer && { by: cats.get(ranking[passer.at].chat_id).cat, from: passer.from, to: idx + 1 },
       totalChats: ranking.length,
+      leagues: {
+        [league]: { top, total: ranking.length },
+        [other]: { top: otherTop.map(row(this.weekCats(otherTop))), total: rankings[other].length },
+      },
       players: Object.values(byUser).sort((a, b) => Object.keys(GAMES).reduce((acc, k) => acc + b[k] - a[k], 0)),
       myBest: byUser[userId] || Object.fromEntries(Object.keys(GAMES).map((k) => [k, 0])),
       lastWeek,
@@ -908,24 +921,36 @@ export class Game {
     return null;
   }
 
+  /**
+   * The week's end, each league by itself: its top three get WEEK_PRIZES and a medal, the rest WEEK_PRIZE_REST. Pairs get
+   * their medals only in a week with enough pairs (leagueMedals), the coins always. week_results keeps the place in the league.
+   */
   finalizeWeekIfNeeded() {
     const week = prevWeekKey();
     if (this.kvGet('week_done') === week) return;
+    // the same kinds in both leagues (their icons: MEDAL_ICON in app.js), the pairs' ones named for pairs
+    const labels = {
+      groups: ['🏆 Кубок недели', '🥈 Серебро недели', '🥉 Бронза недели'],
+      pairs: ['🏆 Кубок недели пар', '🥈 Серебро недели пар', '🥉 Бронза недели пар'],
+    };
     tx(this.db, () => {
       if (this.kvGet('week_done') === week) return;
       this.kvSet('week_done', week);
-      const ranking = this.weekRanking(week);
-      ranking.forEach((r, i) => {
-        this.db.prepare('INSERT OR IGNORE INTO week_results (week, chat_id, rank, score) VALUES (?, ?, ?, ?)').run(week, r.chat_id, i + 1, r.score);
-        const pet = this.getPet(r.chat_id);
-        const prize = WEEK_PRIZES[i] || WEEK_PRIZE_REST;
-        if (pet?.status === 'alive') {
-          pet.coins += prize;
-          if (i < 3) pet.medals.push({ type: ['cup', 'week2', 'week3'][i], label: ['🏆 Кубок недели', '🥈 Серебро недели', '🥉 Бронза недели'][i], period: week });
-          this.savePet(pet);
-        }
-        // no group post: results and the prize are shown in the app (see no-chat-spam)
-      });
+      for (const league of LEAGUES) {
+        const ranking = this.weekRanking(week, league);
+        const medals = leagueMedals(league, ranking.length);
+        ranking.forEach((r, i) => {
+          this.db.prepare('INSERT OR IGNORE INTO week_results (week, chat_id, rank, score) VALUES (?, ?, ?, ?)').run(week, r.chat_id, i + 1, r.score);
+          const pet = this.getPet(r.chat_id);
+          const prize = WEEK_PRIZES[i] || WEEK_PRIZE_REST;
+          if (pet?.status === 'alive') {
+            pet.coins += prize;
+            if (i < 3 && medals) pet.medals.push({ type: ['cup', 'week2', 'week3'][i], label: labels[league][i], period: week });
+            this.savePet(pet);
+          }
+          // no group post: results and the prize are shown in the app (see no-chat-spam)
+        });
+      }
     });
   }
 

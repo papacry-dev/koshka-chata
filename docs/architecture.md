@@ -33,7 +33,8 @@ Mini App (public/) ──> server.js ─┼──> Game (game.js + life, age, tr
 
 ## Чаты
 Группа: `chat_id` из Telegram. Пара «на двоих»: выдуманный id не выше `PAIR_BASE`, участие по приглашению,
-сообщения идут обоим в личку.
+сообщения идут обоим в личку. В турнире недели у пар своя лига (`leagueOf` в `src/util.js`, `weekRanking(week, league)`):
+места, «из M», «вас обогнали», `/top`, призы и `week_results` считаются внутри лиги; правило медалей пар `leagueMedals`.
 
 ## Вход и доверие
 Mini App шлёт `initData`, сервер проверяет подпись и членство в группе (`getChatMember`). При `DEV=1`

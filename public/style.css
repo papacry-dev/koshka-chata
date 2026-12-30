@@ -155,6 +155,14 @@ input { font: inherit; }
 .game-tile { display: grid; place-items: center; flex: none; width: 46px; height: 46px; border-radius: 14px; background: #fff1e6; box-shadow: 0 3px 0 #ffd9b8; font-size: 26px; line-height: 1; }
 .game-stat { color: #68677c; }
 .prizes.tour-prizes { margin: 12px 0 8px; }
+.tour-prize-note { margin: 0; }
+.tour-prize-note span { white-space: nowrap; } /* a narrow phone breaks the line at «·», not inside a phrase */
+/* «👥 Группы · 💞 Пары» over the weekly top: two leagues, the shop's tabs in one row */
+.league-tabs { display: flex; gap: 8px; margin: 0 0 10px; }
+.league-tab { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 4px 6px; background: #fff; border: 2px solid var(--line); border-radius: 14px; box-shadow: 0 3px 0 #efe3d4; color: #6b6d82; font-size: 15px; font-weight: 800; white-space: nowrap; transition: transform .08s; }
+.league-tab.on { border-color: var(--primary-2); background: #fff0f6; color: #c2185b; box-shadow: 0 3px 0 #ffc2d8; }
+.league-tab:active { transform: translateY(2px); box-shadow: 0 1px 0 #efe3d4; }
+@media (prefers-reduced-motion: reduce) { .league-tab { transition: none; } }
 .tour-players-head { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 0 10px; margin-bottom: 10px; }
 .tour-players-head h3 { margin: 0; }
 .tour-players .lb-sub { white-space: normal; }
