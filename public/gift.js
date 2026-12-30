@@ -39,6 +39,7 @@ const CSS = `
 .gift-overlay.open .gift-base { transform: translateY(18%) scale(.92); opacity: 0; transition-delay: .25s; }
 .gift-overlay.open .gift-cat { opacity: 1; transform: none; transition: transform .7s .3s cubic-bezier(.2,1.3,.4,1), opacity .4s .3s; }
 .gift-overlay.open .gift-glow { opacity: 1; transition: opacity .6s .2s; }
+.gift-overlay.open .gift-picks, .gift-overlay.open .gift-actions, .gift-overlay.open .gift-title, .gift-overlay.open .gift-sub { animation: fadein .45s .55s both; }
 .gift-bit { position: absolute; left: 50%; top: 52%; width: 9px; height: 15px; border-radius: 2px; background: var(--c); opacity: 0; pointer-events: none;
   animation: gift-burst 1.25s cubic-bezier(.15,.7,.3,1) forwards; animation-delay: var(--d); }
 .gift-bit.star { width: auto; height: auto; background: none; font-size: 18px; }
@@ -49,6 +50,7 @@ const CSS = `
   .gift-box svg { animation: none; }
   .gift-lid, .gift-base, .gift-overlay.open .gift-cat, .gift-overlay.open .gift-glow { transition: none !important; }
   .gift-bit { display: none; }
+  .gift-overlay.open .gift-picks, .gift-overlay.open .gift-actions, .gift-overlay.open .gift-title, .gift-overlay.open .gift-sub { animation: none; }
 }`;
 
 // a wrapped present: the box and the lid are separate, so the lid can fly off
@@ -107,12 +109,15 @@ export function showGift({ gift, pet, open, wear, close, toast = () => {}, sfx =
   document.body.append(root);
   box.focus({ preventScroll: true });
 
-  let live = null, shown = items[0], chosen = false, timer, busy = false, gone = false;
+  let live = null, shown = items[0], chosen = false, timer, calm, busy = false, gone = false;
   const dressed = (id) => ({ ...pet, sleeping: false, emotion: null, equipped: { ...pet.equipped, body: id } });
   function dress(id) {
     shown = id;
     for (const b of picks.children) b.setAttribute('aria-pressed', String(b.dataset.id === id));
+    // a new outfit: surprised for a moment, then just pleased
     live?.update(dressed(id), 'happy', 'surprised');
+    clearTimeout(calm);
+    calm = setTimeout(() => { if (!gone) live?.update(dressed(shown), 'happy', null); }, 1500);
   }
   function confetti() {
     if (still) return;
@@ -126,7 +131,7 @@ export function showGift({ gift, pet, open, wear, close, toast = () => {}, sfx =
   function remove() {
     if (gone) return;
     gone = true;
-    clearTimeout(timer);
+    clearTimeout(timer); clearTimeout(calm);
     live?.destroy();
     root.remove();
   }
@@ -135,7 +140,7 @@ export function showGift({ gift, pet, open, wear, close, toast = () => {}, sfx =
     shown = list[0];
     try {
       live = mountCat(catHost, dressed(shown), { prefix: 'gift', onStroke() {}, onError() {} });
-      live.update(dressed(shown), 'happy', 'surprised');
+      dress(shown);
     } catch (e) { console.warn('gift cat', e); }
     root.classList.add('open');
     sfx();

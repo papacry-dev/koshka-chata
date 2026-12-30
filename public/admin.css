@@ -106,3 +106,4 @@ h2 { margin: 0; font-size: 20px; line-height: 1.15; font-weight: 850 }
 #gift .sure { margin-top: 12px; padding: 10px 12px; border-radius: 14px; background: #43294f } #gift .sure p { color: var(--ink); margin: 0 }
 #gift .sent { display: flex; gap: 10px; margin-top: 12px } #gift .sent span { flex: 1; padding: 10px 12px; border-radius: 14px; background: #43294f; font-size: 14px; font-weight: 700 }
 #gift .sent b { display: block; font-size: 30px; line-height: 1; color: var(--lit) }
+#gift .sure .decide button:not(.do) { background: #5d3c6e }
