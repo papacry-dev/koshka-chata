@@ -1,6 +1,6 @@
 import { petSVG } from './pet.js';
 import { catSVG, poseFor, emotionFor } from './cat-live.js';
-import { runGame, STAT_LABEL, leftTime, tourStatus, rewardsLine, playerRows, resultSheet, bragText, leagueTabs, leaguePrizes, recordSub, faceCache, fillAvatars } from './games.js';
+import { runGame, STAT_LABEL, leftTime, tourStatus, rewardsLine, playerRows, resultSheet, bragText, leagueTabs, leaguePrizes, gameItem, faceCache, fillAvatars } from './games.js';
 import { createClicker, clickHud, clickRow } from './clicker.js';
 import { catSfx, sound } from './sfx.js';
 import {
@@ -18,7 +18,7 @@ const PAIRS = true; // «котёнок на двоих»: дом-пара по 
 const initData = tg?.initData || '';
 const $app = document.getElementById('app');
 
-const S = { me: null, chat: null, state: null, tab: 'pet', shopTab: 'wear', tour: null, league: null, fair: null, pair: null, ctor: null, busy: false };
+const S = { me: null, chat: null, state: null, tab: 'pet', shopTab: 'wear', tour: null, league: null, gameOpen: null, fair: null, pair: null, ctor: null, busy: false };
 
 // ------------------------------------------------------------------ helpers
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -290,7 +290,8 @@ function render(reaction, playedItem) {
   fitTopbar();
   bind();
   clicker.sync();
-  if (S.tab === 'games' && S.tour) fillAvatars($app, faceOf); // who holds each game's record, a face before «👑 Аня 1240»
+  // faces as they are seen: who holds each game's record (before «👑 Аня 1240») and the opened game's five; a closed one waits
+  if (S.tab === 'games' && S.tour) for (const el of $app.querySelectorAll('.game-crown, .game-item.open .game-panel')) fillAvatars(el, faceOf);
 }
 
 /** The chat name in the back button matters more than the word «Идея»: when the name is cut, 💡 stays alone.
@@ -684,11 +685,7 @@ function gamesTab() {
   <div class="card fair-score my-games">
     <div class="row between"><h3>🏅 Мои рекорды</h3><div class="fair-sum"><b>${mine}</b></div></div>
     <div class="games-bonus">${rewardsLine(S.state.me.limits.games)}</div>
-    ${open.map(([k, x]) => `<button class="fair-cat game-row" data-a="play" data-v="${k}">
-      <span class="game-tile" aria-hidden="true">${x.emoji}</span>
-      <span class="info"><span class="nm">${x.name}</span>${recordSub(t.records?.[k])}<span class="go">Играть ›<span class="game-stat">${STAT_LABEL[x.stat]}</span></span></span>
-      <span class="pts"><b>${t.myBest[k] || 0}</b></span>
-    </button>`).join('')}
+    ${open.map(([k]) => gameItem(k, { rec: t.records?.[k], best: t.myBest[k] || 0, open: S.gameOpen === k, pairs: own === 'pairs' })).join('')}
   </div>
   ${later.length ? `<div class="card shop-later"><b>🌱 Подрастёт — откроется</b><div>${later.map(([k, x]) => `<button data-a="soonGame" data-v="${k}"><span>${x.emoji}</span>${x.day - days} дн</button>`).join('')}</div></div>` : ''}
   <div class="card"><h3>🌍 Топ кошек недели</h3>${leagueTabs(shown)}
@@ -1174,6 +1171,22 @@ const handlers = {
     doAct(kind);
   },
   play: (game) => startGame(game),
+  // «🏅 Мои рекорды»: a game opens its records and «▶ Играть» under its row, the one open before closes; a second tap closes it.
+  // In place, without render(), so the panel slides; S.gameOpen keeps it open through every redraw.
+  gameOpen: (game) => {
+    haptic();
+    S.gameOpen = S.gameOpen === game ? null : game;
+    for (const item of $app.querySelectorAll('.game-item')) {
+      const on = item.dataset.game === S.gameOpen, panel = item.querySelector('.game-panel');
+      item.classList.toggle('open', on);
+      item.querySelector('.game-row').setAttribute('aria-expanded', on);
+      panel.inert = !on;
+      if (!on) continue;
+      fillAvatars(panel, faceOf);
+      const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      setTimeout(() => item.scrollIntoView({ block: 'nearest', behavior: still ? 'auto' : 'smooth' }), still ? 0 : 260); // «▶ Играть» in sight
+    }
+  },
   buy: (id) => guarded(async () => { const r = await api('/api/buy', { chat: S.chat, item: id }); S.state = r.state; hapticN('success'); toast(`Куплено: ${r.got} ✨`); render(); }),
   equip: (v) => guarded(async () => { const [id, on] = v.split('|'); S.state = { ...S.state, ...(await api('/api/equip', { chat: S.chat, item: id, on: on === '1' })) }; haptic(); render(); }),
   fairGo: (v) => { const [tab, kind] = v.split(':'); if (kind) S.shopTab = kind; handlers.tab(tab); },
@@ -1223,6 +1236,7 @@ async function startGame(game) {
   if (S.busy) return;
   let sid, records;
   try { ({ sid, records } = await api('/api/game/start', { chat: S.chat, game })); } catch (e) { toast(e.message); return; }
+  S.gameOpen = game; // back on «Игры», the game just played stays open
   runGame(game, {
     color: S.state.pet.look.fur,
     pet: S.state.pet,

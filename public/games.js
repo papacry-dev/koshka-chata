@@ -1246,7 +1246,7 @@ function match3Game(g) {
 // ---------------------------------------------------------------- the «Игры» screen: pieces for app.js (test/games-screen.test.js)
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const points = (n) => plural(n, 'очко', 'очка', 'очков');
-/** What a game trains, under its name: «Играть › 🐾 ловкость». */
+/** What a game trains, under its name: «🐾 ловкость». */
 export const STAT_LABEL = { agility: '🐾 ловкость', strength: '💪 сила' };
 
 /** Time to the end of the week: «5 дн 0 ч»; the last day «3 ч 20 мин». */
@@ -1337,10 +1337,32 @@ export function recordSub(rec) {
 /** On the result sheet: the five best of the group (a pair: the two of us), me marked; me lower than five on a row of my own. */
 export function recordsCard(rec, { pairs = false, fresh = false } = {}) {
   if (!rec?.top?.length) return '';
+  return `<div class="rs-records"><h4>🏆 Рекорды ${pairs ? 'у вас' : 'группы'}</h4>${fresh ? `<p class="rec-new">👑 Новый рекорд ${pairs ? 'у вас' : 'группы'}!</p>` : ''}${recordRows(rec)}</div>`;
+}
+
+/** The five (place, face, name, points), me marked; me lower than five on a row of my own. The result card and an opened game. */
+function recordRows(rec) {
   const meId = rec.me?.user_id;
   const row = (p, rank, cls = p.user_id === meId ? 'me' : '') => `<li${cls ? ` class="${cls}"` : ''}><span class="pos">${rank === 1 ? '👑' : rank}</span>${avatar(p)}<span class="name">${esc(p.name)}</span><span class="sc">${p.best}</span></li>`;
   const below = rec.me && rec.me.rank > rec.top.length ? row(rec.me, rec.me.rank, 'me below') : '';
-  return `<div class="rs-records"><h4>🏆 Рекорды ${pairs ? 'у вас' : 'группы'}</h4>${fresh ? `<p class="rec-new">👑 Новый рекорд ${pairs ? 'у вас' : 'группы'}!</p>` : ''}<ol class="lb rec-lb">${rec.top.map((p, i) => row(p, i + 1)).join('')}${below}</ol></div>`;
+  return `<ol class="lb rec-lb">${rec.top.map((p, i) => row(p, i + 1)).join('')}${below}</ol>`;
+}
+
+/** An opened game in «🏅 Мои рекорды»: the group's five of all time (a pair: the two of us), my place, and «▶ Играть». */
+export function gamePanel(rec, game, { pairs = false } = {}) {
+  const list = rec?.top?.length ? `<h4 class="gp-title">🏆 Рекорды ${pairs ? 'у вас' : 'группы'}</h4>${recordRows(rec)}` : '<p class="gp-empty">Пока никто не играл — будь первым!</p>';
+  return `${list}<button class="btn block gp-play" data-a="play" data-v="${game}">▶ Играть</button>`;
+}
+
+/** A game in «🏅 Мои рекорды» (the owner, 31.12): the row opens (▾) its records and «▶ Играть» under it, one game at a time
+ *  (app.js S.gameOpen). Closed, it keeps who holds the record and my best of the week; its panel is inert, out of reach. */
+export function gameItem(game, { rec, best = 0, open = false, pairs = false } = {}) {
+  const def = GAMES[game];
+  return `<div class="game-item${open ? ' open' : ''}" data-game="${game}"><button class="fair-cat game-row" data-a="gameOpen" data-v="${game}" aria-expanded="${open}">`
+    + `<span class="game-tile" aria-hidden="true">${def.emoji}</span>`
+    + `<span class="info"><span class="nm">${def.name}</span>${recordSub(rec)}<span class="go"><span class="game-stat">${STAT_LABEL[def.stat]}</span></span></span>`
+    + `<span class="pts"><b>${best}</b></span><span class="chev" aria-hidden="true">▾</span></button>`
+    + `<div class="game-panel"${open ? '' : ' inert'}><div class="gp-in"><div class="gp-box">${gamePanel(rec, game, { pairs })}</div></div></div></div>`;
 }
 
 /** A face per person, asked once a visit whoever shows it (the list, the countdown, the result): ask(user_id) → a data:
