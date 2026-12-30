@@ -138,23 +138,35 @@ export class Game {
 
   setBotActive(chatId, active) { this.db.prepare('UPDATE chats SET bot_active = ? WHERE chat_id = ?').run(active ? 1 : 0, chatId); }
 
+  /** Someone is in the home: they opened it (membership checked), wrote in the group or pressed its button. A home they
+   *  removed from «Твои котики» (hideHome) comes back. */
   touchMember(chatId, user) {
     const name = [user.first_name, user.last_name].filter(Boolean).join(' ').slice(0, 40) || 'Без имени';
     this.db.prepare(`INSERT INTO members (chat_id, user_id, name, username, last_seen) VALUES (?, ?, ?, ?, ?)
-      ON CONFLICT(chat_id, user_id) DO UPDATE SET name = excluded.name, username = excluded.username, last_seen = excluded.last_seen`)
+      ON CONFLICT(chat_id, user_id) DO UPDATE SET name = excluded.name, username = excluded.username, last_seen = excluded.last_seen, hidden_at = 0`)
       .run(chatId, user.id, name, user.username || null, Date.now());
+  }
+  /** «🗑 Удалить» in «Твои котики»: a group home one cannot get into leaves this person's list. Only when the bot is gone
+   *  from the group, or Telegram does not let them in right now (`enters`, asked by server.js). The cat, the chat and the
+   *  others stay; getting in again brings it back (touchMember). Never a pair: one is in it by invitation. */
+  hideHome(chatId, userId, { enters = false } = {}, now = Date.now()) {
+    if (this.isPair(chatId)) fail('Дом на двоих так не удалить');
+    if (this.getChat(chatId)?.bot_active && enters) fail('Этот дом открывается, удалять не нужно 🐾');
+    this.db.prepare('UPDATE members SET hidden_at = ? WHERE chat_id = ? AND user_id = ?').run(now, chatId, userId);
   }
   isMember(chatId, userId) {
     return !!this.db.prepare('SELECT 1 FROM members WHERE chat_id = ? AND user_id = ?').get(chatId, userId);
   }
-  /** «Твои котики»: the person's homes, the last visited first, with what waits there (homeRow in public/shared.js words it). */
+  /** «Твои котики»: the person's homes, the last visited first, with what waits there (homeRow in public/shared.js words it).
+   *  botGone: the bot was removed from the group, the home does not open (its row offers «🗑 Удалить», hideHome). */
   userChats(userId, now = Date.now()) {
-    return this.db.prepare(`SELECT c.chat_id, c.title, c.kind, c.house, p.id AS pet_id, p.name AS pet_name, p.look, p.status, p.stage, p.gender, p.breed
+    return this.db.prepare(`SELECT c.chat_id, c.title, c.kind, c.house, c.bot_active, p.id AS pet_id, p.name AS pet_name, p.look, p.status, p.stage, p.gender, p.breed
       FROM members m JOIN chats c ON c.chat_id = m.chat_id
       LEFT JOIN pets p ON p.chat_id = c.chat_id AND p.status != 'gone'
-      WHERE m.user_id = ? ORDER BY m.last_seen DESC`).all(userId)
-      .map(({ pet_id: petId, ...r }) => ({
-        ...r, look: r.look ? JSON.parse(r.look) : null, canNameHouse: this.canNameHouse(r.chat_id, userId), ...this.homeNews(r, petId, userId, now),
+      WHERE m.user_id = ? AND m.hidden_at = 0 ORDER BY m.last_seen DESC`).all(userId)
+      .map(({ pet_id: petId, bot_active: bot, ...r }) => ({
+        ...r, look: r.look ? JSON.parse(r.look) : null, botGone: r.kind !== 'pair' && !bot,
+        canNameHouse: this.canNameHouse(r.chat_id, userId), ...this.homeNews(r, petId, userId, now),
       }));
   }
   /** What waits in a home: an open «мяу» and whether this person answered it, the kitten's caresses, the people of a pair

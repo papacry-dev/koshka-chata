@@ -134,7 +134,7 @@ async function requireChat(chatIdRaw, user) {
     if (!ok) { log.info('member_check', { pair: true }); throw new GameError('Это чужой котёнок на двоих'); }
   } else if (config.dev && !config.botToken) {
     if (!game.getChat(chatId)) game.upsertChat(chatId, `Тестовый чат ${String(-chatId).slice(-3)}`);
-    ok = true;
+    ok = !!game.getChat(chatId).bot_active; // a group that removed the bot (POST /api/dev/bot) does not open, as in Telegram
     game.rememberGroupAdmin(chatId, user.id, true); // DEV without a bot: everyone may try the admin's settings
   } else {
     const status = await verifyMembership(game, chatId, user);
@@ -191,6 +191,14 @@ const devRoutes = {
     return game.state(c, user.id);
   },
   'GET /api/dev/log': async ({ user, q }) => { const c = await requireChat(q.chat, user); return { log: devLog.get(c) || [] }; },
+  // the group removes the bot (active: false) or adds it back (true): «бота нет в группе» and «🗑 Удалить» in «Твои котики»
+  'POST /api/dev/bot': async ({ user, body }) => {
+    const c = Number(body.chat);
+    if (game.isPair(c) || !game.isMember(c, user.id)) throw new GameError('Это не твоя группа');
+    game.setBotActive(c, !!body.active);
+    for (const k of verified.keys()) if (k.startsWith(`${c}:`)) verified.delete(k); // the next visit asks again, as in Telegram
+    return { chats: game.userChats(user.id) };
+  },
 };
 
 // Gallery pictures shared to a chat: Telegram fetches the photo by URL, so it lives here a short while under a random name.
@@ -236,6 +244,16 @@ const routes = {
     return adminStats(db);
   },
   'POST /api/wish': async ({ user, body }) => { addWish(db, { user: user.id, chat: await requireChat(body.chat, user), text: body.text }); return { ok: true }; },
+  // «🗑 Удалить» in «Твои котики»: a group home one cannot get into leaves this person's list (game.hideHome). Telegram is
+  // asked again rather than the 30-minute cache of requireChat; with the bot gone there is nothing to ask.
+  'POST /api/chats/forget': async ({ user, body }) => {
+    const c = Number(body.chat);
+    if (!Number.isSafeInteger(c) || c >= 0) fail('Не выбран чат');
+    const enters = !game.isPair(c) && !!game.getChat(c)?.bot_active && game.isMember(c, user.id) && !!(await verifyMembership(game, c, user));
+    game.hideHome(c, user.id, { enters });
+    verified.delete(`${c}:${user.id}`);
+    return { chats: game.userChats(user.id) };
+  },
   'POST /api/pair/create': async ({ user }) => game.createPair(user),
   // a nice card for the private chat: photo + «Открыть коробку» that opens the Mini App straight on the invite
   'POST /api/pair/share': async ({ user, body }) => {
