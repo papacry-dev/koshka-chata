@@ -23,15 +23,19 @@ const NBSP = '\u00a0'; // no line break here: «у каждого», «без в
 export function upgradeFx(id, view) {
   const { level, cost } = view.upgrades[id];
   const { step } = CLICK_UPGRADES[id];
-  const [now, sign, unit, note] = {
-    paw: [view.power, '+', `мурр за${NBSP}тап`],
+  // a pair's tap counts ×pairX, and so does every paw level: «+14 → +16»; the motor is the same for everyone
+  const [now, sign, unit, note, by = step] = {
+    paw: [view.power, '+', `мурр за${NBSP}тап`, null, step * (view.pairX || 1)],
     stamina: [view.energyMax, '', `тапов у${NBSP}каждого`],
     motor: [level * step, '', `мурр в${NBSP}час без${NBSP}вас`, `копится до${NBSP}3${NBSP}ч`],
   }[id];
   const n = (v) => `${sign}${big(v)}`;
-  const nums = cost === null ? n(now) : `${n(now)}${NBSP}→ <b>${n(now + step)}</b>`;
+  const nums = cost === null ? n(now) : `${n(now)}${NBSP}→ <b>${n(now + by)}</b>`;
   return [`${id === 'paw' ? `👆${NBSP}` : ''}${nums} ${unit}`, ...(note ? [note] : [])];
 }
+
+/** Under the taps: «+7 за тап», in a pair «+14 за тап · 💞 ×2» (view.power already counts the pair's ×). */
+export const powerText = (view) => `+${big(view.power)} за тап${view.pairX > 1 ? ` · 💞 ×${view.pairX}` : ''}`;
 
 /** The toast of a price the chat has not tapped up to yet. */
 export const needPurrs = (n) => `Не хватает ${big(n)} мурр — потапайте {кота|кошку}`;
@@ -60,7 +64,7 @@ export const clickHud = () => `<div class="click-hud">
   <div class="click-count"><b data-c="purrs"></b><small>мурр</small></div>
 </div>`;
 export const clickRow = () => `<div class="click-row">
-  <div class="click-energy"><div><span>👆 <b data-c="energy"></b></span><span class="click-power"><span data-c="power"></span> за тап</span></div><i class="click-bar"><i data-c="energybar"></i></i></div>
+  <div class="click-energy"><div><span>👆 <b data-c="energy"></b></span><span class="click-power" data-c="power"></span></div><i class="click-bar"><i data-c="energybar"></i></i></div>
   <button class="click-up" data-a="upgrades">⬆️ Улучшить<i data-c="can" hidden></i></button>
 </div>`;
 
@@ -87,7 +91,7 @@ export function createClicker(io) {
     const text = (key, v) => put(key, (el) => { if (el.textContent !== v) el.textContent = v; });
     const total = base.total + unsent() * base.power;
     text('purrs', big(purrs()));
-    text('power', `+${big(base.power)}`);
+    text('power', powerText(base));
     text('level', `Ур. ${base.level}`);
     text('title', CLICK_LEVELS[base.level - 1].name);
     text('left', base.next ? `ещё ${big(Math.max(0, base.next - total))}` : 'максимум');

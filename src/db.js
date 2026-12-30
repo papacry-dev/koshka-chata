@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { config } from './config.js';
+import { PAIR_BASE } from './util.js';
 import { CARE_KINDS, CARE_PURRS, REWARDED_GAMES_PER_DAY } from '../public/shared.js';
 import { fromOldWardrobe } from './wardrobe-v3.js';
 
@@ -291,6 +292,7 @@ export function openDb(file = config.dbPath) {
   addColumn('clicker', 'rewarded', 'INTEGER NOT NULL DEFAULT 1'); // the last level whose coins and things were given
   creditOldCare(db);
   keepOldClickLevels(db);
+  doublePairPurrs(db);
   moveToWardrobeV3(db);
   return db;
 }
@@ -311,6 +313,18 @@ function keepOldClickLevels(db) {
       if (level > 1) { set.run(level, r.pet_id); kept++; }
     }
     db.prepare(`INSERT INTO kv (k, v) VALUES ('click_levels_30', ?)`).run(String(kept));
+  });
+}
+
+/** Once (30.12): from now on a pair's taps and care count ×PAIR_PURRS (src/clicker.js), and everything an alive pair cat
+ *  purred before counts once more: its total is added to total and to purrs. The levels this reaches pay at start
+ *  (game.catchUpLevelRewards: the feed shows «🎁», nobody gets a message). kv keeps how many cats were doubled. */
+function doublePairPurrs(db) {
+  tx(db, () => {
+    if (db.prepare(`SELECT 1 FROM kv WHERE k = 'pair_purrs_x2'`).get()) return;
+    const { changes } = db.prepare(`UPDATE clicker SET purrs = purrs + total, total = total + total
+      WHERE total > 0 AND pet_id IN (SELECT id FROM pets WHERE status = 'alive' AND chat_id <= ?)`).run(PAIR_BASE);
+    db.prepare(`INSERT INTO kv (k, v) VALUES ('pair_purrs_x2', ?)`).run(String(changes));
   });
 }
 
