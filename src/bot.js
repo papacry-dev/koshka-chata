@@ -377,14 +377,21 @@ async function handleUpdate(game, u) {
     if (pet?.status !== 'alive') game.rememberBoxMessages(msg.chat.id, [msg.message_id, message.message_id]);
   } else if (command === 'top') {
     const t = game.tournament(msg.chat.id, msg.from?.id);
-    // cats, not chat titles: other groups' names stay private
-    const lines = t.top.map((r) => `${['🥇', '🥈', '🥉'][r.rank - 1] || `${r.rank}.`} ${r.cat}${r.title ? ' (вы)' : ''} — ${r.score}`);
-    let out = `🏆 Топ кошек этой недели\n\n${lines.join('\n') || 'Пока никто не играл — станьте первыми!'}`;
-    if (t.mine && t.mine.rank > 10) out += `\n…\n${t.mine.rank}. Вы — ${t.mine.score}`;
-    await tg('sendMessage', { chat_id: msg.chat.id, text: out, reply_markup: openButton(msg.chat.id, '🎮 Играть за свой чат') });
+    await tg('sendMessage', { chat_id: msg.chat.id, text: topText(t), reply_markup: openButton(msg.chat.id, '🎮 Играть за свой чат') });
   } else if (command === 'help') {
     await tg('sendMessage', { chat_id: msg.chat.id, text: HELP, reply_markup: openButton(msg.chat.id) });
   }
+}
+
+/**
+ * /top in a group: the top of its own league, groups only (pairs «на двоих» have a league of their own, see game.tournament).
+ * Cats, not chat titles: other groups' names stay private.
+ */
+export function topText(t) {
+  const lines = t.top.map((r) => `${['🥇', '🥈', '🥉'][r.rank - 1] || `${r.rank}.`} ${r.cat}${r.title ? ' (вы)' : ''} — ${r.score}`);
+  let out = `🏆 Топ кошек этой недели\n\n${lines.join('\n') || 'Пока никто не играл — станьте первыми!'}`;
+  if (t.mine && t.mine.rank > 10) out += `\n…\n${t.mine.rank}. Вы — ${t.mine.score}`;
+  return out;
 }
 
 /** The card pinned at the top of the bot's private chat: how to bring the cat into a group or to a friend. */
