@@ -24,6 +24,8 @@ const itemOf = (id) => (Object.hasOwn(ITEMS, id) ? ITEMS[id] : v3Item(id));
 
 export { GameError };
 const BOX_CARD_HOURS = 2; // the opened box stays in the group with «🧶 Поиграть» (the owner, 27.12)
+export const POST_HOURS = 3; // every post of the cat leaves the chat 3 hours later (the owner, 30.12)
+const DELETABLE_HOURS = 47; // Telegram lets a bot delete its own messages for 48 hours
 // the one line the chat gets when its admin changes how often the cat writes (setChatFreq)
 const FREQ_LINES = {
   normal: (name) => `🔔 ${name} снова пишет в чат`,
@@ -65,11 +67,18 @@ export class Game {
     // kind: 'always' — rare events people caused or must know (adoption, move, illness); 'want' — «мяу»;
     // default 'extra' — everything else. A reply to someone's message (replyTo) without a kind is free.
     // plain: one line of text without the cat's picture.
+    // Every post leaves the chat POST_HOURS later (removeOldPosts): the base remembers where it lies, a pair's copies
+    // in each private chat, so a restart of the server forgets nothing.
+    const posted = (chatId, onSent) => (messageId, sentChat, ...rest) => {
+      this.db.prepare('INSERT OR IGNORE INTO posts (chat_id, message_id, remove_at) VALUES (?, ?, ?)')
+        .run(sentChat ?? chatId, messageId, Date.now() + POST_HOURS * HOUR);
+      onSent?.(messageId, sentChat, ...rest);
+    };
     this.notify = (chatId, text, opts = {}) => {
       const kind = opts.kind ?? (opts.replyTo ? 'always' : 'extra');
       if (kind !== 'always' && !this.takePost(chatId, kind)) return false;
       const t = voice.fit(g(opts.gender ?? genderOf(chatId), text));
-      const out = picture(chatId, opts);
+      const out = { ...picture(chatId, opts), onSent: posted(chatId, opts.onSent) };
       // a pair has no group chat: every message goes to both people privately
       if (isPairId(chatId)) for (const u of pairMembers(chatId)) notify(u, t, { ...out, replyTo: undefined, linkChat: chatId });
       else notify(chatId, t, out);
@@ -90,7 +99,10 @@ export class Game {
       }
     };
     this.react = react;
-    this.remove = remove;
+    this.remove = (chatId, messageId) => {
+      this.db.prepare('DELETE FROM posts WHERE chat_id = ? AND message_id = ?').run(chatId, messageId); // gone: not again at 3 h
+      remove(chatId, messageId);
+    };
     this.rnd = rnd;
     this.pendingPairs = new Map(); // userId -> {month, a, b, exp}
     this.admins = new Map(); // `${chat}:${user}` -> an admin of the group in Telegram; server.js fills it on each membership check
@@ -119,6 +131,8 @@ export class Game {
       for (const t of ['chats', 'members', 'pets', 'actions', 'game_sessions', 'game_scores', 'week_results', 'fair_entries', 'fair_results', 'wants', 'purchases', 'clicker_users']) {
         this.db.prepare(`UPDATE OR IGNORE ${t} SET chat_id = ? WHERE chat_id = ?`).run(newId, oldId);
       }
+      // posts: the ids are the old group's, in the new chat they would be other people's messages. Forget them
+      this.db.prepare('DELETE FROM posts WHERE chat_id = ?').run(oldId);
     });
   }
 
@@ -388,6 +402,17 @@ export class Game {
       if (!card?.until && card?.id) continue; // the box is not opened yet: the invitation stays
       this.db.prepare('DELETE FROM kv WHERE k = ?').run(k);
       if (card?.id) this.remove(Number(k.slice('box_card:'.length)), card.id);
+    }
+  }
+
+  /** The cat's posts leave the chat POST_HOURS after they were sent (the owner, 30.12: «автоудаление через 3 часа»).
+   *  The pinned welcome, the box card and the posts people send from the gallery are not the cat's: they are not here.
+   *  A post the bot can no longer delete (sent more than 48 hours ago: the server was off) is only forgotten. */
+  removeOldPosts(now = Date.now()) {
+    const due = this.db.prepare('SELECT chat_id, message_id, remove_at FROM posts WHERE remove_at <= ?').all(now);
+    for (const p of due) {
+      if (now - p.remove_at < (DELETABLE_HOURS - POST_HOURS) * HOUR) this.remove(p.chat_id, p.message_id);
+      else this.db.prepare('DELETE FROM posts WHERE chat_id = ? AND message_id = ?').run(p.chat_id, p.message_id);
     }
   }
 
@@ -1186,6 +1211,7 @@ export class Game {
     this.expireWants(now);
     this.clearAnsweredWants(now);
     this.expireBoxCards(now);
+    this.removeOldPosts(now);
     const chats = this.db.prepare('SELECT * FROM chats WHERE bot_active = 1').all();
     const hourLocal = new Date(now + config.tzOffset * HOUR).getUTCHours();
     const daytime = hourLocal >= 9 && hourLocal < 23;
