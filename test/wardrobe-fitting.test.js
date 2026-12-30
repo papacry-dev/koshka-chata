@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { choices } from '../public/wardrobe-v2/preview-data.js';
 import { POSES } from '../public/cat-live.js';
 import { CLICK_REWARDS, rewardLevel } from '../public/shared.js';
-import { SECTIONS, FIT_POSES, nextPose, poseName, fittingTabs, cardTag, rewardNote, tryOn, bottomOf } from '../public/wardrobe-v2/fitting.js';
+import { SECTIONS, FIT_POSES, nextPose, poseName, fittingTabs, cardTag, rewardNote, tryOn, bottomOf, basketTotals, buyAllLabel } from '../public/wardrobe-v2/fitting.js';
 
 // The fitting room of «Гардероб» as the designer drew it (round 4, idea 1): sections as a row of tabs,
 // «✓ Моё» with every bought thing, a word instead of the price on a card, one pose chip for all 8 poses,
@@ -100,7 +100,37 @@ test('the bottom: the picked thing in a panel, the basket bar only when nothing 
   assert.deepEqual(at({}), { panel: null, bar: false });
   assert.deepEqual(at({ cartSize: 2 }), { panel: null, bar: true });
   assert.deepEqual(at({ picked: item('hats_02_01'), cartSize: 2 }), { panel: 'item', bar: false }, 'the number of the basket is on «+🛒»');
-  assert.equal(at({ showCart: true, cartSize: 2 }).panel, 'cart');
+  assert.deepEqual(at({ showCart: true, cartSize: 2 }), { panel: 'cart', bar: false }, 'the open basket closes with its own ✕');
   assert.deepEqual(at({ picked: item('hats_02_01'), canBuy: false }), { panel: null, bar: false }, 'no buying, no panel');
   assert.deepEqual(at({ showCart: true, cartSize: 2, preset: true }), { panel: null, bar: false }, 'a gallery look has no basket');
+});
+
+// Idea 5 (round 4): the open basket has its own ✕, picking any thing closes it, «Купить всё» names every sum.
+const byName = (name) => choices.find((x) => x.name === name);
+const words = ([head, sums]) => (head + sums.join('')).replaceAll('\u00a0', ' ');
+
+test('«Купить всё» names both sums when the basket has both currencies, one sum when one', () => {
+  const kiosk = byName('Газетный киоск · Пломбир'), run = byName('Пробежка · Какао'), pier = byName('На причале · Пломбир');
+  assert.deepEqual([kiosk.price, kiosk.currency, run.price, run.currency], [30, 'coins', 5, 'XTR']);
+  const total = (...things) => basketTotals(things.map((x) => x.id), (id) => choices.find((x) => x.id === id));
+  assert.deepEqual(total(kiosk, run), { coins: 30, XTR: 5 });
+  assert.equal(words(buyAllLabel(total(kiosk, run))), 'Купить всё · 30 🪙 + 5 ⭐');
+  assert.equal(words(buyAllLabel(total(kiosk, pier))), 'Купить всё · 130 🪙');
+  assert.equal(words(buyAllLabel(total(run))), 'Купить всё · 5 ⭐');
+  assert.equal(words(buyAllLabel({})), 'Купить всё');
+  // the sums are drawn by the caller (shop.js: the coin and star pictures) and stay together on one line
+  const [head, sums] = buyAllLabel({ coins: 30, XTR: 5 }, (n, c) => ({ n, c }));
+  assert.equal(head, 'Купить\u00a0всё\u00a0· ');
+  assert.deepEqual(sums, [{ n: 30, c: 'coins' }, ' + ', { n: 5, c: 'XTR' }]);
+});
+
+test('picking any thing closes the open basket: the panel of the thing comes with «Купить» and «+🛒»', () => {
+  const open = view({ showCart: true });
+  for (const id of ['hats_02_01', 'costumes_01_01', 'toy_05']) {
+    const next = tryOn(open, item(id));
+    assert.equal(next.showCart, false, id);
+    assert.deepEqual(bottomOf({ picked: next.picked, showCart: next.showCart, cartSize: 2, canBuy: true, preset: false }), { panel: 'item', bar: false }, id);
+  }
+  const shop = readFileSync(new URL('../public/wardrobe-v2/shop.js', import.meta.url), 'utf8');
+  assert.match(shop, /aria-label','Скрыть корзину'/, 'the head of the open basket has its ✕');
 });

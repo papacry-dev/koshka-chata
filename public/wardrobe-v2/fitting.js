@@ -48,9 +48,10 @@ export const rewardNote = (level, gender) => g(gender, `🏆 Награда за
 const hiddenSlots = (eq) => { const shown = visibleGear(eq); return Object.keys(eq).filter((slot) => !shown[slot]); };
 
 /** Trying a thing on, nothing bought. view: { eq, under, toy, picked, showCart }; under is the shirt a tried costume
- *  hides, it comes back when the costume comes off. Returns a new view and `note`, a word for the toast ('' if none). */
+ *  hides, it comes back when the costume comes off. Picking closes the open basket, so the thing's panel shows.
+ *  Returns a new view and `note`, a word for the toast ('' if none). */
 export function tryOn(view, x) {
-  if (x.slot === 'toy') return { ...view, toy: x, picked: x, note: '' };
+  if (x.slot === 'toy') return { ...view, toy: x, picked: x, showCart: false, note: '' };
   let { eq, under } = view, note = '';
   if (x.slot === 'body' && x.section === 'costumes' && !String(eq.body || '').startsWith('costumes_')) under = eq.body ?? null;
   if (x.slot === 'body' && x.section === 'clothes') under = null;
@@ -62,13 +63,28 @@ export function tryOn(view, x) {
   }
   const before = hiddenSlots(eq);
   if (hiddenSlots(next).some((slot) => !before.includes(slot))) note = 'Костюм временно закрывает часть аксессуаров.';
-  return { ...view, eq: next, under, picked: x, note };
+  return { ...view, eq: next, under, picked: x, showCart: false, note };
 }
 
 /** The bottom of the fitting room: `panel` is the open basket ('cart'), the picked thing ('item') or null;
- *  `bar` is the basket's strip, shown when nothing is picked (with a thing picked, «+🛒» carries the number). */
+ *  `bar` is the basket's strip, shown when nothing is picked (with a thing picked, «+🛒» carries the number).
+ *  The open basket has its own ✕ and its sums on «Купить всё», so the strip is not shown under it. */
 export function bottomOf({ picked, showCart, cartSize, canBuy, preset }) {
   const basket = canBuy && !preset && cartSize > 0;
-  if (basket && showCart) return { panel: 'cart', bar: true }; // «Скрыть» on the strip closes the basket
+  if (basket && showCart) return { panel: 'cart', bar: false };
   return { panel: picked && canBuy ? 'item' : null, bar: basket && !picked };
+}
+
+/** What the basket costs in each currency: { coins, XTR }. byId(id) is the catalogue's thing. */
+export function basketTotals(ids, byId) {
+  const t = { coins: 0, XTR: 0 };
+  for (const id of ids) { const x = byId(id); if (x?.price && Object.hasOwn(t, x.currency)) t[x.currency] += x.price; }
+  return t;
+}
+
+/** «Купить всё · 30 🪙 + 5 ⭐»: both sums when the basket has both currencies, one when one. pic(n, currency) draws a sum
+ *  (shop.js: the coin or star picture). Returns [words, sums]: the words keep together, the sums go on one line. */
+export function buyAllLabel({ coins = 0, XTR = 0 } = {}, pic = (n, currency) => `${n} ${currency === 'coins' ? '🪙' : '⭐'}`) {
+  const sums = [[coins, 'coins'], [XTR, 'XTR']].filter(([n]) => n > 0).flatMap(([n, c], i) => (i ? [' + ', pic(n, c)] : [pic(n, c)]));
+  return [sums.length ? 'Купить\u00a0всё\u00a0· ' : 'Купить\u00a0всё', sums];
 }

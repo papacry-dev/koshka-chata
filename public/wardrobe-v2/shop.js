@@ -7,7 +7,7 @@ import { visibleGear, thumbnail } from './render.js';
 import { choices } from './preview-data.js';
 import { LOOKS } from './looks.js';
 import { ITEMS, rewardLevel } from '../shared.js';
-import { fittingTabs, cardTag, nextPose, poseName, rewardNote, tryOn, bottomOf } from './fitting.js';
+import { fittingTabs, cardTag, nextPose, poseName, rewardNote, tryOn, bottomOf, basketTotals, buyAllLabel } from './fitting.js';
 
 // Price pictures instead of «мон.» and a black «★»: a gold coin and a Telegram-style gold star.
 const COIN='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="17" r="14" fill="#c8811c"/><circle cx="16" cy="15" r="14" fill="#ffc83a"/><circle cx="16" cy="15" r="10.5" fill="#ffdc6a" stroke="#e39b22" stroke-width="2"/><path d="M11 12.5c0-2 2.3-3.4 5-3.4s5 1.4 5 3.4" fill="none" stroke="#fff3b8" stroke-width="2.2" stroke-linecap="round"/><path d="M16 10.5v9" stroke="#d48a1d" stroke-width="2.6" stroke-linecap="round"/></svg>');
@@ -64,6 +64,7 @@ export function mountWardrobePreview(target,own,close,actions={}){
   '.deal>b{display:block;font-size:15px;font-weight:900;line-height:1.25}.deal .was{color:#8d8fa3;font-size:12px;font-weight:700;margin-top:2px}.deal .lack{color:#bc2459;font-size:12px;font-weight:800;margin-top:2px}'+
   '.deal .row{display:flex;gap:6px;margin-top:8px}.deal .row button{min-height:44px;padding:6px;font-size:14px;line-height:1.15;text-wrap:balance}.deal .row>:first-child{flex:1 1 auto}'+
   '.deal .row .buy{flex:1 1 auto;font-size:15px}.deal .row .tryall{flex:none;width:min-content}.deal .row .add{flex:0 0 52px;position:relative;padding:6px;font-size:15px}.deal .row .x{flex:0 0 44px;padding:0;margin-left:auto;font-size:16px}'+
+  '.deal .head{display:flex;align-items:center;gap:8px}.deal .head b{flex:1;min-width:0;font-size:15px;font-weight:900}.deal .head .x{flex:0 0 44px;min-height:44px;padding:0;font-size:16px}.deal .buy .sum{white-space:nowrap}'+
   '.badge{position:absolute;top:-7px;right:-7px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:#ff4d8d;color:#fff;font-size:12px;line-height:20px;text-align:center}'+
   '.colors{display:flex;gap:6px;margin:0 0 6px;padding:2px 2px 4px;overflow-x:auto;scrollbar-width:none}.colors::-webkit-scrollbar{display:none}.colors button{flex:0 0 44px;height:44px;padding:2px;border-radius:12px;box-shadow:0 2px 0 #e5d8c8}.colors img{width:36px;height:32px;object-fit:contain;display:block;margin:auto}'+
   '.cartlist{list-style:none;margin:6px 0 0;padding:0;max-height:22vh;overflow-y:auto}.cartlist li{display:flex;align-items:center;gap:6px;padding:3px 0;border-bottom:1px dashed #f0e6da}.cartlist li span:first-child{flex:1}.cartlist button{padding:2px 8px;box-shadow:none}'+
@@ -138,25 +139,27 @@ export function mountWardrobePreview(target,own,close,actions={}){
    offer();
  }
  // What the buyer sees before confirming: the try-on on the cat, price, currency, what it hides or replaces.
- function sums(ids){const t={coins:0,XTR:0};for(const id of ids){const x=byId(id);if(x)t[x.currency]+=x.price}return t}
  function drawCart(show){
    cartbar.replaceChildren();cartbar.hidden=!show;
    if(!show)return;
-   const t=sums(cart),sum=add('span','','sum');sum.append('🛒 '+cart.length);
+   const t=basketTotals(cart,byId),sum=add('span','','sum');sum.append('🛒 '+cart.length);
    if(t.coins)sum.append(price(t.coins,'coins'));if(t.XTR)sum.append(price(t.XTR,'XTR'));
-   const open=add('button',showCart?'Скрыть':'Корзина','cartbtn');open.onclick=()=>{showCart=!showCart;paint()};
+   const open=add('button','Корзина','cartbtn');open.onclick=()=>{showCart=true;paint()};
    cartbar.append(sum,open);
  }
- function cartView(){
-   deal.append(add('b','🛒 Корзина → '+pet.name));
+ function cartView(){ // the open basket closes with ✕ in its head or by picking any thing
+   const head=add('div','','head'),hide=add('button','✕','x');
+   hide.setAttribute('aria-label','Скрыть корзину');hide.onclick=()=>{showCart=false;paint()};
+   head.append(add('b','🛒 Корзина → '+pet.name),hide);deal.append(head);
    const ul=add('ul','','cartlist');
    for(const id of cart){const x=byId(id),li=add('li'),del=add('button','✕');li.append(add('span',x.name),priceOf(x),del);
      del.setAttribute('aria-label','Убрать '+x.name);del.onclick=()=>{cart=cart.filter(c=>c!==id);if(!cart.length)showCart=false;paint()};ul.append(li)}
    deal.append(ul);
-   const t=sums(cart),row=add('div','','row');
+   const t=basketTotals(cart,byId),row=add('div','','row');
    const tryAll=add('button','Примерить всё','tryall');tryAll.onclick=()=>{eq={...pet.equipped};for(const id of cart)eq[byId(id).slot]=id;picked=null;paint()};
-   const buyAll=add('button','','buy');buyAll.append('Купить\u00a0всё'); // a narrow phone wraps after «·», not inside the words
-   if(t.XTR&&!t.coins)buyAll.append('\u00a0· ',price(t.XTR,'XTR'));else if(t.coins)buyAll.append('\u00a0· ',price(t.coins,'coins'));
+   // «Купить всё · 30 🪙 + 5 ⭐»: every sum of the basket; a narrow phone wraps after «·», the sums stay on one line
+   const buyAll=add('button','','buy'),[words,total]=buyAllLabel(t,price),sum=add('span','','sum');
+   sum.append(...total);buyAll.append(words,sum);
    const lack=t.coins>pet.coins;buyAll.disabled=lack;if(lack)deal.append(add('div','Не хватает монет на всю корзину','lack'));
    if(t.XTR)deal.append(add('div','Вещи за звёзды оплачиваются по очереди, каждая своим счётом','was'));
    buyAll.onclick=()=>buyCart(buyAll);
