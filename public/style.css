@@ -154,6 +154,19 @@ input { font: inherit; }
 .game-crown { display: flex; align-items: center; gap: 4px; margin-top: 1px; color: #a87400; font-size: 13px; font-weight: 800; line-height: 18px; white-space: nowrap; }
 .game-crown .ava { width: 18px; height: 18px; font-size: 10px; }
 .game-crown .who { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* «🏅 Мои рекорды» opens like an accordion (S.gameOpen): a row opens its records and «▶ Играть» under it. The panel slides
+   0fr → 1fr (no heights measured), the ▾ turns over; the opened row stays clear of the tab bar when scrolled into sight */
+.game-item { scroll-margin-bottom: calc(var(--tabbar) + env(safe-area-inset-bottom) + 12px); }
+.game-row .chev { flex: none; width: 16px; margin-left: -6px; color: #a3a5b8; font-size: 15px; line-height: 1; text-align: center; transition: transform .25s ease; }
+.game-item.open .chev { transform: rotate(180deg); color: #bc2459; }
+.game-panel { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .25s ease; }
+.game-item.open .game-panel { grid-template-rows: 1fr; }
+.gp-in { min-height: 0; overflow: hidden; }
+.gp-box { padding: 2px 0 12px; }
+.gp-title { margin: 0 0 6px; color: #5f6178; font-size: 14px; font-weight: 900; }
+.gp-empty { margin: 2px 0 0; padding: 12px 10px; border-radius: 12px; background: #fbf7f2; color: #5f6178; text-align: center; font-weight: 800; }
+.gp-play { margin-top: 10px; min-height: 48px; }
+@media (prefers-reduced-motion: reduce) { .game-panel, .game-row .chev { transition: none; } }
 .prizes.tour-prizes { margin: 12px 0 8px; }
 .tour-prize-note { margin: 0; }
 .tour-prize-note span { white-space: nowrap; } /* a narrow phone breaks the line at «·», not inside a phrase */
