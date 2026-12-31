@@ -88,6 +88,8 @@ export const catSfx = {
   warm() { meow({ rate: 1.3, vol: 0.6 }); purr({ delay: 0.9, vol: 0.5 }); },
   hatch() { meow({ rate: 1.25 }); play('chirp', { delay: 0.2 }); },
   coin() { play('chirp', { vol: 0.7, rate: 1.2 }); },
-  // the author's gift opens: little bells, then she is pleased with herself
-  gift() { play('bell', { rate: 1.45, vol: 0.55 }); play('bell', { delay: 0.16, rate: 1.9, vol: 0.45 }); play('chirp', { delay: 0.42, vol: 0.6 }); meow({ delay: 1.05, rate: 1.1, vol: 0.55 }); },
+  // the author's gift opens: a magic swell, a burst of sparkles and a happy chord (the owner chose it, 31.12), then she is
+  // pleased with herself. The file loads when the box appears (giftReady), so it starts with the lid.
+  giftReady() { if (ensure()) load('gift'); },
+  gift() { play('gift', { vol: 0.9 }); meow({ delay: 2.2, rate: 1.1, vol: 0.55 }); },
 };

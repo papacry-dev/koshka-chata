@@ -307,6 +307,7 @@ function maybeGift() {
   const key = `${S.chat}:${pet.id}:${gift.campaign}`;
   if (giftShown === key) return;
   giftShown = key;
+  catSfx.giftReady(); // the magic sound is ready when the lid flies off
   const chat = S.chat;
   import('./gift.js').then(({ showGift }) => {
     if (S.chat !== chat || S.state?.pet?.id !== pet.id) return;
