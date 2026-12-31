@@ -1297,14 +1297,14 @@ export function fairStatus(f) {
   if (!f.place) return `<div class="big">В игре</div><div class="sub">${pairs ? 'Пар на выставке' : 'Участников'}: ${f.participants}</div>`;
   const gap = Math.max(1, Math.ceil(f.gapUp || 0));
   const sub = f.place > 1 ? `Ещё ${gap} ${points(gap)}, и вы ${f.place - 1}-е` : f.participants > 1 ? 'Впереди всех! Держитесь 🔥' : 'Пока без соперников';
-  return `<div class="sub">Сейчас</div><div class="big">${f.place}-е <span class="of">${ofLeague(f.participants, pairs)}</span></div><div class="sub">${sub}</div>`;
+  return `<div class="sub">Сейчас</div><div class="big">${f.place}-е <span class="of${pairs ? ' pairs' : ''}">${ofLeague(f.participants, pairs)}</span></div><div class="sub">${sub}</div>`;
 }
 
 /** The show's prizes, of the home's league: the same coins in both; a pair show of fewer than PAIR_LEAGUE_MEDALS_MIN pairs
  *  gives no medals and prizes (they are paler, the line says why), 50 🪙 for taking part always (src/game.js fairResults). */
 export function fairPrizes(league, count) {
   const wait = !leagueMedals(league, count), w = wait ? ' wait' : '';
-  const note = wait ? `Медали и призы — когда на выставке ${PAIR_LEAGUE_MEDALS_MIN} ${plural(PAIR_LEAGUE_MEDALS_MIN, 'пара', 'пары', 'пар')} · сейчас ${count}`
+  const note = wait ? `Медали и призы — когда на выставке ${PAIR_LEAGUE_MEDALS_MIN} ${plural(PAIR_LEAGUE_MEDALS_MIN, 'пара', 'пары', 'пар')}`
     : 'Медали остаются у {кота|кошки} навсегда';
   return `<div class="card"><div class="row between" style="margin-bottom:10px"><h3 style="margin:0">🎁 Призы, 🪙</h3><span class="muted">итоги 1-го числа</span></div>
     <div class="prizes${w}">${[['🥇', 1000], ['🥈', 600], ['🥉', 400]].map(([e, n]) => `<div><span>${e}</span><b>${n}</b></div>`).join('')}</div>

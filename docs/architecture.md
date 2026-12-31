@@ -44,6 +44,9 @@ Mini App (public/) ──> server.js ─┼──> Game (game.js + life, age, tr
 Группа: `chat_id` из Telegram. Пара «на двоих»: выдуманный id не выше `PAIR_BASE`, участие по приглашению,
 сообщения идут обоим в личку. В турнире недели у пар своя лига (`leagueOf` в `src/util.js`, `weekRanking(week, league)`):
 места, «из M», «вас обогнали», `/top`, призы и `week_results` считаются внутри лиги; правило медалей пар `leagueMedals`.
+Выставка в тех же лигах с января 2027 (`FAIR_LEAGUES_FROM`, `fairSplit(month)` в `public/shared.js`; `fairLeague`,
+`fairEntries`, `fairResults` в `src/game.js`): место, пары «Кто милее?», итоги, награды и ранг в `fair_results` внутри лиги
+(ранг декабря 2026 и раньше общий). Медали и призы выставки пар по тому же `leagueMedals`.
 Дом группы, откуда убрали бота (`chats.bot_active = 0`) или который сейчас не открылся, в «Твоих котиках» серый, с кнопкой
 «🗑 Удалить»: `POST /api/chats/forget` прячет его только у этого человека (`members.hidden_at`), кошка, чат и остальные
 не трогаются. Зашёл в дом снова (`touchMember`) — строка вернулась. У пар такой кнопки нет.

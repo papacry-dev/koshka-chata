@@ -220,6 +220,13 @@ input { font: inherit; }
 .fair-pic svg { display: block; width: 100%; height: 100%; }
 .fair-now .big { font-size: 32px; line-height: 1.1; }
 .fair-now .sub { font-size: 14px; font-weight: 800; }
+.fair-now .big .of.pairs { font-size: 19px; } /* «2-е из 21 пары» in one line, like the tournament's pairs */
+/* last month's podium of the own league: «среди пар» goes under the title when both do not fit (320 px) */
+.podium-head { flex-wrap: wrap; column-gap: 10px; margin-bottom: 10px; }
+.podium-head h3 { margin: 0; white-space: nowrap; }
+.podium-head .muted { white-space: nowrap; }
+/* the pairs' show of fewer than 5 pairs (games.js fairPrizes): what waits for more pairs is paler */
+.prizes.wait div, .prize-row.wait { opacity: .45; }
 .fair-final { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 15px; font-weight: 900; }
 .fair-clock { display: flex; gap: 5px; }
 .fair-clock span { min-width: 43px; padding: 4px 3px 5px; border-radius: 12px; background: #8e1c4d; text-align: center; font-size: 10px; font-weight: 800; }
@@ -260,7 +267,7 @@ input { font: inherit; }
   .fair-now { gap: 12px; margin: 12px 0; }
   .fair-pic { width: 84px; height: 84px; border-radius: 21px; }
   .fair-now .big { font-size: 28px; }
-  .fair-now .big .of { font-size: 18px; } /* «999-е из 999» fits one line */
+  .fair-now .big .of, .fair-now .big .of.pairs { font-size: 18px; } /* «999-е из 999» fits one line */
   .fair-now .sub { font-size: 13px; }
   .fair-final { gap: 6px; font-size: 14px; }
   .fair-clock { gap: 4px; }

@@ -6,6 +6,7 @@
 // The December 2026 show is finalized on the 1st of January exactly as before: one list for everyone.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { openDb } from '../src/db.js';
 import { Game } from '../src/game.js';
 import { config } from '../src/config.js';
@@ -13,6 +14,7 @@ import { isPairId } from '../src/util.js';
 import { FAIR_LEAGUES_FROM, fairSplit, fairCategoryName, PAIR_LEAGUE_MEDALS_MIN, FAIR_WEIGHTS, g } from '../public/shared.js';
 import { fairStatus, fairPrizes, leagueTabs } from '../public/games.js';
 import { cardHTML } from '../public/cat-card.js';
+import { objectLiteral } from '../scripts/check.js';
 
 const DEC = '2026-12', JAN = '2027-01';
 const noon = (y, m, d) => Date.UTC(y, m - 1, d, 12); // the same day in the game's time (TZ_OFFSET)
@@ -243,7 +245,7 @@ test('the show tab: from February the winners of the own league; in January the 
   enter(IN_JAN, [...pairs, ...groups]);
 
   const jan = game.fair(groups[2].chat, groups[2].user, IN_JAN);
-  assert.deepEqual([jan.prevMonth, jan.prevSplit, jan.podiums], [DEC, false, null]);
+  assert.deepEqual([jan.prevMonth, jan.prevSplit], [DEC, false]);
   assert.deepEqual(jan.podium.map((r) => r.chat_id), [pairs[0].chat, groups[0].chat, pairs[1].chat], 'December: one podium');
 
   game.finalizeMonthIfNeeded(FEB_1);
@@ -251,8 +253,6 @@ test('the show tab: from February the winners of the own league; in January the 
   assert.deepEqual([fg.prevMonth, fg.prevSplit], [JAN, true]);
   assert.deepEqual(fg.podium.map((r) => r.chat_id), groups.slice(0, 3).map((h) => h.chat), 'a group sees the groups\' podium');
   assert.deepEqual(fp.podium.map((r) => r.chat_id), pairs.slice(0, 3).map((h) => h.chat), 'a pair sees the pairs\' podium');
-  assert.deepEqual(fg.podiums.pairs, fp.podium);
-  assert.deepEqual(fp.podiums.groups, fg.podium);
   assert.deepEqual([fg.myLast.rank, fp.myLast.rank], [2, 4], 'the place in the own league');
   assert.ok(fp.podium.every((r) => Array.isArray(r.awards) && r.look && typeof r.look === 'object'));
 });
@@ -302,7 +302,7 @@ test('the show prizes of a league: pairs get medals and prizes from 5 pairs, 50 
   assert.deepEqual(both(words(groups)).map((s) => s.slice(s.indexOf('Медали'))), ['Медали остаются у кота навсегда', 'Медали остаются у кошки навсегда']);
   assert.equal(fairPrizes('pairs', 5), groups, 'five pairs: the same show');
   const few = fairPrizes('pairs', 3);
-  assert.match(words(few), new RegExp(`Медали и призы — когда на выставке ${PAIR_LEAGUE_MEDALS_MIN} пар · сейчас 3$`));
+  assert.match(words(few), new RegExp(`Медали и призы — когда на выставке ${PAIR_LEAGUE_MEDALS_MIN} пар$`));
   assert.doesNotMatch(few, /навсегда/);
   assert.match(few, /<div class="prize-row"><span>🐈 Каждому участнику<\/span><b>50<\/b><\/div>/, 'taking part is paid always');
   assert.match(few, /class="prizes wait"/, 'what waits for more pairs is paler');
@@ -316,6 +316,17 @@ test('the switch «👥 Группы · 💞 Пары» of the show has its own 
   assert.equal(fairCategoryName('friendship'), 'Любовь чата');
   for (const k of ['beauty', 'fitness', 'joy']) assert.equal(fairCategoryName(k, true), fairCategoryName(k));
   assert.deepEqual(FAIR_WEIGHTS, { beauty: 0.3, fitness: 0.25, joy: 0.3, friendship: 0.15 }, 'the weights are the owner\'s');
+});
+
+test('the «Выставка» tab: the switch over «Кто милее?» only in a show of two leagues; a pair calls its половинка', () => {
+  const src = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  assert.match(src, /\$\{f\.split \? leagueTabs\(fairShown\(\), 'fairLeague'\) : ''\}\s*\$\{voteBlock\(\)\}/, 'December has no switch');
+  assert.match(src, /\$\{fairStatus\(f\)\}/);
+  assert.match(src, /\$\{fairPrizes\(f\.split \? f\.league : 'groups', f\.participants\)\}/, 'December\'s prizes are the common ones');
+  assert.match(src, /fairLeague: \(v\) => \{[^\n]*S\.fairLeague = v; S\.pair = null;/, 'the switch brings a pair of the other league');
+  assert.match(src, /if \(v === 'fair'\) \{[^}]*S\.fairLeague = null;/, 'the tab opens on the own league');
+  const cards = objectLiteral(src, 'FAIR_CARDS');
+  assert.deepEqual([cards.friendship.go, cards.friendship.pairGo], ['Позвать своих', 'Позвать половинку']);
 });
 
 // the smallest state and card cardHTML draws (see test/cat-card.test.js)

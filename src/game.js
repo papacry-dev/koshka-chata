@@ -1108,10 +1108,7 @@ export class Game {
     return s;
   }
 
-  /**
-   * The «Выставка» tab. From FAIR_LEAGUES_FROM (split) the place, «из M» and last month's podium are of the home's league;
-   * podiums has both leagues' when last month's show was split already.
-   */
+  /** The «Выставка» tab. From FAIR_LEAGUES_FROM (split) the place, «из M» and, once that show was split, last month's podium are of the home's league. */
   fair(chatId, userId, now = Date.now()) {
     const month = monthKey(now), split = fairSplit(month), league = leagueOf(chatId);
     const entry = this.db.prepare('SELECT * FROM fair_entries WHERE month = ? AND chat_id = ?').get(month, chatId);
@@ -1141,7 +1138,6 @@ export class Game {
       votesMax: 30,
       myLast: this.db.prepare('SELECT * FROM fair_results WHERE month = ? AND chat_id = ?').get(prev, chatId) || null,
       podium: podium(prevSplit ? league : null),
-      podiums: prevSplit ? Object.fromEntries(LEAGUES.map((lg) => [lg, podium(lg)])) : null,
       prevMonth: prev, prevSplit,
     };
   }
