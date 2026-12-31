@@ -142,7 +142,10 @@ input { font: inherit; }
 .tour-over { margin-top: 12px; padding: 7px 12px; border-radius: 12px; background: rgba(142, 28, 77, .32); font-size: 13px; font-weight: 800; line-height: 1.35; }
 .fair-score.my-games .fair-sum b { font-size: 26px; }
 .games-bonus { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin: 2px 0 8px; color: #68677c; font-size: 13px; font-weight: 800; }
-.games-bonus .coins-from { flex-basis: 100%; color: #a87400; }
+/* «💗 1 очко = 1 мурр  🪙 монеты с 200 очков»: one line while it fits, else each piece goes down whole (no emoji left alone) */
+.games-bonus .gb-line { display: flex; flex-wrap: wrap; flex-basis: 100%; gap: 2px 10px; }
+.games-bonus .purr-rate { color: #c8325e; white-space: nowrap; }
+.games-bonus .coins-from { color: #a87400; white-space: nowrap; }
 .games-bonus .to-tour { flex-basis: 100%; color: #8958ed; }
 .reward-dots { display: inline-flex; gap: 4px; }
 .reward-dots i { width: 10px; height: 10px; border-radius: 50%; background: #efe6dc; box-shadow: inset 0 1px 1px #902e4630; }
