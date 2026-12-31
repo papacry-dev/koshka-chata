@@ -370,6 +370,8 @@ export const CARE_KINDS = ['warm', 'feed', 'play', 'pet', 'litter', 'heal', 'wan
 // «На двоих» (владелец 30.12): тап, золотая лапка и забота дают кошке пары во столько раз больше мурр. Моторчик как у всех,
 // шкала уровней одна (переезд между парой и группой ничего не ломает), личный счёт людей не умножается (src/clicker.js).
 export const PAIR_PURRS = 2;
+/** Мини-игра с наградой даёт мурр за очки: 1 очко = 1 мурр, у пары «на двоих» PAIR_PURRS (src/game.js finishGame). */
+export const purrRule = (pair) => (pair ? `1 очко = ${PAIR_PURRS} мурр 💞` : '1 очко = 1 мурр');
 // 30 levels by every purr the chat's cat ever got (clicker.total). The owner's scale (28–29.12, the numbers below): the average
 // cat of 29.12 (31 565 purrs) stood at level 1.75, and each next level needs ×1.15 more purrs than the one before (three
 // significant digits). Nobody went down: a cat keeps the level it had on the old 10-level scale until this one catches up

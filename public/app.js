@@ -768,7 +768,7 @@ function gamesTab() {
   ${gameWant(pet)}
   <div class="card fair-score my-games">
     <div class="row between"><h3>🏅 Мои рекорды</h3><div class="fair-sum"><b>${mine}</b></div></div>
-    <div class="games-bonus">${rewardsLine(S.state.me.limits.games)}</div>
+    <div class="games-bonus">${rewardsLine(S.state.me.limits.games, inPair())}</div>
     ${open.map(([k]) => gameItem(k, { rec: t.records?.[k], best: t.myBest[k] || 0, open: S.gameOpen === k, pairs: own === 'pairs' })).join('')}
   </div>
   ${later.length ? `<div class="card shop-later"><b>🌱 Подрастёт — откроется</b><div>${later.map(([k, x]) => `<button data-a="soonGame" data-v="${k}"><span>${x.emoji}</span>${x.day - days} дн</button>`).join('')}</div></div>` : ''}
