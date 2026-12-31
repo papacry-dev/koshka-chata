@@ -1456,7 +1456,7 @@ export function resultSheet(r, name, { left = 0, pet = {} } = {}) {
   const gain = rw && gainText(rw.gain);
   const chips = rw ? [rw.coins > 0 ? `<span class="coin">+${rw.coins} 🪙</span>` : '', rw.purrs ? `<span class="purr">+${Number(rw.purrs).toLocaleString('ru-RU')} мурр</span>` : '',
     rw.level ? `<span class="purr">⭐ уровень ${rw.level}!</span>` : '', `<span>+${rw.xp} опыта</span>`,
-    gain ? `<span>${gain} ${rw.stat === 'strength' ? '💪 силы' : '🐾 ловкости'}</span>` : '', `<span>+${rw.mood} 😸</span>`].join('') : '';
+    gain ? `<span>${gain} ${rw.stat === 'strength' ? '💪 силы' : '🐾 ловкости'}</span>` : '', rw.mood ? `<span>+${rw.mood} 😸</span>` : ''].join('') : '';
   const chat = chatLine(r);
   const egg = pet.status === 'egg';
   return `<h3>${def.emoji} ${def.name}</h3>
@@ -1464,9 +1464,9 @@ export function resultSheet(r, name, { left = 0, pet = {} } = {}) {
     <p class="rs-rec">${rec}</p>
     ${wantLine(r.want, pet)}
     ${rw ? `<div class="coin-steps">${steps.map(tile).join('')}</div><p class="coin-next">${next ? `ещё ${next.score - r.score} ${points(next.score - r.score)} — и 🪙 ${next.coins} за игру` : 'высшая ступень 🎉'}</p><div class="rewards">${chips}</div>` : ''}
-    ${egg ? `<p class="muted center">Очки пошли в турнир ${isPairs(r) ? 'пар' : 'чатов'}. Монеты и опыт начнутся, когда котёнка приютят 🐾</p>` : ''}
+    ${egg && rw?.coins > 0 ? '<p class="muted center">🪙 копятся в копилке котёнка: потратите, когда его приютят 🐾</p>' : ''}
     ${chat ? `<p class="rs-chat">${chat}</p>` : ''}
-    ${egg ? '' : `<p class="rs-left">${rewardDots(left)}${left > 0 ? `с наградой ещё ${left} из ${REWARDED_GAMES_PER_DAY}` : 'награды завтра'}</p>`}
+    <p class="rs-left">${rewardDots(left)}${left > 0 ? `с наградой ещё ${left} из ${REWARDED_GAMES_PER_DAY}` : 'награды завтра'}</p>
     <div class="row rs-btns"><button class="btn" data-x="again">🔁 Ещё раз</button><button class="btn secondary" data-x="share">📣 Похвастаться</button></div>
     ${recordsCard(r.records, { pairs: isPairs(r), fresh: r.groupRecord })}`;
 }
