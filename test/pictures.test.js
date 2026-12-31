@@ -105,7 +105,7 @@ function adopt(game, chatId = -1) {
   return game.getPet(chatId);
 }
 
-test('«мяу» goes out as a sticker with one button; the answer changes only the button', async () => {
+test('«мяу» goes out as a sticker with its answer button and a link to the cat; the answer changes only the buttons', async () => {
   const { game, calls } = setup();
   const pet = adopt(game);
   await idle();
@@ -117,9 +117,12 @@ test('«мяу» goes out as a sticker with one button; the answer changes only 
   assert.equal(calls[0].params.sticker.type, 'image/webp');
   assert.equal(calls[0].params.caption, undefined, 'a sticker has no words under it');
   const kb = JSON.parse(calls[0].params.reply_markup).inline_keyboard;
-  assert.equal(kb.length, 1, 'one button, no «Открыть игру»');
+  // the owner, 31.12: the «мяу» in the chat also opens the cat (meow-open-link.test.js has the rest)
+  assert.equal(kb.length, 2, 'the answer, then «🐾 Зайти к …» on its own row');
   assert.equal(kb[0][0].callback_data, `w:${w.id}`);
   assert.match(kb[0][0].text, /Пельмень просит есть/);
+  assert.match(kb[1][0].text, /^🐾 Зайти к (коту|кошке)$/);
+  assert.ok(kb[1][0].url, 'a link into the game');
   const r = game.respondWant(-1, 2, w.id);
   assert.match(r.said, /Пельмень: /, 'the cat\'s words go to the toast of whoever tapped');
   await idle();

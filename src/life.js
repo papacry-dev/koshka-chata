@@ -50,8 +50,13 @@ function wantMessageRaw(pet, w, status, thanks) {
   return `${t}\n\n😿 Никто не откликнулся. ${ending([...FAIL_TEXT[w.kind], ...voice.MORE_FAIL[w.kind]])}`;
 }
 
-/** The buttons under a «мяу» sticker: the request itself while it's open, then how it ended (a link into the game).
- *  A «мяу» answered by a mini-game (WANTS[kind].game) has no answer button: its one button opens the game on «Игры». */
+/** Under an open «мяу» (sticker or text), on a row of its own after the answer: opens this home in the game. The owner, 31.12:
+ *  «когда котик просит кушать или ещё что-нибудь, чтобы можно было на него перейти через ссылку в чате». markup() adds «🐾 ». */
+export const OPEN_CAT = 'Зайти к {коту|кошке}';
+
+/** The buttons under a «мяу» sticker: the request itself while it's open, with a link to the cat under it, then how it ended
+ *  (a link into the game). A «мяу» answered by a mini-game (WANTS[kind].game) has no answer button: its one button opens
+ *  the game on «Игры». */
 export function stickerButtons(pet, w, status) {
   const def = WANTS[w.kind];
   const names = w.responders.map((r) => r.name);
@@ -59,7 +64,7 @@ export function stickerButtons(pet, w, status) {
   if (status === 'open') {
     const emoji = def.button.split(' ')[0];
     const text = g(pet.gender, `${emoji} ${pet.name} ${def.ask}${w.need > 1 ? ` · ${names.length}/${w.need}` : ''}`);
-    return def.game ? { link: text, linkTab: 'games' } : { buttons: [{ text, data: `w:${w.id}` }] };
+    return def.game ? { link: text, linkTab: 'games' } : { buttons: [{ text, data: `w:${w.id}` }], button: g(pet.gender, OPEN_CAT) };
   }
   if (status === 'done') return { link: `✅ Спасибо, ${who}!` };
   if (status === 'moved') return { link: g(pet.gender, '🧳 {Кота|Кошку} унесли в другую группу') };
@@ -215,7 +220,7 @@ export function installLife(Game) {
         const status = done ? 'done' : 'open';
         if (w.message_id || w.messages !== '[]') {
           const moment = done ? { kind: 'answered', want: w.kind } : { kind: 'want', want: w.kind, have: w.responders.length };
-          this.editWant(w, wantMessage(pet, w, status, done ? this.regularThanks(pet, w.responders) : ''), done ? { button: 'Открыть игру', pet, moment } : { buttons: [{ text: WANTS[w.kind].button, data: `w:${w.id}` }], button: 'Открыть игру', pet, moment }, stickerButtons(pet, w, status));
+          this.editWant(w, wantMessage(pet, w, status, done ? this.regularThanks(pet, w.responders) : ''), done ? { button: 'Открыть игру', pet, moment } : { buttons: [{ text: WANTS[w.kind].button, data: `w:${w.id}` }], button: g(pet.gender, OPEN_CAT), pet, moment }, stickerButtons(pet, w, status));
         }
         const left = w.need - w.responders.length;
         return { done, left, coins, said: g(pet.gender, `🐈 ${pet.name}: ${w.text}`), toast: done ? `${WANTS[w.kind].emoji} Спасибо! +${WANT_COINS} 🪙 в копилку` : `Записано! Нужно ещё ${left}` };
