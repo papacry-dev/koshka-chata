@@ -433,7 +433,7 @@ function pairInviteCard() {
     <div class="row"><button class="btn" style="flex:2" data-a="sharePair">💌 Отправить приглашение</button><button class="btn secondary" style="flex:1" data-a="copyPair" aria-label="Скопировать ссылку">🔗<span class="word">Ссылка</span></button></div></div>`;
 }
 
-const pairLink = () => S.state.inviteLink || `${location.origin}/?dev=1&uid=2&name=${encodeURIComponent('Половинка')}&invite=${S.state.chat.invite}`;
+const pairLink = () => S.state.inviteLink || (tg ? null : `${location.origin}/?dev=1&uid=2&name=${encodeURIComponent('Половинка')}&invite=${S.state.chat.invite}`); // a test link only outside Telegram
 const askDm = () => { try { tg?.requestWriteAccess?.(() => {}); } catch {} };
 
 function departedCard() {
@@ -1081,17 +1081,27 @@ const handlers = {
     hapticN('success'); toast('💞 Теперь у вас общий котёнок!');
   }),
   sharePair: async () => {
-    // Telegram 8.0+: send a card with a button that opens the game right in the private chat
+    // the invite rides with every state; one that came without it (an older server) asks once more
+    if (!S.state.inviteLink && tg) S.state = await api(`/api/state?chat=${S.chat}`).catch(() => S.state);
+    // Telegram 8.0+: the chat picker sends a card with a button that opens the game right in the private chat
     if (tg?.shareMessage && tg.isVersionAtLeast?.('8.0') && S.state.inviteLink) {
       try {
         const { id } = await api('/api/pair/share', { chat: S.chat });
         return tg.shareMessage(id, (sent) => { if (sent) { hapticN('success'); toast('💌 Приглашение отправлено'); } });
       } catch (e) { console.warn('shareMessage failed, falling back', e); }
     }
-    const url = `https://t.me/share/url?url=${encodeURIComponent(pairLink())}&text=${encodeURIComponent('💞 Давай вместе растить котёнка? Он будет мяукать нам обоим 🐾')}`;
-    if (tg?.openTelegramLink && S.state.inviteLink) tg.openTelegramLink(url); else window.open(url, '_blank');
+    const link = pairLink();
+    if (!link) { toast('Ссылка появится, когда бот запущен'); return; }
+    // older apps, or the card failed: Telegram's own chat picker with the invite link
+    const url = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent('💞 Давай вместе растить котёнка? Он будет мяукать нам обоим 🐾')}`;
+    if (tg?.openTelegramLink) tg.openTelegramLink(url); else window.open(url, '_blank');
   },
-  copyPair: async () => { try { await navigator.clipboard.writeText(pairLink()); toast('🔗 Ссылка скопирована'); } catch { prompt('Скопируй ссылку:', pairLink()); } },
+  copyPair: async () => {
+    if (!S.state.inviteLink && tg) S.state = await api(`/api/state?chat=${S.chat}`).catch(() => S.state);
+    const link = pairLink();
+    if (!link) { toast('Ссылка появится, когда бот запущен'); return; }
+    try { await navigator.clipboard.writeText(link); toast('🔗 Ссылка скопирована'); } catch { prompt('Скопируй ссылку:', link); }
+  },
   devPanel: async () => {
     const { log } = await api(`/api/dev/log?chat=${S.chat}`).catch(() => ({ log: [] }));
     const pet = S.state.pet;
