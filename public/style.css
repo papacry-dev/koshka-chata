@@ -389,6 +389,10 @@ input { font: inherit; }
 .rs-btns { flex-wrap: wrap; }
 .rs-btns .btn { flex: 1 1 140px; padding-inline: 12px; white-space: nowrap; }
 .rs-rec .nw { white-space: nowrap; } /* «недели · +10 🪙» moves to the next line whole */
+/* the cat's play «мяу» this game answered (wantLine): the colours of the «мяу» banner */
+.rs-want { margin: 10px 0 0; padding: 7px 10px; border: 2px solid #ffc6d9; border-radius: 14px; background: linear-gradient(135deg, #fff3c4, #ffe0ec); color: #bc2459; text-align: center; font-size: 15px; font-weight: 900; line-height: 1.3; }
+.rs-want span { white-space: nowrap; color: #8a6100; }
+.rs-want.wait { border-color: #ece3da; background: #f6f2ee; color: #68677c; font-weight: 800; }
 /* the group's records under the buttons */
 .rs-records { margin: 16px 0 0; }
 .rs-records h4 { margin: 0 0 6px; text-align: center; font-size: 15px; font-weight: 900; }
@@ -464,6 +468,9 @@ input { font: inherit; }
 .want-banner .wb-head { display: flex; gap: 10px; align-items: flex-start; font-size: 15px; }
 .want-banner .wb-em { font-size: 34px; line-height: 1; }
 @keyframes wantPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 77, 141, .0); } 50% { box-shadow: 0 0 0 6px rgba(255, 77, 141, .15); } }
+/* the same «мяу» on «Игры» (gameWant in app.js): no button, the games below answer it */
+.game-want .wb-any { padding: 3px 9px; border-radius: 99px; background: #f1537d; color: #fff; font-size: 12px; font-weight: 800; line-height: 16px; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .game-want { animation: none; } }
 /* shop: the face and why, tabs as tiles, one card of rows like the show, things for later in one strip */
 .shop-head { display: flex; align-items: center; gap: 12px; padding: 10px 12px; }
 .shop-pic { flex: none; width: 72px; height: 72px; border-radius: 18px; background: #fff3dc; box-shadow: 0 3px 0 #ffcf8f; overflow: hidden; }

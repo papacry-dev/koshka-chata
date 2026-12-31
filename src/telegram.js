@@ -43,9 +43,10 @@ export function validateInitData(initData, botToken = config.botToken, maxAgeSec
 }
 
 // start_param <-> chat id. Group ids are negative; start_param allows only [A-Za-z0-9_-].
-export const encodeChat = (chatId) => `g${-chatId}`;
+// A tab may follow the id: «g100500-games» opens the home on «Игры» (the play «мяу»; the app reads it, tabOfStart).
+export const encodeChat = (chatId, tab = '') => `g${-chatId}${tab ? `-${tab}` : ''}`;
 export function decodeChat(param) {
-  const m = /^g(\d{1,20})$/.exec(param || '');
+  const m = /^g(\d{1,20})(?:-[a-z]{1,12})?$/.exec(param || '');
   return m ? -Number(m[1]) : null;
 }
 
@@ -62,8 +63,9 @@ export function newPairLink() {
   return config.appShortName ? `https://t.me/${botUsername}/${config.appShortName}?startapp=newpair` : `https://t.me/${botUsername}?startapp=newpair`;
 }
 
-export function appLink(chatId) {
-  const p = chatId ? `?startapp=${encodeChat(chatId)}` : '';
+/** The game at this home (`tab`: a tab of it, e.g. 'games'); no home: one's own cats. */
+export function appLink(chatId, tab = '') {
+  const p = chatId ? `?startapp=${encodeChat(chatId, tab)}` : '';
   return config.appShortName ? `https://t.me/${botUsername}/${config.appShortName}${p}` : `https://t.me/${botUsername}${p ? p : '?startapp'}`;
 }
 

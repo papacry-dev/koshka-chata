@@ -340,7 +340,7 @@ test('kitten for two: invite, both get every «мяу» privately, both copies a
   game.createPet(chat, 11, { random: true });
   game.warmEgg(chat, 11); game.warmEgg(chat, 12);
   const n = sent.length;
-  const w = game.spawnWant(game.getPet(chat), 'play');
+  const w = game.spawnWant(game.getPet(chat), 'food'); // a button answers it (the play «мяу» is a game's: test/play-minigame.test.js)
   const copies = sent.slice(n);
   assert.deepEqual(copies.map((m) => m.chat).sort(), [11, 12]);
   assert.equal(copies[0].opts.linkChat, chat);

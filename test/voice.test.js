@@ -126,7 +126,7 @@ test('outcomes: nobody is blamed for coming, and a regular is thanked', () => {
 
   const answer = () => {
     game.db.prepare('UPDATE chats SET post_n = 0, post_extra = 0').run();
-    w = game.spawnWant(game.getPet(-1), 'play');
+    w = game.spawnWant(game.getPet(-1), 'food'); // a button answers it; the play «мяу» is a game's
     game.respondWant(-1, 2, w.id);
     return edits.at(-1).text;
   };
