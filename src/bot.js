@@ -5,6 +5,7 @@ import { GameError, isPairId } from './util.js';
 import { log } from './log.js';
 import { handleFeedbackUpdate } from './feedback.js';
 import { isAdmin } from './admin.js';
+import { statsLink } from './stats.js';
 import { sceneSVG, petView } from './scene.js';
 import { renderPNG } from './picture.js';
 import { stickerSVG } from './scene.js';
@@ -326,6 +327,11 @@ async function handleUpdate(game, u) {
       await tg('sendMessage', { chat_id: msg.chat.id, text: '🏠 Кошкин дом: кто сегодня заходил к кошкам', reply_markup: { inline_keyboard: [[{ text: 'Открыть', web_app: { url: `${config.publicUrl}/admin.html` } }]] } });
       return;
     }
+    // the statistics site: here as a Mini App, in a browser by a link signed for this admin (24 hours). Anyone else: silence
+    if (command === 'stats' && isAdmin(msg.from?.id) && config.publicUrl) {
+      await tg('sendMessage', { chat_id: msg.chat.id, ...statsMessage(msg.from.id) });
+      return;
+    }
     if (command !== 'start' && command !== 'help') return; // no auto-replies to random private messages
     const payload = /^\/start\s+(\S+)/.exec(text)?.[1] || '';
     const isNew = game.subscribe(msg.from, payload);
@@ -392,6 +398,18 @@ export function topText(t) {
   let out = `🏆 Топ кошек этой недели\n\n${lines.join('\n') || 'Пока никто не играл — станьте первыми!'}`;
   if (t.mine && t.mine.rank > 10) out += `\n…\n${t.mine.rank}. Вы — ${t.mine.score}`;
   return out;
+}
+
+/** /stats in the admin's private chat: the page in Telegram, and the same page in a browser by a link of a day. */
+export function statsMessage(userId, now = Date.now()) {
+  const link = statsLink(userId, now);
+  return {
+    text: `📊 Статистика «Кошки чата»: люди, группы, уровни, покупки — за любой период.${link ? `\n\nСсылка «в браузере» работает сутки и только у тебя: никому её не пересылай.` : ''}`,
+    reply_markup: { inline_keyboard: [
+      [{ text: '📊 Открыть здесь', web_app: { url: `${config.publicUrl}/stats.html` } }],
+      ...(link ? [[{ text: '🌐 Открыть в браузере', url: link }]] : []),
+    ] },
+  };
 }
 
 /** The card pinned at the top of the bot's private chat: how to bring the cat into a group or to a friend. */

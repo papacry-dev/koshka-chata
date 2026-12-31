@@ -326,6 +326,16 @@ export function openDb(file = config.dbPath) {
   addColumn('clicker_users', 'care', 'INTEGER NOT NULL DEFAULT 0'); // purrs for the care given before tapping existed
   addColumn('clicker', 'floor', 'INTEGER NOT NULL DEFAULT 0'); // the level a cat had on the old 10-level scale: never below it
   addColumn('clicker', 'rewarded', 'INTEGER NOT NULL DEFAULT 1'); // the last level whose coins and things were given
+  // the author's statistics (src/stats.js): every query is bounded by a period and reads only that period's rows.
+  // Indexes only, the data stays as it is
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS actions_at ON actions(created_at, kind, user_id, chat_id);
+    CREATE INDEX IF NOT EXISTS actions_user_at ON actions(user_id, created_at); -- seen before the period: new or back
+    CREATE INDEX IF NOT EXISTS events_name_at ON events(name, at);
+    CREATE INDEX IF NOT EXISTS events_uid_at ON events(uid, at); -- the same for those who only open and tap
+    CREATE INDEX IF NOT EXISTS wants_at ON wants(created_at);
+    CREATE INDEX IF NOT EXISTS fair_votes_at ON fair_votes(created_at);
+  `);
   creditOldCare(db);
   keepOldClickLevels(db);
   doublePairPurrs(db);
