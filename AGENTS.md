@@ -10,6 +10,7 @@ Node 22.5+, ESM, без зависимостей и сборки. Зависим
 npm test                      # тесты (node:test, база в памяти)
 npm run check                 # синтаксис, формы «{м|ж}», связность ITEMS/WANTS/HABITS/GAMES/BREEDS, секреты
 PORT=8094 scripts/dev.sh      # DEV без бота, свежая база во временной папке; остановить Ctrl+C
+node scripts/qa/run.mjs       # сценарии игрока в headless Chrome на своём DEV-сервере (не в npm test), scripts/qa/README.md
 ```
 Не запускай `npm run dev` и `DEV=1 npm start` там, где лежит рабочий `.env`: `src/config.js` прочитает из него токен и путь,
 и поднимется настоящий бот на настоящей базе. `scripts/dev.sh` это перекрывает.
