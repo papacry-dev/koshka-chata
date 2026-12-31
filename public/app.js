@@ -1229,8 +1229,9 @@ const handlers = {
       el.querySelector('[data-x=add]').onclick = () => handlers.addToGroup();
       el.querySelectorAll('[data-to]').forEach((b) => { b.onclick = () => {
         const title = b.querySelector('b').textContent;
-        el.innerHTML = `<h3>Точно унести {кота|кошку} в «${esc(title)}»?</h3><p class="muted">Вернуть можно будет не раньше чем через ${MOVE.cooldownHours} ч.</p>
-          <div class="row"><button class="btn secondary" style="flex:1" data-y="no">Остаться</button><button class="btn" style="flex:1" data-y="yes">🧳 Унести</button></div>`;
+        // the sheet's second screen goes past openSheet(): the forms are expanded here
+        el.innerHTML = g(pet.gender, `<h3>Точно унести {кота|кошку} в «${esc(title)}»?</h3><p class="muted">Вернуть можно будет не раньше чем через ${MOVE.cooldownHours} ч.</p>
+          <div class="row"><button class="btn secondary" style="flex:1" data-y="no">Остаться</button><button class="btn" style="flex:1" data-y="yes">🧳 Унести</button></div>`);
         el.querySelector('[data-y=no]').onclick = closeSheet;
         el.querySelector('[data-y=yes]').onclick = () => guarded(async () => {
           const r = await api('/api/move', { chat: S.chat, to: Number(b.dataset.to) });
