@@ -174,7 +174,7 @@ export function installLife(Game) {
         const aloof = this.trait(pet, 'aloof') ? 2 : 1;
         // every responder gets a share of love
         this.addAffinity(chatId, userId, first ? 8 : 5);
-        pet.coins += WANT_COINS + (this.trait(pet, 'cuddly') ? TRAIT_PERKS.cuddlyCoins : 0);
+        pet.coins += WANT_COINS + (this.trait(pet, 'cuddly') ? TRAIT_PERKS.cuddlyCoins : 0) + (this.trait(pet, 'chatty') ? TRAIT_PERKS.chattyCoins : 0);
         this.addXp(pet, 5);
         if (w.kind === 'cuddle' || w.kind === 'praise') pet.mood = clamp(pet.mood + 5 * aloof);
         this.logAction(pet, userId, `want`, w.kind);

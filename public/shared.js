@@ -124,13 +124,14 @@ export const TRAITS = {
   playful: { name: 'Игрив{ый|ая}', emoji: '🧶', desc: 'Вечно зовёт играть, быстро устаёт. Мини-игры дают +50% 🪙' },
   sleepy:  { name: 'Соня', emoji: '😴', desc: 'Спит больше обычного. Проснувшись, даёт всем +20 тапов' },
   glutton: { name: 'Обжора', emoji: '🍗', desc: 'Быстро голодает и громко об этом сообщает. За кормление +5 🪙' },
-  aloof:   { name: 'Независим{ый|ая}', emoji: '😼', desc: 'Просит редко, но за отклик благодар{ен|на} вдвойне' },
-  chatty:  { name: '{Болтун|Болтушка}', emoji: '💬', desc: 'Отвечает на «мяу» и «кис-кис»' },
+  aloof:   { name: 'Независим{ый|ая}', emoji: '😼', desc: 'Просит редко, за отклик благодар{ен|на} вдвойне, но каждое третье поглаживание — отворачивается' },
+  chatty:  { name: '{Болтун|Болтушка}', emoji: '💬', desc: 'Отвечает на «мяу» и «кис-кис». За отклик на «мяу» +3 🪙' },
   naughty: { name: 'Хулиган{|ка}', emoji: '😈', desc: 'Шалит, если скучно. В каждой третьей шалости находит монеты или игрушку' },
   neat:    { name: 'Чистюля', emoji: '🧼', desc: 'Не терпит грязный лоток. За уборку +5 🪙 и опыт' },
 };
 // Плюс к минусу черты: чем черта мешает, тем и платит.
-export const TRAIT_PERKS = { cuddlyCoins: 5, playfulGames: 1.5, sleepyEnergy: 20, gluttonCoins: 5, neatCoins: 5, neatXp: 10, naughtyEvery: 3, naughtyCoins: [10, 20] };
+// 31.12 the owner evened out two traits: «Независимый» turns away from every third stroke, «Болтун» earns for an answered «мяу».
+export const TRAIT_PERKS = { cuddlyCoins: 5, playfulGames: 1.5, sleepyEnergy: 20, gluttonCoins: 5, neatCoins: 5, neatXp: 10, naughtyEvery: 3, naughtyCoins: [10, 20], chattyCoins: 3, aloofTurnEvery: 3 };
 // Что черта даёт и что отнимает, словами для карточки кошки (public/cat-card.js). Числа те же, что в src/game.js и src/life.js:
 // меняешь там множитель — поправь строку здесь (test/cat-card.test.js сверяет с TRAIT_PERKS).
 const P = TRAIT_PERKS;
@@ -139,8 +140,8 @@ export const TRAIT_EFFECTS = {
   playful: { plus: `Мини-игры дают на ${Math.round((P.playfulGames - 1) * 100)}% больше 🪙`, minus: 'Чаще зовёт играть и устаёт на 25% быстрее' },
   sleepy:  { plus: `Проснувшись, дарит всем +${P.sleepyEnergy} тапов`, minus: 'Спит чаще и дольше: спящего не покормить и не позвать играть' },
   glutton: { plus: `+${P.gluttonCoins} 🪙 за каждое кормление`, minus: 'Голодает на 30% быстрее и чаще просит есть' },
-  aloof:   { plus: 'За ласку благодар{ен|на} вдвое, а без ответа обижается вдвое меньше', minus: 'Просит на 15% реже — меньше монет за отклики' },
-  chatty:  { plus: 'Отвечает в чате на «мяу» и «кис-кис»', minus: 'Просит на 10% чаще' },
+  aloof:   { plus: 'За ласку благодар{ен|на} вдвое, а без ответа обижается вдвое меньше', minus: `Каждое ${P.aloofTurnEvery}-е поглаживание — отворачивается; просит на 15% реже` },
+  chatty:  { plus: `+${P.chattyCoins} 🪙 за каждый отклик на «мяу», отвечает в чате на «мяу» и «кис-кис»`, minus: 'Просит на 10% чаще' },
   naughty: { plus: `Каждая ${P.naughtyEvery}-я шалость — находка: ${P.naughtyCoins[0]}⁠–⁠${P.naughtyCoins[1]} 🪙 или мышка`, minus: 'Шалит вдвое чаще, ремонт стоит 5⁠–⁠15 🪙' },
   neat:    { plus: `+${P.neatCoins} 🪙 и опыт за каждую уборку лотка`, minus: 'Грязный лоток быстро портит настроение, чаще просит убрать' },
 };
