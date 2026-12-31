@@ -360,7 +360,8 @@ export function itemInfo(id) {
   if (id === 'reveal' || String(id).startsWith('reveal:')) return { name: 'Узнать, кто унёс', emoji: '🕵️', section: '🧳 Переезды', stars: null, coins: null };
   const it = Object.hasOwn(ITEMS, id) ? ITEMS[id] : v3Item(id);
   if (!it) return { name: String(id), emoji: '🎁', section: '🎁 Другое', stars: null, coins: null };
-  const section = it.originPack === 'wardrobe-v2' ? (it.kind === 'toy' ? TAB.toy : '👘 Гардероб') : it.kind === 'boost' ? TAB.tray : TAB[it.kind] || '🎁 Другое';
+  const section = it.collection === 'atelier' ? '🎄 Ателье' : it.originPack === 'wardrobe-v2' ? (it.kind === 'toy' ? TAB.toy : '👘 Гардероб')
+    : it.kind === 'boost' ? TAB.tray : TAB[it.kind] || '🎁 Другое';
   return { name: it.name, emoji: it.emoji, section, stars: it.price?.stars ?? null, coins: it.price?.coins ?? null };
 }
 

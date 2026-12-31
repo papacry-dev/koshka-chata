@@ -153,6 +153,7 @@ test('Stars count only when paid, on the day of payment; coins at the shop price
   assert.equal(s.lists.sections.find((x) => x.section.includes('Игрушки')).stars, 25);
   assert.equal((await statsFor(db, { p: '7d', s: 'groups' }, { now: NOW })).cur.stars, 25);
   assert.equal(itemInfo('no_such_thing').name, 'no_such_thing', 'an unknown id stays as it is');
+  assert.deepEqual([itemInfo('jewel_moon').section, itemInfo('jewel_moon').stars], ['🎄 Ателье', 299], 'the atelier sets apart');
 });
 
 test('homes: new groups and pairs, the bot removed and back, cats; the top shows groups by title and pairs only by their cat', async (t) => {
