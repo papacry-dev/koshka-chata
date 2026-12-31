@@ -26,6 +26,20 @@ export default {
           await p.waitFor('.want-banner');
           await p.audit(`${label}: баннер ${kind}`, { gender });
           const need = (await t.api(ids[0], 'Аня')(`/api/state?chat=${chat}`)).pet.want?.need || 1;
+          if (await p.has('.want-banner [data-a=wantGames]')) {
+            // a «мяу» answered by a mini-game (the play one): its button leads to «Игры», any game there answers it
+            await p.tap('.want-banner [data-a=wantGames]');
+            await p.waitFor('.my-games', { timeout: 8e3 });
+            await p.audit(`${label}: «мяу» ${kind} на вкладке игр`, { gender });
+            const api = t.api(ids[0], 'Аня');
+            const { sid } = await api('/api/game/start', { chat, game: 'power' });
+            await t.sleep(2600);
+            await api('/api/game/finish', { sid, score: 200 });
+            const st = await api(`/api/state?chat=${chat}`);
+            t.check(!st.pet.want || st.pet.want.status === 'done' || st.pet.want.mine, `«${kind}» не закрылся мини-игрой: ${JSON.stringify(st.pet.want)?.slice(0, 160)}`, p);
+            await p.tap('[data-a=tab][data-v=pet]');
+            return;
+          }
           await p.tap('.want-banner [data-a=want]');
           const toast = await p.waitToast(/./, 4e3).catch(() => null);
           t.check(toast, `после отклика на «${kind}» нет тоста`, p);

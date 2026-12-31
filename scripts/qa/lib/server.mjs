@@ -76,7 +76,8 @@ export function createServer({ dir, port, admins = [], env = {}, name = 'server'
     troubles(from = 0) {
       let text = '';
       try { text = fs.readFileSync(logPath, 'utf8').slice(from); } catch { return []; }
-      return text.split('\n').filter((l) => /\[qa\] blocked|"level":"error"|http_500|Error:|uncaught|TypeError|ReferenceError/.test(l) && !/Бот не запустился/.test(l));
+      // «pictures off»: the optional @resvg/resvg-js is not installed here (npm ci brings it), the game goes on without pictures
+      return text.split('\n').filter((l) => /\[qa\] blocked|"level":"error"|http_500|Error:|uncaught|TypeError|ReferenceError/.test(l) && !/Бот не запустился|"event":"pictures"/.test(l));
     },
     logSize() { try { return fs.statSync(logPath).size; } catch { return 0; } },
     /** The game's API as a DEV player: api(uid, name)('/api/state?chat=…') or (path, body) for a POST. */
