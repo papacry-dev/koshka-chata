@@ -173,6 +173,7 @@ main.loading { opacity: .55; transition: opacity .2s .1s }
 .homes-top .nums small { display: block; color: var(--muted); font-size: 11px; font-weight: 700 }
 @media (min-width: 900px) { .homes-top { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: column; grid-template-rows: repeat(5, auto); gap: 6px 14px } .homes-top li, .homes-top li:nth-child(odd) { background: #fbf7f2 } }
 
+.locked .filters { display: none }
 .trouble { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 8vh; text-align: center; font-weight: 800 }
 .trouble p { margin: 0; max-width: 340px }
 .foot { min-width: 0; padding: 2px 6px; color: var(--soft); font-size: 12px; line-height: 1.5 }

@@ -129,7 +129,8 @@ function lead(p) {
   if (p.from === p.to) return `${dateLong(p.from)} в игре`;
   return p.preset === 'custom' ? `С ${dateLong(p.from)} по ${dateLong(p.to)} в игре` : `За ${p.days} ${plural(p.days, ...DAYS)} в игре`;
 }
-const sinceNote = (day) => (day && day > D.period.from ? ` · считаем с ${dateLong(day)}` : '');
+/** «считаем с 31 декабря» when a number starts inside the period; fresh: counted from this version, none yet */
+const sinceNote = (day, fresh = false) => (day ? (day > D.period.from ? ` · считаем с ${dateLong(day)}` : '') : fresh ? ' · считаем с этой версии' : '');
 
 function stat(label, value, { note = '', d = '', title = '' } = {}) {
   return `<div class="stat"><span class="lbl">${label}${note ? `<small>${note}</small>` : ''}</span><b${title ? ` title="${esc(title)}"` : ''}>${value}</b>${d}</div>`;
@@ -346,7 +347,7 @@ function homes(d) {
       ${s !== 'groups' ? stat('💞 Новые пары', num(c.pairs), { d: delta(c.pairs, p.pairs), note: 'котёнок на двоих' }) : ''}
       ${stat('✨ Живые дома', num(c.live), { d: delta(c.live, p.live), note: 'там кто-то тапал или заботился' })}
       ${s !== 'pairs' ? stat('🚪 Удалили бота', num(c.removed), { d: delta(c.removed, p.removed, { bad: true }), note: sinceNote(d.since.events).replace(' · ', '') }) : ''}
-      ${s !== 'pairs' ? stat('🔙 Вернули бота', num(c.readded), { note: `в группу, где его удаляли${sinceNote(d.since.readded)}` }) : ''}
+      ${s !== 'pairs' ? stat('🔙 Вернули бота', num(c.readded), { note: `в группу, где его удаляли${sinceNote(d.since.readded, true)}` }) : ''}
       ${stat('📦 Открыли коробку', num(c.boxes), { d: delta(c.boxes, p.boxes), note: 'новый котёнок в доме' })}
       ${stat('🏡 Приютили котят', num(c.adopted), { d: delta(c.adopted, p.adopted) })}
       ${stat('💔 Ушли к соседке', num(c.gone), { d: delta(c.gone, p.gone, { bad: true }), note: 'кошку забыли' })}
@@ -366,7 +367,7 @@ function levels(d) {
       ${stat('🐈 Кошек выросли в уровне', num(c.leveled), { d: delta(c.leveled, p.leveled) })}
       ${stat('⛰ Самый высокий уровень', c.topLevel ? num(c.topLevel) : '—', { note: 'до какого дошли за период' })}
       ${stat('👆 Тапов', short(c.taps), { d: delta(c.taps, p.taps), title: num(c.taps), note: `тапали ${num(c.tappers)} ${plural(c.tappers, 'человек', 'человека', 'человек')}${sinceNote(d.since.taps)}` })}
-      ${stat('✨ Золотых лапок', num(c.golden), { d: delta(c.golden, p.golden), note: `поймали${sinceNote(d.since.golden)}` })}
+      ${stat('✨ Золотых лапок', num(c.golden), { d: delta(c.golden, p.golden), note: `поймали${sinceNote(d.since.golden, true)}` })}
     </div>
     ${chart({ title: `Тапов ${per()}`, lines: [line('taps')], names: ['тапов'], colors: [COLORS.levels[0]] })}
     ${where.length ? chart({ title: `Где кошки сейчас: ${num(d.now.cats)} ${plural(d.now.cats, 'кошка', 'кошки', 'кошек')} по уровням`, names: ['кошек'], colors: [COLORS.levels[0]], cols: where, fmt: num, head: 'Уровень',
@@ -451,13 +452,13 @@ function filters() {
   form.hidden = view.p !== 'custom';
   if (p) {
     for (const input of form.querySelectorAll('input')) { input.min = p.first; input.max = p.today; }
-    if (!form.from.value) form.from.value = view.from || p.from;
-    if (!form.to.value) form.to.value = view.to || p.to;
+    if (view.p === 'custom' && !form.from.value) { form.from.value = p.from; form.to.value = p.to; }
   }
   $('when').textContent = p ? periodWords(p) : 'Кошка чата';
 }
 
 function render() {
+  document.body.classList.remove('locked');
   charts.clear();
   chartN = 0;
   hideTip();
@@ -472,6 +473,7 @@ function trouble(err) {
   const why = locked
     ? (tg?.initData ? 'Эта страница только для автора игры.' : 'Ссылка не подошла или устарела. Напиши боту /stats в личке — он пришлёт новую на сутки.')
     : err.status === 429 ? 'Слишком часто. Подожди минутку 🙂' : `Не открылось. ${esc(err.message)}`;
+  document.body.classList.toggle('locked', locked);
   page.innerHTML = `<section class="card wide trouble"><span class="face">${catHeadSVG(CAT, { size: 72 })}</span><p>${locked ? '🔒 ' : ''}${why}</p>${locked ? '' : '<button type="button" class="chip" data-retry>Ещё раз</button>'}</section>`;
 }
 
@@ -507,9 +509,11 @@ document.querySelector('.filters').addEventListener('click', (e) => {
   if (!b) return;
   if (b.dataset.s) return go({ ...view, s: b.dataset.s });
   if (b.dataset.p === 'custom') {
+    const form = $('custom');
+    if (D) { form.from.value = D.period.from; form.to.value = D.period.to; } // start from the dates on the screen
     view = { ...view, p: 'custom' };
     filters();
-    $('custom').from.focus();
+    form.from.focus();
     return;
   }
   go({ ...view, p: b.dataset.p, from: null, to: null });
