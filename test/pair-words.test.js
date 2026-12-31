@@ -210,7 +210,8 @@ test('the screens: a pair reads «Лента дома», «на двоих», «
     for (const [k, t] of Object.entries(pair)) { assert.doesNotMatch(g(sex, t), CHAT, k); assert.doesNotMatch(g(sex, t), /[{}|]/, k); }
   }
   assert.deepEqual([group.feed, pair.feed], ['📜 Лента чата', '📜 Лента дома']);
-  assert.deepEqual([group.call, pair.call], ['Позови чат!', 'Позови половинку!']);
+  // under the «мяу» after my own answer: the half has it in private already, nobody to call (the designer's idea 18, 31.12)
+  assert.deepEqual([group.call, pair.call], ['Позови чат!', 'ждём половинку']);
   assert.deepEqual([group.coins, pair.coins], ['🪙 Монетки общие для чата', '🪙 Монетки общие на двоих']);
   assert.deepEqual(['m', 'f'].map((s) => g(s, pair.stars)), ['⭐ Звёзды — подарок коту от тебя, половинка увидит 💛', '⭐ Звёзды — подарок кошке от тебя, половинка увидит 💛']);
   assert.deepEqual(['m', 'f'].map((s) => g(s, group.stars)), ['⭐ Звёзды — подарок коту от тебя, чат увидит 💛', '⭐ Звёзды — подарок кошке от тебя, чат увидит 💛']);
