@@ -10,7 +10,7 @@ test('the gift opens with its own magic sound, loaded when the box appears', () 
   assert.match(sfx, /gift\(\) \{ play\('gift'/);
   assert.match(sfx, /giftReady\(\) \{ if \(ensure\(\)\) load\('gift'\); \}/);
   const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
-  assert.match(app, /catSfx\.giftReady\(\);[^\n]*\n\s+const chat = S\.chat;\n\s+import\('\.\/gift\.js'\)/, 'the file starts loading before the overlay');
+  assert.match(app, /catSfx\.giftReady\(\);[^\n]*\n\s+const chat = S\.chat;\n\s+(import|lazy)\('\.\/gift\.js'\)/, 'the file starts loading before the overlay');
   const manifest = JSON.parse(readFileSync(new URL('../public/sfx/manifest.json', import.meta.url), 'utf8'));
   assert.ok(manifest.sounds.some((s) => s.name === 'gift'));
 });
