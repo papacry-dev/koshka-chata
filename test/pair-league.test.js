@@ -203,7 +203,7 @@ test('after a game a pair reads «Паре +80 · 2-е из 6 пар»', () => {
   assert.equal(chatLine({ league: 'groups', chatRank: 4, chats: 9, chatWas: 5, chatGain: 80, best: 720 }), 'Чату <b>+80</b> · <b>4-е</b> из 9 <span class="up">▲ было 5-е</span>');
   const r = { score: 130, best: 610, newRecord: false, rewards: null, league: 'pairs', chatRank: 2, chats: 6, chatWas: 2, chatGain: 0 };
   const egg = resultSheet(r, 'catch', { left: 5, pet: { status: 'egg', traits: [] } });
-  assert.match(egg, /Очки пошли в турнир пар\./);
+  assert.doesNotMatch(egg, /чат/i, 'a pair\'s kitten in the box: pairs, not chats');
   assert.match(egg, /Пара: <b>2-е<\/b> из 6 пар/);
   noBraces(egg);
 });

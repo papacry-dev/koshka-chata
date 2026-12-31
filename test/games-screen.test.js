@@ -169,14 +169,14 @@ test('result of a playful cat: its steps and its bonus add up to what it got', (
   assert.match(h, /\+1\.2 💪 силы/);
 });
 
-test('no rewards: no steps; a kitten in the box: points went to the tournament, no dots', () => {
+test('no rewards: no steps; a kitten in the box past the day\'s games reads «награды завтра» like anyone (31.12)', () => {
   const none = resultSheet(done({ rewards: null }), 'catch', { left: 0, pet: alive });
   assert.doesNotMatch(none, /coin-steps|опыта/);
   assert.match(none, /Чат: <b>4-е<\/b>/);
   assert.match(none, /награды завтра/);
-  const egg = resultSheet(done({ rewards: null }), 'catch', { left: 5, pet: { status: 'egg', traits: [] } });
-  assert.match(egg, /Монеты и опыт начнутся, когда котёнка приютят/);
-  assert.doesNotMatch(egg, /с наградой|награды завтра/);
+  const egg = resultSheet(done({ rewards: null }), 'catch', { left: 0, pet: { status: 'egg', traits: [] } });
+  assert.match(egg, /награды завтра/);
+  assert.doesNotMatch(egg, /копилк|начнутся, когда/, 'nothing went into the piggy bank');
 });
 
 test('«Похвастаться» says the same words for everyone', () => {

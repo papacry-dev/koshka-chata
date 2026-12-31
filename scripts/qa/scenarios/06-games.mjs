@@ -117,7 +117,8 @@ export default {
       await q.ev(() => window.__qaFinish(250));
       await q.waitFor('#sheet:not(.hidden) .result-big', { timeout: 8e3 });
       const text = await q.sheetText();
-      t.check(/когда котёнка приютят/.test(text), `котёнок в коробке: на листе «монеты начнутся, когда приютят»: ${text.slice(0, 200)}`, q);
+      // the owner, 31.12: a game in the box counts like any, the coins wait in the kitten's piggy bank
+      t.check(/мурр/.test(text) && /копятся в копилке котёнка/.test(text) && /с наградой ещё/.test(text), `котёнок в коробке: на листе награда и «копятся в копилке котёнка»: ${text.slice(0, 200)}`, q);
       await q.audit('результат котёнка в коробке', { gender: 'm' });
     });
   },

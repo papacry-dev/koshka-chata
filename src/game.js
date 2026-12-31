@@ -886,15 +886,20 @@ export class Game {
 
       const pet = this.getPet(chatId);
       let rewards = null;
-      if (pet?.status === 'alive' && this.usedToday(chatId, userId, 'game') < REWARDED_GAMES_PER_DAY) {
+      // the kitten in the box too (the owner, 31.12: «пока ждём — игра не работает»): coins into its piggy bank, purrs,
+      // a stat; no mood or tiredness, it has no needs yet
+      const inBox = pet?.status === 'egg';
+      if ((pet?.status === 'alive' || inBox) && this.usedToday(chatId, userId, 'game') < REWARDED_GAMES_PER_DAY) {
         const perf = Math.min(1, score / GAMES[s.game].par);
         const stat = GAMES[s.game].stat;
         const gain = +(3 * perf * (1 - pet[stat] / 110)).toFixed(2);
         const coins = Math.round(gameCoins(score, !!prev && score > prev.best) * (this.trait(pet, 'playful') ? TRAIT_PERKS.playfulGames : 1));
         const xp = Math.min(25, 3 + Math.floor(score / 40));
         pet[stat] = clamp(pet[stat] + gain);
-        pet.mood = clamp(pet.mood + 8);
-        pet.energy = clamp(pet.energy - 6);
+        if (!inBox) {
+          pet.mood = clamp(pet.mood + 8);
+          pet.energy = clamp(pet.energy - 6);
+        }
         pet.coins += coins;
         pet.counters.sport = (pet.counters.sport || 0) + 1;
         this.addAffinity(chatId, userId, 1);
@@ -902,7 +907,7 @@ export class Game {
         this.savePet(pet);
         // as many purrs as points (the owner, 31.12: «столько же муров»), at least what a game gave before; a pair twice
         const credited = this.creditCare(pet, userId, Date.now(), Math.max(CARE_PURRS, score));
-        rewards = { coins, xp, stat, gain, mood: 8, next: nextCoinStep(score), purrs: credited.purrs, level: credited.level ? credited.level.to : null };
+        rewards = { coins, xp, stat, gain, mood: inBox ? 0 : 8, next: nextCoinStep(score), purrs: credited.purrs, level: credited.level ? credited.level.to : null };
       }
       if (pet) this.logAction(pet, userId, 'game', `${s.game}:${score}`);
 

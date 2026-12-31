@@ -330,6 +330,9 @@ export const GAMES = {
   memory: { name: 'Кошачья память', emoji: '🧠', stat: 'agility', day: 0, par: 800, max: 1200, minSec: 8, desc: 'Найди пары: чем быстрее и точнее, тем больше очков.',
     rules: [['✨', '8 пар'], ['ошибка', '−25']], how: 'Чем быстрее, тем больше очков' },
 };
+// Games offered under the kitten while it waits in the box (the owner, 31.12: «ещё пару игр там из тех, что есть»):
+// they count like any game, the coins wait in the kitten's piggy bank (game.finishGame).
+export const WAIT_GAMES = ['catch', 'laser', 'match3'];
 
 // Турнир недели идёт в двух лигах: группы с группами, пары «на двоих» с парами (src/game.js weekRanking). В каждой лиге
 // тройке монеты и медаль навсегда, остальным по WEEK_PRIZE_REST (finalizeWeekIfNeeded). Медали лиги пар только в неделю,

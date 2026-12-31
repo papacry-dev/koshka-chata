@@ -580,9 +580,19 @@ input { font: inherit; }
 .restyle button { min-height: 44px; padding: 0 12px; background: #fff; border: 2px solid var(--line); border-radius: 14px; box-shadow: 0 3px 0 #e5d8c8; color: var(--text); font-size: 14px; font-weight: 800; transition: transform .08s; }
 .restyle button:active { transform: translateY(2px); box-shadow: 0 1px 0 #e5d8c8; }
 .restyle ~ .grow-note { margin-top: 12px; }
-.wait-play { margin-top: 10px; }
+/* three games under the kitten while it waits (WAIT_GAMES): a tile each, emoji over the name, in one row down to 320 px */
+.wait-title { margin: 14px 0 0; color: var(--text); font-size: 15px; font-weight: 900; }
+.wait-note { margin: 2px 0 0; color: var(--muted); font-size: 13px; font-weight: 700; text-wrap: balance; }
+.wait-games { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+.wait-play { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 72px; padding: 8px 4px;
+  background: #fff; border: 2px solid var(--line); border-radius: 16px; box-shadow: 0 3px 0 #e5d8c8; color: var(--text);
+  font-size: 13px; font-weight: 800; line-height: 1.15; text-wrap: balance; transition: transform .08s; }
+.wait-play .em { font-size: 24px; line-height: 1.1; }
+.wait-play:active { transform: translateY(2px); box-shadow: 0 1px 0 #e5d8c8; }
 @media (max-width: 359px) {
-  .wait-play { padding-inline: 12px; font-size: 15px; } /* one line at 320 px */
+  .wait-note { font-size: 12px; } /* one line at 320 px */
+  .wait-games { gap: 6px; }
+  .wait-play { font-size: 12px; }
   .restyle { gap: 6px; }
   .restyle button { padding: 0 8px; font-size: 13px; }
 }

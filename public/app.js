@@ -5,7 +5,7 @@ import { createClicker, clickHud, clickRow } from './clicker.js';
 import { catSfx, sound } from './sfx.js';
 import {
   LOOK, LOOK_LABELS, randomLook, randomName, randomGender, g, MOVE, ITEMS, SHOP_TABS, RARITY, TRAITS, WANTS, LIMITS, STAGES, HABITS, habitName, BRANCHES, GAMES, GROW_DAYS, breedInfo, FAIR_CATEGORIES, FAIR_WEIGHTS, fairCategoryName, plural, itemEffects, CLICK_REWARD_COINS,
-  homeRow, warmRule,
+  homeRow, warmRule, WAIT_GAMES,
 } from './shared.js';
 import { V3_TOYS } from './wardrobe-v2/toys.js';
 import { thumbnail } from './wardrobe-v2/render.js';
@@ -539,7 +539,9 @@ function eggScreen() {
       <div class="warm-slots">${slots}</div>
       <p class="warm-rule">${warmRule(egg.need, pair)}</p>
       ${egg.iWarmed ? '' : `<button class="btn block big-cta" data-a="warm">🤲 Приласкать</button>`}${eggCall(egg)}
-      <button class="btn secondary block wait-play" data-a="play" data-v="catch">${GAMES.catch.emoji} Поиграть, пока ждём</button>
+      <p class="wait-title">🎮 Поиграть, пока ждём</p>
+      <p class="wait-note">🪙 Монеты и мурр копятся котёнку</p>
+      <div class="wait-games">${WAIT_GAMES.map((k) => `<button class="wait-play" data-a="play" data-v="${k}"><span class="em">${GAMES[k].emoji}</span>${GAMES[k].name.replace(/ (\S{1,2}) /g, ' $1\u00a0')}</button>`).join('')}</div>
       <p class="restyle-title">Пока не приютили:</p>
       <div class="restyle">
         <button data-a="rename">✏️ Имя</button>
