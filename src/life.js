@@ -171,7 +171,7 @@ export function installLife(Game) {
         const w = this.openWant(chatId);
         if (!w || (wantId && w.id !== Number(wantId))) fail('Уже не актуально — передумали 🐈');
         if (Date.now() > w.expires_at) fail('Опоздали… уже обиделись 😾');
-        if (WANTS[w.kind].game && !viaGame) fail('🎮 Сыграй со мной в мини-игру! Открой игру → «Игры», выбирай любую');
+        if (WANTS[w.kind].game && !viaGame) fail('🎮 Сыграй со мной в мини-игру! Любую, на вкладке «Игры»');
         if (w.responders.some((r) => r.id === userId)) fail(this.isPair(chatId) ? 'Ты уже откликнулся(ась) — позови половинку!' : 'Ты уже откликнулся(ась) — нужен кто-то ещё из чата!');
         const pet = this.getPet(chatId);
         if (!pet || pet.status !== 'alive') fail('Кошки нет');
