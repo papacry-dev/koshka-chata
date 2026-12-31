@@ -296,5 +296,5 @@ test('the name plate over the room is a button that opens the card', () => {
   assert.match(app, /<button class="room-identity" data-a="petCard" aria-haspopup="dialog">/);
   assert.match(app, /<span class="ri-more" aria-hidden="true">›<\/span><\/button>/);
   assert.match(app, /petCard: \(\) =>/);
-  assert.match(app, /import\('\.\/cat-card\.js'\)/, 'loaded on the first tap, not on the way to the room');
+  assert.match(app, /lazy\('\.\/cat-card\.js'\)/, 'loaded on the first tap (through lazy()), not on the way to the room');
 });
