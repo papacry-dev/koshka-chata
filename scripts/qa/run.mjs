@@ -5,6 +5,7 @@
 //   node scripts/qa/run.mjs                 every scenario
 //   node scripts/qa/run.mjs pairs shop      scenarios whose file name has one of these words
 //   node scripts/qa/run.mjs --list          the list
+//   node scripts/qa/run.mjs --shots care    a picture of every screen the scenario checks, to look at
 //
 // The report and the pictures of failures go to shots/qa/<time>/ (shots/ is not in git).
 import fs from 'node:fs';
@@ -31,14 +32,15 @@ if (!chosen.length) { console.error(`Нет сценариев под «${words.
 
 export const ADMIN = 9001; // ADMIN_IDS of the QA server: the author's page and the statistics
 const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19);
-const dir = path.join(ROOT, 'shots', 'qa', stamp);
+let dir = path.join(ROOT, 'shots', 'qa', stamp);
+for (let n = 2; fs.existsSync(dir); n++) dir = path.join(ROOT, 'shots', 'qa', `${stamp}-${n}`); // two runs in one second
 fs.mkdirSync(dir, { recursive: true });
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'koshka-qa-'));
 
 const cdpPort = Number(process.env.QA_CDP_PORT) || ((await portFree(9376)) ? 9376 : await freePort());
 const server = createServer({ dir: tmp, port: Number(process.env.QA_PORT) || await freePort(), admins: [ADMIN] });
 const run = {
-  dir, server, shots: 0, dict: genderWords(ROOT), current: null, results: [],
+  dir, server, shots: 0, dict: genderWords(ROOT), current: null, results: [], allShots: flags.has('--shots'),
   fail(msg, player) { const c = run.current; if (!c) return console.error('FAIL', msg); if (c.failures.some((f) => f.msg === msg)) return; const f = { msg }; c.failures.push(f); console.log(`    ✗ ${msg}`); if (player) c.pendingShots.push(player.shot('fail').then((file) => { f.shot = path.basename(file); })); },
   warn(msg) { const c = run.current; if (c && !c.warnings.includes(msg)) c.warnings.push(msg); },
   weak(msg) { const c = run.current; if (c && !c.weak.includes(msg)) c.weak.push(msg); },

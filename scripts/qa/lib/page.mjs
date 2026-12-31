@@ -346,7 +346,7 @@ export class Player {
   }
 
   async shot(label) {
-    const file = path.join(this.run.dir, `${String(++this.run.shots).padStart(3, '0')}-${this.run.current?.name || 'run'}-${label}`.replace(/[^\w.-]+/g, '_').slice(0, 120) + '.png');
+    const file = path.join(this.run.dir, `${String(++this.run.shots).padStart(3, '0')}-${this.run.current?.name || 'run'}-${label}`.replace(/[^\p{L}\p{N}.-]+/gu, '_').slice(0, 120) + '.png');
     try {
       const r = await this.run.browser.send('Page.captureScreenshot', { format: 'png' }, this.session, 10e3);
       fs.writeFileSync(file, Buffer.from(r.data, 'base64'));
@@ -362,6 +362,7 @@ export class Player {
     let a;
     try { a = await this.ev(AUDIT); } catch (e) { this.run.fail(`${label}: проверка экрана не прошла: ${e.message}`, this); return; }
     const where = `${label} (${this.opts.width}px)`;
+    if (this.run.allShots) await this.shot(`${label}-${this.opts.width}`); // --shots: every screen looked at, for the eyes
     for (const r of a.raw) this.run.fail(`${where}: ${r}`, this);
     if (!allowOverflow) for (const o of a.overflow.slice(0, 6)) this.run.fail(`${where}: вылезает за экран: ${o}`, this);
     for (const c of a.cut.slice(0, 4)) this.run.warn(`${where}: текст на кнопке обрезан: ${c}`);

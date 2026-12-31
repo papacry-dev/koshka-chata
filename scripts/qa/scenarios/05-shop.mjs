@@ -98,7 +98,27 @@ export default {
           const after = (await t.api(uid, 'Аня')(`/api/state?chat=${chat}`)).pet;
           t.check(after.items.length > before.items.length, `${label}: «Купить» в примерочной ничего не купил (монет ${before.coins} → ${after.coins})`, p);
           await p.audit(`${label}: купили в примерочной`, { gender });
-        } else t.note(`${label}: кнопки «Купить» у «${first}» нет или она неактивна`);
+        } else t.note(`${label}: у «${first}» нет «Купить» (подарок)`);
+        // a thing that is sold: the first one of «Шапки» that has «Купить» (coins or DEV Stars)
+        await p.tap('.tabs button', 'Шапки', { within: ROOM });
+        await t.sleep(300);
+        let bought = false;
+        for (let i = 0; i < 8 && !bought; i++) {
+          await p.tap('.grid > button', null, { within: ROOM, nth: i });
+          await t.sleep(300);
+          const b = await p.find('.deal .buy', null, { within: ROOM });
+          if (!b.found || b.disabled) continue;
+          const before = (await t.api(uid, 'Аня')(`/api/state?chat=${chat}`)).pet;
+          await p.tap('.deal .buy', null, { within: ROOM });
+          await t.sleep(1500);
+          const after = (await t.api(uid, 'Аня')(`/api/state?chat=${chat}`)).pet;
+          bought = after.items.length > before.items.length;
+          t.check(bought, `${label}: «Купить» в примерочной не купил вещь №${i + 1} (монет ${before.coins} → ${after.coins})`, p);
+          await p.audit(`${label}: купили шапку в примерочной`, { gender });
+          const head = Object.values(after.equipped);
+          t.note(`${label}: после покупки на кошке: ${head.join(', ')}`);
+        }
+        if (!bought) t.note(`${label}: в «Шапках» не нашлось вещи с «Купить»`);
         await p.tap('.top .close', null, { within: ROOM });
         await p.sheetClosed();
         await p.audit(`${label}: после примерочной`, { gender });
