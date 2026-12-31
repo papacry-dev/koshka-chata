@@ -237,6 +237,7 @@ async function main() {
     const toySvg = (id) => { try { return fs.readFileSync(path.join(ROOT, 'public/wardrobe-v2/svg/toys', `${id}.svg`), 'utf8'); } catch { return null; } };
     ({ errors: results.wardrobe, notes } = checkWardrobe(items, await import(pathToFileURL(path.join(ROOT, 'public/wardrobe-v2/render.js'))), toySvg));
   }
+  results.packs = (await import(pathToFileURL(path.join(ROOT, 'src/packs.js')))).readPacks().errors;
   let failed = 0;
   for (const [name, errors] of Object.entries(results)) {
     console.log(`${errors.length ? 'FAIL' : 'ok  '} ${name}`);

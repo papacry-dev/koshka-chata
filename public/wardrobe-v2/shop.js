@@ -4,7 +4,8 @@
    What does not need the DOM (tabs, a card's word, poses, trying on, the bottom) is in ./fitting.js. */
 import { mountCat, catSVG } from '../cat-live.js';
 import { visibleGear, thumbnail } from './render.js';
-import { choices } from './preview-data.js';
+import { choices as v3Choices } from './preview-data.js';
+import { packChoices, packSrc } from '../packs.js';
 import { LOOKS } from './looks.js';
 import { ITEMS, rewardLevel } from '../shared.js';
 import { fittingTabs, cardTag, nextPose, poseName, rewardNote, tryOn, bottomOf, basketTotals, buyAllLabel, ATELIER_CHOICES } from './fitting.js';
@@ -14,6 +15,9 @@ const COIN='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="h
 const STAR='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe066"/><stop offset="1" stop-color="#ff9f1a"/></linearGradient></defs><path d="M16 2.5l4.1 8.6 9.4 1.2-6.9 6.5 1.8 9.3L16 23.6l-8.4 4.5 1.8-9.3-6.9-6.5 9.4-1.2z" fill="url(#g)" stroke="#d9771a" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 11.5l2.6-.4" stroke="#fff6c4" stroke-width="2" stroke-linecap="round"/></svg>');
 
 const SURPRISE_MS=2500; // a thing just put on: how long the cat in the fitting room looks surprised
+
+const choices=[...packChoices(),...v3Choices]; // things of the packs come first in every section
+const toysOnSale=choices.some(x=>x.slot==='toy'&&x.price);
 
 export function mountWardrobePreview(target,own,close,actions={}){
  if(!target || own?.status!=='alive')return;
@@ -105,8 +109,8 @@ export function mountWardrobePreview(target,own,close,actions={}){
    const n=add('img');n.alt='';n.loading='lazy';
    // an atelier set is a whole outfit: the card shows this very cat in it
    if(x.atelier){n.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(catSVG({...shown(),health:100,hunger:100,mood:80,sleeping:false,emotion:null,equipped:{body:x.id}},'idle','card'));return n}
-   n.src=x.slot==='toy'?new URL('./svg/toys/'+x.id+'.svg',import.meta.url).href:
-     'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(thumbnail(x.id));
+   n.src=packSrc(x.id)||(x.slot==='toy'?new URL('./svg/toys/'+x.id+'.svg',import.meta.url).href:
+     'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(thumbnail(x.id)));
    return n;
  };
  const serial=Math.random().toString(36).slice(2);
@@ -195,7 +199,7 @@ export function mountWardrobePreview(target,own,close,actions={}){
    const x=picked,owned=has(x),row=add('div','','row'),undo=add('button','✕','x');
    undo.setAttribute('aria-label','Отмена');undo.onclick=cancel;
    if(preset){deal.append(add('b','Это образ из галереи: здесь только примерка. Вернитесь к своему питомцу, чтобы купить.'));return}
-   if(x.slot==='toy'){
+   if(x.slot==='toy'&&(owned||!x.price)){
      deal.append(add('b',x.name));
      if(!owned)deal.append(add('div',actions.devToys?'В DEV игрушки выдаёт кнопка «Все игрушки».':'Скоро в магазине','was'));
      else{
@@ -220,8 +224,8 @@ export function mountWardrobePreview(target,own,close,actions={}){
    const replaced=pet.equipped?.[x.slot]&&!worn?nameOf(pet.equipped[x.slot]):null;
    const hidden=Object.keys(pet.equipped||{}).filter(k=>visibleGear({...pet.equipped,[x.slot]:x.id})[k]===undefined&&k!==x.slot)
      .map(k=>nameOf(pet.equipped[k]));
-   const blocked=visibleGear({...pet.equipped,[x.slot]:x.id})[x.slot]!==x.id;
-   const art=x.atelier||thumbnail(x.id);
+   const blocked=x.slot!=='toy'&&visibleGear({...pet.equipped,[x.slot]:x.id})[x.slot]!==x.id;
+   const art=x.atelier||packSrc(x.id)||thumbnail(x.id);
    if(x.atelier)deal.append(add('b',x.name),add('div',x.parts.join(' · '),'was')); // one set, no colours: what is in it
    else deal.append(colors,add('b',x.name));
    if(replaced)deal.append(add('div','вместо «'+replaced+'»','was'));
@@ -281,9 +285,9 @@ export function mountWardrobePreview(target,own,close,actions={}){
      const b=add('button','','tab');
      b.append(add('span',t.emoji,'em'),t.count?t.name+' '+t.count:t.name);
      if(t.dot)b.append(add('i'));
-     if(t.soon)b.append(add('small','скоро'));
+     if(t.soon&&!toysOnSale)b.append(add('small','скоро'));
      b.setAttribute('aria-pressed',String(t.id===section));
-     b.setAttribute('aria-label',(t.count?t.name+' '+t.count:t.name)+(t.dot?', что-то надето':'')+(t.soon?', скоро':''));
+     b.setAttribute('aria-label',(t.count?t.name+' '+t.count:t.name)+(t.dot?', что-то надето':'')+(t.soon&&!toysOnSale?', скоро':''));
      b.onclick=()=>{if(section===t.id)return;section=t.id;picked=null;list();grid.scrollTop=0;showTab()};
      tabs.append(b);
    }
@@ -302,7 +306,7 @@ export function mountWardrobePreview(target,own,close,actions={}){
    for(const {x,ids,one} of cards()){
      const b=add('button','','card');
      b.dataset.model=x.model;if(one)b.dataset.id=x.id;
-     const tag=cardTag(ids,{on,cart,gender,mine:id=>has(byId(id)),toy:x.slot==='toy',gift:!!x.gift});
+     const tag=cardTag(ids,{on,cart,gender,mine:id=>has(byId(id)),toy:x.slot==='toy'&&!x.price,gift:!!x.gift});
      b.append(image(x),add('b',x.name.split(' · ')[0]),tag?add('span',tag.text,'tag '+tag.kind):priceOf(x));
      b.onclick=()=>choose(x);grid.append(b)
    }
