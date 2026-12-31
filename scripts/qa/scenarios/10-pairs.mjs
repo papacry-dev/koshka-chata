@@ -109,6 +109,8 @@ export default {
       await checkWords(a, 'комната пары');
       t.check(await a.has('.feed', ''), 'лента дома есть', a);
       t.check((await a.text('.pet-panel')).includes('Лента дома'), 'у пары «Лента дома», а не «Лента чата»', a);
+      const games = await a.text('#catGames');
+      t.check(games.includes('1 очко = 2 мурр 💞'), `у пары в «🎮 Мини-игры» «1 очко = 2 мурр 💞»: ${games.replace(/\s+/g, ' ').slice(0, 90)}`, a);
       for (const tab of ['games', 'fair', 'shop']) {
         await a.tap(`[data-a=tab][data-v=${tab}]`);
         await t.sleep(900);

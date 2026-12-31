@@ -279,6 +279,20 @@ test('the card: a disabled «Переименовать» says who may, a cat fr
   assert.match(fresh, /Ещё не играли/);
 });
 
+// «Кого больше всех любит» left «Кошка» (designer, 31.12, idea 16): the card's «💞 Любит больше всех» has the list, and now
+// the footnote that was under it on «Кошка»: how the love grows and what it gives.
+test('the card: under «Любит больше всех» how the love grows and that favourites get gifts more often', () => {
+  for (const gender of ['m', 'f']) {
+    const h = cardHTML(state({ pet: { ...state().pet, gender } }), card());
+    const love = h.slice(h.indexOf('💞 Любит больше всех'));
+    assert.match(love, /<\/ul>\s*<p class="cc-line cc-love-note"><span class="nb">💗 растёт от заботы и «мяу»<\/span> · <span class="nb">любимчикам чаще подарки 🎁<\/span><\/p>\s*<\/section>/);
+    assert.doesNotMatch(h, /[{}]/);
+  }
+  const none = cardHTML(state({ favorites: [] }), card());
+  assert.match(none, /Пока ни к кому не привязался: гладьте и откликайтесь на «мяу»/, 'a tom');
+  assert.doesNotMatch(none, /любимчикам/, 'nobody loved yet: the line of how to begin is enough');
+});
+
 test('the rename sheet: the box\'s input, the rule, gender forms', () => {
   for (const [gender, word] of [['m', 'кота'], ['f', 'кошки']]) {
     const h = renameHTML({ name: 'Кот & Пёс', gender });

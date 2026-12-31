@@ -323,11 +323,30 @@
 .sleep-banner b { display: block; margin-bottom: 2px; font-size: 15px; font-weight: 800 }
 .sleep-banner div div { text-wrap: pretty }
 .pet-panel .journey .btn { min-height: 44px }
-.pet-panel .pet-details { text-align: center }
-.pet-details .grow-day { margin-top: 10px; font-size: 15px; font-weight: 800 }
-.pet-details .xp { width: 100%; margin-top: 8px }
-.pet-details .grow-sub { margin-top: 5px }
-.pet-details .stats { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--line); font-size: 15px; font-weight: 800 }
+/* «🎮 Мини-игры» under the rings (games.js catGames): six tiles in one row down to 320 px (44 px wide there), a tap starts the
+   game; what the points give on the right, the dots of the games with a reward under the tiles. Scrolled to, it clears the tab bar */
+.cat-games { padding: 14px 14px 12px; scroll-margin: 12px 0 calc(var(--tabbar) + env(safe-area-inset-bottom) + 12px) }
+.cg-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px; margin-bottom: 10px }
+.cat-games .cg-head h3 { margin: 0; font-size: 17px; white-space: nowrap }
+.cg-rate { color: #c8325e; font-size: 13.5px; font-weight: 900; white-space: nowrap }
+.cg-tiles { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px }
+.cg-tile { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; min-height: 66px; padding: 0; color: var(--ink) }
+.cg-tile .game-tile { width: min(100%, 46px); height: auto; aspect-ratio: 1; font-size: 24px; transition: transform .08s, box-shadow .08s }
+.cg-tile:active .game-tile { transform: translateY(2px); box-shadow: 0 1px 0 #ffd9b8 }
+/* the name keeps its width and stays centred over its tile: «Прыжок» may pass its column a little, into the room its
+   shorter neighbours leave; the size follows the screen (10 px at 320, 11.5 px from 390) so names never touch */
+.cg-tile small { color: #6b5b66; font-size: clamp(10px, 2.95cqw, 11.5px); font-weight: 800; letter-spacing: -.1px; white-space: nowrap }
+.cg-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin-top: 8px; padding-top: 9px; border-top: 1px dashed var(--line); color: #68677c; font-size: 12.5px; font-weight: 800 }
+@media (max-width: 359px) {
+  .cat-games { padding: 12px 10px 10px }
+  .cat-games .cg-head h3 { font-size: 16px }
+  .cg-rate { font-size: 12.5px }
+}
+/* what comes next: the day of growth and its bar; a mood of the moment («😾 обиделась», «🎉 праздник») in the same line */
+.grow-card { padding: 12px 16px 14px; text-align: center }
+.grow-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 6px }
+.grow-row .grow-day { font-size: 15px; font-weight: 800 }
+.grow-card .xp { width: 100%; margin-top: 8px }
 .pet-panel .link.more { display: block; min-height: 44px; margin: 2px auto -8px; padding: 0 16px; color: #bc2459; font-size: 15px; font-weight: 800 }
 @media (prefers-reduced-motion: reduce) {
   .live-screen *, .live-screen *::before, .live-screen *::after { transition: none !important; animation: none !important }

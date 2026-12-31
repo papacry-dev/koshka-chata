@@ -103,6 +103,30 @@ export default {
       await p.audit('топ групп', { gender: 'f' });
     });
 
+    // «🎮 Мини-игры» under the rings on «Кошка» (idea 16, 31.12): a tile starts its game at once, the dots count the games
+    // with a reward left. Боря has all six: Аня's games above are spent
+    await t.step('«Кошка»: плитка «🎮 Мини-игры» сразу запускает игру', async () => {
+      const q = await t.player({ uid: 602, name: 'Боря', chat, width: 320 });
+      q.patch.set('/games.js', seam);
+      await q.open();
+      await q.waitFor('#catGames .cg-tile');
+      const tiles = await q.ev(() => [...document.querySelectorAll('#catGames .cg-tile')].map((b) => b.dataset.v));
+      t.check(tiles.join() === Object.keys(GAMES).join(), `на «Кошке» плитка на каждую игру: ${tiles.join()}`, q);
+      const head = await q.text('#catGames');
+      t.check(/1 очко = 1 мурр/.test(head) && /с наградой ещё 6 из 6/.test(head), `в блоке правило и игры с наградой: ${head}`, q);
+      await q.audit('«Кошка»: блок мини-игр', { gender: st.pet.gender });
+      await q.tap('#catGames .cg-tile[data-v=laser]');
+      await q.waitFor('.game-overlay');
+      await t.sleep((GAMES.laser.minSec + 0.3) * 1000);
+      await q.ev((s) => window.__qaFinish(s), 400);
+      await q.waitFor('#sheet:not(.hidden) .result-big', { timeout: 8e3 });
+      const text = await q.sheetText();
+      t.check(/\+400 мурр/.test(text), `игра с «Кошки»: на листе «+400 мурр»: ${text.slice(0, 200)}`, q);
+      await q.closeSheet();
+      await q.waitFor('#catGames', { text: 'с наградой ещё 5 из 6', timeout: 4e3 }).catch(() => t.check(false, 'после игры с «Кошки» на одну точку меньше', q));
+      t.check(!(await q.has('.game-item')), 'после игры остаёмся на «Кошке»', q);
+    });
+
     await t.step('котёнок в коробке играет «пока ждём»', async () => {
       const chat2 = t.chat();
       const api = t.api(611, 'Вика');
