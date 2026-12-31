@@ -9,7 +9,7 @@ import {
 } from './shared.js';
 import { V3_TOYS } from './wardrobe-v2/toys.js';
 import { thumbnail } from './wardrobe-v2/render.js';
-import { startHints, earlyChat, firstChat } from './boot-chat.js';
+import { startHints, earlyChat, firstChat, chatOfStart, tabOfStart } from './boot-chat.js';
 
 const tg = window.Telegram?.WebApp;
 const qs = new URLSearchParams(location.search);
@@ -172,6 +172,8 @@ async function boot() {
     if (S.me.invite?.mine) { S.chat = S.me.invite.chat; await openFirstChat(); return; }
     if (PAIRS && (S.me.goPair || (DEV && qs.get('go') === 'pair'))) { history.replaceState(null, '', location.pathname); return handlers.createPair(); }
     S.chat = firstChat(S.me, hints);
+    // a button that names a tab too («g…-games»: the play «мяу» in the chat) opens its home there
+    if (S.chat && S.chat === chatOfStart(hints.start)) S.tab = tabOfStart(hints.start) || S.tab;
     if (S.chat) await openFirstChat(S.chat === early ? earlyState : null); else render();
   } catch (e) {
     window.bootScreen(e instanceof TypeError ? 'Нет связи с кошкой' : e.message, 'retry');
@@ -602,9 +604,19 @@ function wantBanner(pet) {
   const left = Math.max(0, w.need - w.responders.length);
   // time left, then who answered: a name per person, an empty circle per person still missing
   const who = w.need > 1 ? `${w.responders.map((n) => `<span class="wb-who">${esc(n)}</span>`).join('')}${'<span class="wb-slot" aria-hidden="true"></span>'.repeat(left)}` : '';
+  // the play «мяу» is answered by a mini-game, any (WANTS.play.game): its button leads to «Игры»
+  const answer = def.game ? 'data-a="tab" data-v="games"' : `data-a="want" data-v="${w.id}"`;
   return `<div class="want-banner"><div class="wb-head"><span class="wb-em">${def.emoji}</span><div><b>Мяу!</b> ${esc(w.text)}
     <div class="wb-meta"><span class="wb-time" title="Осталось">⏳ ${fmtLeft(w.expires_at - Date.now())}</span>${who}</div></div></div>
-    ${w.mine ? `<div class="center muted" style="margin-top:8px">✅ Ты откликнулся(ась)${left ? ` — нужно ещё ${left}. ${homeWords().call}` : ''}</div>` : `<button class="btn block" style="margin-top:10px" data-a="want" data-v="${w.id}">${def.button}</button>`}</div>`;
+    ${w.mine ? `<div class="center muted" style="margin-top:8px">✅ Ты откликнулся(ась)${left ? ` — нужно ещё ${left}. ${homeWords().call}` : ''}</div>` : `<button class="btn block" style="margin-top:10px" ${answer}>${def.button}</button>`}</div>`;
+}
+
+/** On «Игры» while the cat's play «мяу» waits for this player: the same «мяу» on top, any game below answers it. */
+function gameWant(pet) {
+  const w = pet.want;
+  if (!w || !WANTS[w.kind]?.game || w.mine || w.expires_at <= Date.now()) return '';
+  return `<div class="want-banner game-want" role="status"><div class="wb-head"><span class="wb-em">${WANTS[w.kind].emoji}</span><div><b>Мяу!</b> ${esc(w.text)}
+    <div class="wb-meta"><span class="wb-time" title="Осталось">⏳ ${fmtLeft(w.expires_at - Date.now())}</span><span class="wb-any">🎮 Любая игра ниже</span></div></div></div></div>`;
 }
 
 /** Sickness and sleep stand by the «мяу»: what the cat needs right now is on top. */
@@ -723,6 +735,7 @@ function gamesTab() {
   const own = t.league || 'groups', shown = ['groups', 'pairs'].includes(S.league) ? S.league : own;
   const lg = t.leagues?.[shown] || { top: t.top, total: t.totalChats };
   return `
+  ${gameWant(pet)}
   <div class="hero fair tour">
     <div class="row between"><h2>Турнир недели</h2><span class="fair-live tour-left">⏳ ${leftTime(t.endsAt - Date.now())}</span></div>
     <div class="fair-now"><div class="fair-pic">${catFace(pet)}</div><div>${tourStatus(t)}</div></div>
@@ -1368,6 +1381,7 @@ async function startGame(game) {
       if (score === null) return;
       try {
         const r = await api('/api/game/finish', { sid, score });
+        if (r.want?.done) catSfx.pet(S.state.pet); // the play «мяу» is answered: she purrs
         openSheet(resultSheet(r, game, { left: r.gamesLeft ?? Math.max(0, S.state.me.limits.games - 1), pet: S.state.pet }), (el) => {
           fillAvatars(el, faceOf);
           el.querySelector('[data-x=again]').onclick = () => { closeSheet(); startGame(game); };

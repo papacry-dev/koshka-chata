@@ -1435,8 +1435,18 @@ export function chatLine(r) {
   return `${pairs ? 'Паре' : 'Чату'} <b>+${r.chatGain}</b> · <b>${r.chatRank}-е</b> ${ofLeague(r.chats, pairs)}${up}`;
 }
 
-/** The result sheet: score, record, coin steps (got filled, next dashed), rewards, the chat, games with a reward left, the buttons;
- *  under them the group's records (a short screen keeps both buttons in sight, the records are a scroll away). */
+/** The cat's play «мяу» and this game (r.want, src/life.js gameAnswersWant): answered, she is pleased; a game too short
+ *  (a quit, no points) leaves her waiting. The forms {он|она} are resolved by the sheet (openSheet in app.js). */
+export function wantLine(w, pet = {}) {
+  if (!w) return '';
+  const name = pet.name ? esc(pet.name) : '{Он|Она}';
+  if (w.waits) return `<p class="rs-want wait">🧶 ${name} ещё ждёт: игра без очков не в счёт</p>`;
+  if (!w.done) return `<p class="rs-want">✅ Записано! Нужно ещё ${w.left}</p>`;
+  return `<p class="rs-want">😻 ${name} довол{ен|ьна}: поиграли!${w.coins ? ` <span>+${w.coins} 🪙</span>` : ''}</p>`;
+}
+
+/** The result sheet: score, record, the cat's «мяу» it answered, coin steps (got filled, next dashed), rewards, the chat, games with
+ *  a reward left, the buttons; under them the group's records (a short screen keeps both buttons in sight, the records are a scroll away). */
 export function resultSheet(r, name, { left = 0, pet = {} } = {}) {
   const def = GAMES[name], rw = r.rewards;
   const { steps, at, next } = coinLadder(r.score, pet.traits?.includes('playful') ? TRAIT_PERKS.playfulGames : 1);
@@ -1452,6 +1462,7 @@ export function resultSheet(r, name, { left = 0, pet = {} } = {}) {
   return `<h3>${def.emoji} ${def.name}</h3>
     <div class="result-big">${r.score}</div>
     <p class="rs-rec">${rec}</p>
+    ${wantLine(r.want, pet)}
     ${rw ? `<div class="coin-steps">${steps.map(tile).join('')}</div><p class="coin-next">${next ? `ещё ${next.score - r.score} ${points(next.score - r.score)} — и 🪙 ${next.coins} за игру` : 'высшая ступень 🎉'}</p><div class="rewards">${chips}</div>` : ''}
     ${egg ? `<p class="muted center">Очки пошли в турнир ${isPairs(r) ? 'пар' : 'чатов'}. Монеты и опыт начнутся, когда котёнка приютят 🐾</p>` : ''}
     ${chat ? `<p class="rs-chat">${chat}</p>` : ''}

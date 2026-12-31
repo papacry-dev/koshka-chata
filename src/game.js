@@ -655,8 +655,8 @@ export class Game {
       if (announce) this.notify(chatId, announce, { moment: { kind: 'answered', want: 'food' } });
       return { msg: this.say(pet, msg) };
     });
-    // Doing the thing the cat is meowing about answers her «мяу».
-    const wantFor = { feed: 'food', play: 'play', pet: 'cuddle', litter: 'litter' }[kind];
+    // Doing the thing the cat is meowing about answers her «мяу». Not a toy for the play «мяу»: a mini-game answers it (finishGame).
+    const wantFor = { feed: 'food', pet: 'cuddle', litter: 'litter' }[kind];
     if (wantFor) {
       const w = this.openWant(chatId);
       if (w && w.kind === wantFor) {
@@ -841,7 +841,8 @@ export class Game {
   }
 
   finishGame(userId, sid, rawScore) {
-    return tx(this.db, () => {
+    let home, played;
+    const res = tx(this.db, () => {
       const s = this.db.prepare('SELECT * FROM game_sessions WHERE sid = ?').get(sid);
       if (!s || s.user_id !== userId || s.finished) fail('Игровая сессия не найдена');
       this.db.prepare('UPDATE game_sessions SET finished = 1 WHERE sid = ?').run(sid);
@@ -852,8 +853,11 @@ export class Game {
       if (def.minSec && elapsed < def.minSec) score = 0;
       if (def.perSec) score = Math.min(score, Math.floor(elapsed * def.perSec));
       score = Math.min(score, def.max);
+      // a game, not a quit at once (for the play «мяу»): by the same measures, as long as minSec, or points perSec let through
+      played = def.minSec ? elapsed >= def.minSec : score > 0;
 
       const chatId = s.chat_id;
+      home = chatId;
       const week = weekKey();
       const league = leagueOf(chatId); // a pair's place is among pairs: «Паре +80 · 2-е из 6 пар»
       const before = this.weekRanking(week, league); // for the result sheet: «Чату +80 · 4-е из 9 ▲ было 5-е»
@@ -900,6 +904,9 @@ export class Game {
         records: this.gameRecords(chatId, userId, [s.game])[s.game], groupRecord: score > groupBest,
       };
     });
+    // the cat's play «мяу» waits for a game: this one answers it. After the game's own transaction, as act() does with care
+    const want = this.gameAnswersWant(home, userId, { played, rewarded: !!res.rewards });
+    return want ? { ...res, want } : res;
   }
 
   /**

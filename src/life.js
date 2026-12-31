@@ -2,7 +2,7 @@
 import { tx } from './db.js';
 import { HOUR, DAY, dayKey, WANTS_PER_DAY, POTTY_DIRT, CHAT_REPLY_GAP, CHAT_REPLIES_PER_DAY, NAME_REACT_GAP } from './config.js';
 import { WANTS, ITEMS, g, WANT_COINS, TRAIT_PERKS } from '../public/shared.js';
-import { fail, clamp, pick } from './util.js';
+import { fail, clamp, pick, GameError } from './util.js';
 import * as voice from './voice.js';
 
 const MIN = 60e3;
@@ -48,14 +48,16 @@ function wantMessageRaw(pet, w, status, thanks) {
   return `${t}\n\n😿 Никто не откликнулся. ${pick([...FAIL_TEXT[w.kind], ...voice.MORE_FAIL[w.kind]])}`;
 }
 
-/** The buttons under a «мяу» sticker: the request itself while it's open, then how it ended (a link into the game). */
+/** The buttons under a «мяу» sticker: the request itself while it's open, then how it ended (a link into the game).
+ *  A «мяу» answered by a mini-game (WANTS[kind].game) has no answer button: its one button opens the game on «Игры». */
 export function stickerButtons(pet, w, status) {
   const def = WANTS[w.kind];
   const names = w.responders.map((r) => r.name);
   const who = names.length > 2 ? `${names.slice(0, 2).join(', ')} и ещё ${names.length - 2}` : names.join(' и ');
   if (status === 'open') {
     const emoji = def.button.split(' ')[0];
-    return { buttons: [{ text: g(pet.gender, `${emoji} ${pet.name} ${def.ask}${w.need > 1 ? ` · ${names.length}/${w.need}` : ''}`), data: `w:${w.id}` }] };
+    const text = g(pet.gender, `${emoji} ${pet.name} ${def.ask}${w.need > 1 ? ` · ${names.length}/${w.need}` : ''}`);
+    return def.game ? { link: text, linkTab: 'games' } : { buttons: [{ text, data: `w:${w.id}` }] };
   }
   if (status === 'done') return { link: `✅ Спасибо, ${who}!` };
   if (status === 'moved') return { link: g(pet.gender, '🧳 {Кота|Кошку} унесли в другую группу') };
@@ -159,12 +161,17 @@ export function installLife(Game) {
       return w;
     },
 
-    /** Someone answered the «мяу» (button in the chat, or the same action in the app). */
-    respondWant(chatId, userId, wantId, { viaApp = false } = {}) {
+    /**
+     * Someone answered the «мяу» (button in the chat, or the same action in the app). One answered by a mini-game
+     * (WANTS[kind].game: the play «мяу») only by a game finished in the app, viaGame (gameAnswersWant): its old buttons
+     * in the chat and an old app say how.
+     */
+    respondWant(chatId, userId, wantId, { viaApp = false, viaGame = false } = {}) {
       return tx(this.db, () => {
         const w = this.openWant(chatId);
         if (!w || (wantId && w.id !== Number(wantId))) fail('Уже не актуально — передумали 🐈');
         if (Date.now() > w.expires_at) fail('Опоздали… уже обиделись 😾');
+        if (WANTS[w.kind].game && !viaGame) fail('🎮 Сыграй со мной в мини-игру! Открой игру → «Игры», выбирай любую');
         if (w.responders.some((r) => r.id === userId)) fail(this.isPair(chatId) ? 'Ты уже откликнулся(ась) — позови половинку!' : 'Ты уже откликнулся(ась) — нужен кто-то ещё из чата!');
         const pet = this.getPet(chatId);
         if (!pet || pet.status !== 'alive') fail('Кошки нет');
@@ -174,7 +181,8 @@ export function installLife(Game) {
         const aloof = this.trait(pet, 'aloof') ? 2 : 1;
         // every responder gets a share of love
         this.addAffinity(chatId, userId, first ? 8 : 5);
-        pet.coins += WANT_COINS + (this.trait(pet, 'cuddly') ? TRAIT_PERKS.cuddlyCoins : 0) + (this.trait(pet, 'chatty') ? TRAIT_PERKS.chattyCoins : 0);
+        const coins = WANT_COINS + (this.trait(pet, 'cuddly') ? TRAIT_PERKS.cuddlyCoins : 0) + (this.trait(pet, 'chatty') ? TRAIT_PERKS.chattyCoins : 0);
+        pet.coins += coins;
         this.addXp(pet, 5);
         if (w.kind === 'cuddle' || w.kind === 'praise') pet.mood = clamp(pet.mood + 5 * aloof);
         this.logAction(pet, userId, `want`, w.kind);
@@ -208,8 +216,27 @@ export function installLife(Game) {
           this.editWant(w, wantMessage(pet, w, status, done ? this.regularThanks(pet, w.responders) : ''), done ? { button: 'Открыть игру', pet, moment } : { buttons: [{ text: WANTS[w.kind].button, data: `w:${w.id}` }], button: 'Открыть игру', pet, moment }, stickerButtons(pet, w, status));
         }
         const left = w.need - w.responders.length;
-        return { done, left, said: g(pet.gender, `🐈 ${pet.name}: ${w.text}`), toast: done ? `${WANTS[w.kind].emoji} Спасибо! +${WANT_COINS} 🪙 в копилку` : `Записано! Нужно ещё ${left}` };
+        return { done, left, coins, said: g(pet.gender, `🐈 ${pet.name}: ${w.text}`), toast: done ? `${WANTS[w.kind].emoji} Спасибо! +${WANT_COINS} 🪙 в копилку` : `Записано! Нужно ещё ${left}` };
       });
+    },
+
+    /**
+     * A mini-game finished in this home answers the cat's play «мяу» (WANTS.play.game; the owner, 31.12: «обязательно должен
+     * сыграть в мини-игру»), whichever game it was. played: it lasted the anti-cheat's minimum (finishGame), so a quit at
+     * once does not count. rewarded: one of the day's rewarded games, it already gave the cat its play (mood, energy, a
+     * stat); past them the «мяу» gives the play the chat button used to give. Returns what the result sheet says: the
+     * answer ({ done, coins, … }), { waits: true } when this game was too short, null when no such «мяу» waits for this person.
+     */
+    gameAnswersWant(chatId, userId, { played, rewarded }) {
+      const w = this.openWant(chatId);
+      if (!w || !WANTS[w.kind]?.game || Date.now() > w.expires_at || w.responders.some((r) => r.id === userId)) return null;
+      if (!played) return { waits: true };
+      try {
+        return this.respondWant(chatId, userId, w.id, { viaApp: rewarded, viaGame: true });
+      } catch (e) {
+        if (!(e instanceof GameError)) console.error('game want', e);
+        return null; // the game itself is counted already: its sheet just says nothing about the «мяу»
+      }
     },
 
     expireWants(now = Date.now()) {

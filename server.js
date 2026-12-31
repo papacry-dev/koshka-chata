@@ -41,8 +41,10 @@ if (config.dev && !config.botToken) {
   // a sticker has no words in the chat: show its buttons instead (an event's sticker has one, with the news)
   const shown = (text, opts) => (opts.sticker ? `🖼 стикер [${[...(opts.buttons || []).map((b) => b.text), opts.link].filter(Boolean).join(' | ')}]`
     : opts.stickerButton ? `🖼 стикер [${opts.stickerButton}]` : text);
-  io.notify = (chatId, text, opts = {}) => { keep(chatId, shown(text, opts)); notify(chatId, text, opts); };
-  io.edit = (chatId, messageId, text, opts = {}) => { keep(chatId, `✏️ ${shown(text, opts)}`); edit(chatId, messageId, text, opts); };
+  // a pair's messages go to each of the two privately (linkChat is the pair): its home's log shows them, whose private chat first
+  const home = (chatId, opts) => (opts.linkChat && opts.linkChat !== chatId ? [opts.linkChat, `💌 личка ${chatId}: `] : [chatId, '']);
+  io.notify = (chatId, text, opts = {}) => { const [c, to] = home(chatId, opts); keep(c, to + shown(text, opts)); notify(chatId, text, opts); };
+  io.edit = (chatId, messageId, text, opts = {}) => { const [c, to] = home(chatId, opts); keep(c, `✏️ ${to}${shown(text, opts)}`); edit(chatId, messageId, text, opts); };
   const { remove } = io;
   io.remove = (chatId, messageId) => { keep(chatId, '🗑 «мяу» убрано из чата'); remove(chatId, messageId); };
 }

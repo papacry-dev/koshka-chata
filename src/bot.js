@@ -16,11 +16,12 @@ const isGroup = (chat) => chat.type === 'group' || chat.type === 'supergroup';
 const tapped = (r) => `${r.said}\n\n${r.toast}`.slice(0, 200);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function markup(chatId, { button, buttons, link, linkChat } = {}) {
+// linkTab: the tab `link` opens the home on (the play «мяу»: 'games')
+function markup(chatId, { button, buttons, link, linkChat, linkTab } = {}) {
   const rows = [];
   if (buttons?.length) rows.push(buttons.map((b) => ({ text: b.text, callback_data: b.data })));
   if (button) rows.push([{ text: `🐾 ${button}`, url: appLink(linkChat ?? chatId) }]);
-  if (link) rows.push([{ text: link, url: appLink(linkChat ?? chatId) }]); // a whole line of its own, e.g. under a sticker
+  if (link) rows.push([{ text: link, url: appLink(linkChat ?? chatId, linkTab) }]); // a whole line of its own, e.g. under a sticker
   return rows.length ? { inline_keyboard: rows } : undefined;
 }
 
@@ -243,7 +244,7 @@ const HELP = `📖 Как играть
 🍗 Сухой корм, бумажный шарик и лоток у кошки есть с самого начала. Деликатесы, игрушки и мебель — за монетки 🪙 или звёзды ⭐: чем реже вещь, тем дороже.
 😴 Кошка сама решает, когда спать. Спящую не кормят и не тискают.
 💬 Напишите в чат «кис-кис» — прибежит. «Мяу» — может ответить.
-🎮 Мини-игры дают монеты и очки чату в недельном турнире (считаются 5 лучших игроков чата).
+🎮 Зовёт играть — сыграйте в любую мини-игру, кнопка откроет игры. Мини-игры дают монеты и очки чату в недельном турнире (считаются 5 лучших игроков чата).
 🏆 Раз в месяц — кошачья выставка: красота, грация, радость жизни и любовь чата.
 💔 Забытая кошка болеет, а потом уходит к соседке.
 
