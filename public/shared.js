@@ -131,6 +131,19 @@ export const TRAITS = {
 };
 // Плюс к минусу черты: чем черта мешает, тем и платит.
 export const TRAIT_PERKS = { cuddlyCoins: 5, playfulGames: 1.5, sleepyEnergy: 20, gluttonCoins: 5, neatCoins: 5, neatXp: 10, naughtyEvery: 3, naughtyCoins: [10, 20] };
+// Что черта даёт и что отнимает, словами для карточки кошки (public/cat-card.js). Числа те же, что в src/game.js и src/life.js:
+// меняешь там множитель — поправь строку здесь (test/cat-card.test.js сверяет с TRAIT_PERKS).
+const P = TRAIT_PERKS;
+export const TRAIT_EFFECTS = {
+  cuddly:  { plus: `+${P.cuddlyCoins} 🪙 за каждый отклик на «мяу», от ласки настроение растёт сильнее`, minus: 'Чаще просится на ручки — больше «мяу»' },
+  playful: { plus: `Мини-игры дают на ${Math.round((P.playfulGames - 1) * 100)}% больше 🪙`, minus: 'Чаще зовёт играть и устаёт на 25% быстрее' },
+  sleepy:  { plus: `Проснувшись, дарит всем +${P.sleepyEnergy} тапов`, minus: 'Спит чаще и дольше: спящего не покормить и не позвать играть' },
+  glutton: { plus: `+${P.gluttonCoins} 🪙 за каждое кормление`, minus: 'Голодает на 30% быстрее и чаще просит есть' },
+  aloof:   { plus: 'За ласку благодар{ен|на} вдвое, а без ответа обижается вдвое меньше', minus: 'Просит на 15% реже — меньше монет за отклики' },
+  chatty:  { plus: 'Отвечает в чате на «мяу» и «кис-кис»', minus: 'Просит на 10% чаще' },
+  naughty: { plus: `Каждая ${P.naughtyEvery}-я шалость — находка: ${P.naughtyCoins[0]}⁠–⁠${P.naughtyCoins[1]} 🪙 или мышка`, minus: 'Шалит вдвое чаще, ремонт стоит 5⁠–⁠15 🪙' },
+  neat:    { plus: `+${P.neatCoins} 🪙 и опыт за каждую уборку лотка`, minus: 'Грязный лоток быстро портит настроение, чаще просит убрать' },
+};
 
 // ---------- Редкость и магазин ----------
 // Повседневное есть всегда, необычное — за монетки 🪙, редкое и выше — за Telegram Stars ⭐. Чем реже, тем дороже.

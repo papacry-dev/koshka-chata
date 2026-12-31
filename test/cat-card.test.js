@@ -9,6 +9,7 @@ import { Game, GameError } from '../src/game.js';
 import { config, HOUR, DAY, dayKey, weekKey } from '../src/config.js';
 import { RENAME_GAP } from '../src/cat-card.js';
 import { cardHTML, renameHTML, dayText } from '../public/cat-card.js';
+import { TRAITS, TRAIT_EFFECTS, TRAIT_PERKS } from '../public/shared.js';
 
 const CHAT = -100500;
 
@@ -239,6 +240,26 @@ test('the card on the screen reads right for a кот and for a кошка', () 
   assert.match(she, /Ласковая/);
   assert.match(she, /записана/);
   assert.doesNotMatch(she, /Кот ·|Ласковый|записан</);
+});
+
+test('«🧬 Характер»: every trait says what it gives and what it takes, in the cat\'s gender; a branch is only the look', () => {
+  assert.deepEqual(Object.keys(TRAIT_EFFECTS).sort(), Object.keys(TRAITS).sort(), 'every trait is explained');
+  for (const [k, e] of Object.entries(TRAIT_EFFECTS)) assert.ok(e.plus && e.minus, k);
+  assert.match(TRAIT_EFFECTS.cuddly.plus, new RegExp(`^\\+${TRAIT_PERKS.cuddlyCoins}`), 'the numbers come from TRAIT_PERKS');
+  assert.match(TRAIT_EFFECTS.playful.plus, new RegExp(`${Math.round((TRAIT_PERKS.playfulGames - 1) * 100)}%`));
+  assert.match(TRAIT_EFFECTS.sleepy.plus, new RegExp(`\\+${TRAIT_PERKS.sleepyEnergy} тапов`));
+  const tom = cardHTML(state(), card());
+  const box = tom.slice(tom.indexOf('cc-char'), tom.indexOf('🏅 Успехи'));
+  assert.match(box, /🧬 Характер/);
+  assert.match(box, /🥰 Ласковый<\/b><p class="plus">/);
+  assert.match(box, /😈 Хулиган<\/b>.*Каждая 3-я шалость.*<p class="minus">.*Шалит вдвое чаще/s);
+  assert.match(box, /Пухляш<\/b>.*Вырос на деликатесах\. Это только вид — на игру не влияет/s);
+  const she = cardHTML(state({ pet: { ...state().pet, gender: 'f', traits: ['aloof'], branch: 'dandy' } }), card());
+  assert.doesNotMatch(she, /[{}]/);
+  assert.match(she, /благодарна вдвое/);
+  assert.match(she, /Аристократка<\/b>.*Выросла в чистоте и ласке/s);
+  const none = cardHTML(state({ pet: { ...state().pet, traits: [], branch: '' } }), card());
+  assert.doesNotMatch(none, /🧬 Характер/, 'no block for a cat without traits and branch');
 });
 
 test('the card: a disabled «Переименовать» says who may, a cat from elsewhere hides who took it in, a pair\'s league', () => {
