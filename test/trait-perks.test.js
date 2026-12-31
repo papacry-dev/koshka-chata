@@ -80,3 +80,32 @@ test('naughty: every third mischief finds coins or a toy', () => {
     assert.equal(game.getPet(-1).mischiefs, 3);
   }
 });
+
+// The owner, 31.12, choosing by buttons: «Независимый» was almost all plus — every third stroke he turns away;
+// «Болтун» was almost no plus — each answer to his «мяу» pays +3 🪙.
+test('aloof: every third stroke he turns away — the mood does not rise, the next stroke counts again', () => {
+  const game = setup(['aloof']);
+  const mood = () => game.getPet(-1).mood;
+  game.db.prepare(`UPDATE pets SET mood = 50, gender = 'm' WHERE chat_id = -1`).run();
+  const r1 = game.act(-1, 1, 'pet'); const m1 = mood();
+  const r2 = game.act(-1, 2, 'pet'); const m2 = mood();
+  const r3 = game.act(-1, 1, 'pet'); const m3 = mood();
+  assert.ok(m1 > 50 && m2 > m1, 'the first two strokes please him');
+  assert.equal(m3, m2, 'the third: no mood');
+  assert.match(r3.msg, /Отвернулся/);
+  assert.doesNotMatch(r1.msg + r2.msg, /Отвернул/);
+  game.act(-1, 2, 'pet');
+  assert.ok(mood() > m3, 'the fourth pleases him again');
+  const other = setup([]);
+  other.db.prepare('UPDATE pets SET mood = 50 WHERE chat_id = -1').run();
+  for (const u of [1, 2, 1]) assert.doesNotMatch(other.act(-1, u, 'pet').msg, /Отвернул/, 'other cats never turn away like this');
+});
+
+test('chatty: each answer to his «мяу» pays +3 🪙', () => {
+  assert.equal(TRAIT_PERKS.chattyCoins, 3);
+  const game = setup(['chatty']);
+  const w = game.spawnWant(game.getPet(-1), 'cuddle');
+  const before = coins(game);
+  game.respondWant(-1, 1, w.id);
+  assert.equal(coins(game), before + WANT_COINS + TRAIT_PERKS.chattyCoins);
+});

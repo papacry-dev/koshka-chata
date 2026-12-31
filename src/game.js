@@ -621,6 +621,10 @@ export class Game {
           } else if (now < pet.offended_until && this.rnd() < 0.5) {
             msg = '😼 Отвернул{ся|ась}. Ещё обижается — попробуй ещё раз';
             affinity = 1;
+          } else if (this.trait(pet, 'aloof') && (pet.counters.aloofPets = (pet.counters.aloofPets || 0) + 1) % TRAIT_PERKS.aloofTurnEvery === 0) {
+            // «Независимый» (the owner, 31.12): every third stroke he turns away, no mood for it
+            msg = '😼 Отвернул{ся|ась}: {он|она} сам{|а} решает, когда {его|её} гладить';
+            affinity = 1;
           } else {
             pet.mood = clamp(pet.mood + (this.trait(pet, 'cuddly') ? 8 : 5));
             pet.offended_until = 0;
