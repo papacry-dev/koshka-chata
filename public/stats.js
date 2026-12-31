@@ -133,7 +133,7 @@ function lead(p) {
 const sinceNote = (day, fresh = false) => (day ? (day > D.period.from ? ` · считаем с ${dateLong(day)}` : '') : fresh ? ' · считаем с этой версии' : '');
 
 function stat(label, value, { note = '', d = '', title = '' } = {}) {
-  return `<div class="stat"><span class="lbl">${label}${note ? `<small>${note}</small>` : ''}</span><b${title ? ` title="${esc(title)}"` : ''}>${value}</b>${d}</div>`;
+  return `<div class="stat"><span class="lbl">${label}${note ? `<small>${note}</small>` : ''}</span><span class="val"><b${title ? ` title="${esc(title)}"` : ''}>${value}</b>${d}</span></div>`;
 }
 const share = (part, all) => (all ? `${Math.round((part / all) * 100)}%` : '—');
 
@@ -142,8 +142,9 @@ const charts = new Map();
 let chartN = 0;
 /** A series of the period: by hours when the period is one day, else by days */
 const line = (key) => (D.hours ? D.hours[key] : D.series[key]);
-const by = () => (D.hours ? 'по часам' : 'по дням');
-const per = () => (D.hours ? 'за час' : 'за день');
+const weeks = () => !D.hours && D.days.length > 45; // a long period: a column a week
+const by = () => (D.hours ? 'по часам' : weeks() ? 'по неделям' : 'по дням');
+const per = () => (D.hours ? 'за час' : weeks() ? 'за неделю' : 'за день');
 /** The period's days as columns { values, tip, axis }; past 45 days a column is a week: its sum, or a day's average (avg).
  *  A period of one day is shown by its hours. */
 function dayColumns(lines, agg) {
@@ -191,11 +192,12 @@ function chart({ title, lines = [], names, colors, agg = 'sum', fmt = short, exa
     const t = totals[i];
     const capAt = b.values.findLastIndex((v) => v > 0); // the top of a column is rounded, the baseline stays square
     const segs = b.values.map((v, k) => (v > 0 ? `<i class="seg${k === capAt ? ' cap' : ''}" style="--h:${(v / max).toFixed(4)};--c:${colors[k]}"></i>` : '')).join('');
-    const label = t > 0 && (i === peak || i === n - 1) ? `<em style="--t:${(t / max).toFixed(4)}">${fmt(t)}</em>` : '';
+    const last = i === n - 1 && i !== peak && (n < 2 || totals[n - 2] <= t);
+    const label = t > 0 && (i === peak || last) ? `<em style="--t:${(t / max).toFixed(4)}">${fmt(t)}</em>` : '';
     return `<div class="col" data-i="${i}">${segs}${label}</div>`;
   }).join('');
   const ticks = [1, 0.5].filter((y) => y === 1 || Number.isInteger(max / 2) || max >= 10).map((y) => `<span style="--y:${y}"><em>${short(max * y)}</em></span>`).join('');
-  const every = Math.ceil(n / 5);
+  const every = Math.ceil(n / 3);
   const shown = axisAt || (hourly ? (i) => i % 6 === 0 : (i) => n <= 8 || i === n - 1 || (i % every === 0 && n - 1 - i >= every * 0.6));
   const axis = bs.map((b, i) => {
     if (!shown(i, n)) return '';
@@ -206,7 +208,7 @@ function chart({ title, lines = [], names, colors, agg = 'sum', fmt = short, exa
   const empty = top <= 0 ? '<p class="nothing">В эти дни пусто 🐾</p>' : '';
   const sumAll = agg === 'sum' ? `, всего ${exact(totals.reduce((sum, v) => sum + v, 0))}` : '';
   return `<figure class="chart">
-    <figcaption>${esc(title)}${weekly ? `<small>${agg === 'avg' ? 'по неделям, в среднем за день' : 'по неделям'}</small>` : ''}</figcaption>${legend}
+    <figcaption>${esc(title)}${weekly && agg === 'avg' ? '<small>в среднем за день</small>' : ''}</figcaption>${legend}
     <div class="plot" tabindex="0" data-chart="${id}" role="img" aria-label="${esc(`${title}: самое большое ${exact(top)}${sumAll}. Стрелки показывают каждое значение`)}">
       <div class="grid">${ticks}<span style="--y:0"></span></div>
       <div class="cols" style="--n:${n}">${columns}</div>${empty}
@@ -300,7 +302,7 @@ function hero(d) {
       <p class="lead">${lead(d.period)}${d.period.scope === 'groups' ? ', в группах' : d.period.scope === 'pairs' ? ', у пар' : ''}</p>
       <p class="big">${num(c.players)}<span class="unit">${plural(c.players, 'человек', 'человека', 'человек')}</span></p>
       ${p ? `<p class="vs">${delta(c.players, p.players) || '<span class="delta same">≈ как было</span>'} <small>${esc(prevWords(d.period))}: ${num(p.players)}</small></p>` : ''}
-      <p class="minis"><span>🐣 ${num(c.newcomers)} ${plural(c.newcomers, 'новый', 'новых', 'новых')}</span><span>🔁 ${num(c.returning)} ${plural(c.returning, 'вернулся', 'вернулись', 'вернулись')}</span>${d.period.days > 1 ? `<span>📅 ${perDay(c.dau)} в день</span>` : ''}</p>
+      <p class="minis">${d.period.preset === 'all' ? '' : `<span>🐣 ${num(c.newcomers)} ${plural(c.newcomers, 'новый', 'новых', 'новых')}</span><span>🔁 ${num(c.returning)} ${plural(c.returning, 'вернулся', 'вернулись', 'вернулись')}</span>`}${d.period.days > 1 ? `<span>📅 ${perDay(c.dau)} в день</span>` : ''}</p>
     </div>
     <div class="hero-cat" aria-hidden="true">${petSVG({ ...CAT, stage: 3, mood: 95, hunger: 90, health: 100 }, { size: 112, animate: false })}</div>
   </section>`;
@@ -323,10 +325,10 @@ function people(d) {
   return `<section class="card" id="people">
     <h2>👥 Игроки</h2><p class="sub">Игрок — кто открыл игру, тапал или позаботился о кошке</p>
     ${D.hours ? chart({ title: 'Игроки по часам', lines: [D.hours.players], names: ['человек'], colors: [COLORS.people[0]] })
-    : chart({ title: 'Игроки по дням', lines: [s.newcomers, s.players.map((v, i) => v - s.newcomers[i])], names: ['новые', 'вернулись'], colors: COLORS.people, agg: 'avg' })}
+    : chart({ title: `Игроки ${by()}`, lines: [s.newcomers, s.players.map((v, i) => v - s.newcomers[i])], names: ['новые', 'вернулись'], colors: COLORS.people, agg: 'avg' })}
     <div class="stats">
       ${stat('🐣 Новые игроки', num(c.newcomers), { d: delta(c.newcomers, p.newcomers), note: 'впервые за всё время' })}
-      ${stat('🔁 Вернулись', num(c.returning), { d: delta(c.returning, p.returning), note: 'бывали раньше' })}
+      ${d.period.preset === 'all' ? '' : stat('🔁 Вернулись', num(c.returning), { d: delta(c.returning, p.returning), note: 'бывали раньше' })}
       ${d.period.days > 1 ? stat('📅 В среднем за день', perDay(c.dau)) : ''}
       ${stat('🗓 За 7 дней', num(c.week), { note: `по ${dateLong(d.period.to)}` })}
       ${stat('🗓 За 30 дней', num(c.month), { note: `по ${dateLong(d.period.to)}` })}
@@ -405,8 +407,8 @@ function care(d) {
   const rateWas = rate != null && prevRate != null && rate !== prevRate
     ? `<span class="delta ${rate > prevRate ? 'good' : 'bad'}" title="${esc(prevWords(d.period))}">${rate > prevRate ? '▲' : '▼'} было ${prevRate}%</span>` : '';
   const games = l.games.map((x) => ({ label: `${x.emoji} ${esc(x.name)}`, v: x.n, note: `${num(x.players)} ${plural(x.players, 'игрок', 'игрока', 'игроков')} · средний счёт ${num(x.avg)}` }));
-  return `<section class="card" id="care">
-    <h2>💛 Забота и игры</h2><p class="sub">Что люди делают для кошек</p>
+  return `<section class="card wide halves" id="care">
+    <div><h2>💛 Забота и игры</h2><p class="sub">Что люди делают для кошек</p>
     ${chart({ title: `Дел ${per()}`, lines: [line('deeds')], names: ['дел'], colors: COLORS.care })}
     <div class="stats">
       ${stat('🐾 «Мяу» с откликом', rate == null ? '—' : `${rate}%`, { d: rateWas, note: `${num(answered)} из ${num(closed)}${c.meowsIgnored ? ` · без ответа ${num(c.meowsIgnored)}` : ''}${c.meowMinutes != null ? ` · отвечают за ${num(c.meowMinutes)} мин` : ''}` })}
@@ -414,9 +416,9 @@ function care(d) {
       ${stat('🗳 Голосов на выставке', num(c.votes), { d: delta(c.votes, p.votes), note: `«Кто милее?» · ${num(c.voters)} ${plural(c.voters, 'человек', 'человека', 'человек')}` })}
       ${stat('⭐ Оценка игры', c.rating == null ? '—' : `${dec(c.rating)} из 3`, { note: `${num(c.ratings)} ${plural(c.ratings, 'ответ', 'ответа', 'ответов')} на «как вам кошка?»` })}
       ${stat('💡 Пожелания', num(c.wishes), { note: '<a href="admin.html">разобрать в «Кошкином доме»</a>' })}
-    </div>
-    <h3>Что делают</h3>${ranks(l.kinds.map((k) => ({ label: KINDS[k.kind] || esc(k.kind), v: k.n })), COLORS.care[0], num, 6)}
-    <h3>Мини-игры</h3>${ranks(games, COLORS.care[0], (v) => `${num(v)} ${plural(v, 'партия', 'партии', 'партий')}`, 6)}
+    </div></div>
+    <div><h3>Что делают</h3>${ranks(l.kinds.map((k) => ({ label: KINDS[k.kind] || esc(k.kind), v: k.n })), COLORS.care[0], num, 6)}
+    <h3>Мини-игры</h3>${ranks(games, COLORS.care[0], (v) => `${num(v)} ${plural(v, 'партия', 'партии', 'партий')}`, 6)}</div>
   </section>`;
 }
 
