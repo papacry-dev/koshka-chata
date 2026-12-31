@@ -23,7 +23,7 @@ const onTheWay = () => withImports(['app.js', 'room.js']);
 const preloaded = () => [...read('index.html').matchAll(/<link rel="modulepreload" href="([^"]+)">/g)].map((m) => m[1]);
 
 test('the way to the cat in the room: app.js, what it imports, and room.js', () => {
-  assert.match(read('app.js'), /import\('\.\/room\.js'\)/, 'startRoom() imports the room');
+  assert.match(read('app.js'), /lazy\('\.\/room\.js'\)/, 'startRoom() imports the room (through lazy(): a retry after a failed load)');
   const way = onTheWay();
   for (const file of ['shared.js', 'cat-live.js', 'cat-moves.js', 'wardrobe-v2/render.js', 'wardrobe-v2/toy-scene.js']) assert.ok(way.has(file), file);
   assert.ok(!way.has('gallery.js') && !way.has('wardrobe-v2/shop.js'), 'what waits for a tap is not on the way');

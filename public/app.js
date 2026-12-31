@@ -47,6 +47,21 @@ function toast(text) {
   toast.tm = setTimeout(() => t.classList.remove('show'), 2600);
 }
 
+/** A part of the game loaded on demand (the room, the gallery, the card, the gift, the fitting room). An update restarts the
+ *  server for about a minute; a load that fails then is kept failed by the browser until the page reloads, and the player saw
+ *  «Failed to fetch dynamically imported module» (the owner, 31.12). So: one more try with a fresh address, then the app
+ *  reloads itself (at most once in 30 s), and the words on the screen are the game's own. */
+const LAZY_RELOAD = 'lazy-reload-at';
+async function lazy(path) {
+  try { return await import(path); } catch {}
+  await new Promise((r) => setTimeout(r, 1500));
+  try { return await import(`${path}?retry=${Date.now()}`); } catch {}
+  let again = false;
+  try { again = Date.now() - Number(sessionStorage.getItem(LAZY_RELOAD) || 0) > 30e3; if (again) sessionStorage.setItem(LAZY_RELOAD, String(Date.now())); } catch {}
+  if (again) { setTimeout(() => location.reload(), 1200); throw new Error('🔄 Игра обновилась — перезагружаю…'); }
+  throw new Error('Нет связи с игрой. Попробуй через минуту 🐾');
+}
+
 async function api(path, body) {
   const headers = { 'content-type': 'application/json' };
   if (initData) headers.authorization = `tma ${initData}`;
@@ -211,7 +226,7 @@ function startRoom(host, pet) {
     bind(host);
   }
   room.fallback = fallback;
-  import('./room.js').then(({ mountRoom }) => {
+  lazy('./room.js').then(({ mountRoom }) => {
     // The player can leave the tab while the module is loading.
     if (room !== liveRoom) return;
     room.controller = mountRoom(host, S.state.pet, {
@@ -309,7 +324,7 @@ function maybeGift() {
   giftShown = key;
   catSfx.giftReady(); // the magic sound is ready when the lid flies off
   const chat = S.chat;
-  import('./gift.js').then(({ showGift }) => {
+  lazy('./gift.js').then(({ showGift }) => {
     if (S.chat !== chat || S.state?.pet?.id !== pet.id) return;
     showGift({
       gift, pet: petData(pet), toast, sfx: () => { catSfx.gift(); hapticN('success'); },
@@ -945,7 +960,7 @@ const handlers = {
   previewWardrobe: () => guarded(async () => {
     if (S.state?.pet?.status !== 'alive') return;
     const pet = S.state.pet;
-    const { mountWardrobePreview } = await import('./wardrobe-v2/shop.js');
+    const { mountWardrobePreview } = await lazy('./wardrobe-v2/shop.js');
     if (S.state?.pet !== pet || S.tab !== 'shop') return;
     // Buying, wearing and toys go through the usual game API: the server checks gender, covers, price and ownership
     const after = (st) => { S.state = st; render(); return petData(S.state.pet); };
@@ -1047,10 +1062,10 @@ const handlers = {
   // the name plate over the room opens the cat's card; its module comes on the first tap, together with the numbers
   petCard: () => guarded(async () => {
     haptic();
-    const [view, card] = await Promise.all([import('./cat-card.js'), api(`/api/pet/card?chat=${S.chat}`)]);
+    const [view, card] = await Promise.all([lazy('./cat-card.js'), api(`/api/pet/card?chat=${S.chat}`)]);
     if (S.tab === 'pet' && S.state?.pet?.status === 'alive') showCard(view, card);
   }),
-  gallery: () => { haptic(); import('./gallery.js').then(({ openGallery }) => openGallery({ api, chat: S.chat, me: S.me.user.id, pair: S.state.chat?.kind === 'pair', pet: petData(S.state.pet), toast, haptic, share, homeLink: S.state.homeLink, tg })).catch((e) => toast(e.message)); },
+  gallery: () => { haptic(); lazy('./gallery.js').then(({ openGallery }) => openGallery({ api, chat: S.chat, me: S.me.user.id, pair: S.state.chat?.kind === 'pair', pet: petData(S.state.pet), toast, haptic, share, homeLink: S.state.homeLink, tg })).catch((e) => toast(e.message)); },
   // Tapping earns purrs (clicker.js), never coins or needs.
   poke: (_v, _el, event) => {
     const now = Date.now(), pet = S.state.pet;
