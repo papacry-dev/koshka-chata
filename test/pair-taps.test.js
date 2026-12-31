@@ -73,6 +73,10 @@ test('care and rewarded games give a pair cat twice the purrs', () => {
   const { sid } = game.startGame(pair, 12, Object.keys(GAMES)[0]);
   game.finishGame(12, sid, 0);
   assert.deepEqual(counter(game, pair), [40, 40]);
+  const next = game.startGame(pair, 12, 'catch');
+  game.db.prepare('UPDATE game_sessions SET started_at = ? WHERE sid = ?').run(Date.now() - 61e3, next.sid);
+  assert.equal(game.finishGame(12, next.sid, 300).rewards.purrs, 600, 'the points of a game, twice in a pair');
+  assert.deepEqual(counter(game, pair), [640, 640]);
 });
 
 test('the motor purrs the same in a pair and in a group', () => {

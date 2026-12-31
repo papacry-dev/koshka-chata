@@ -4,7 +4,7 @@ import {
   config, HOUR, DAY, dayKey, localHour, WANTS_PER_DAY, FREQ_MODES, POTTY_DIRT, monthKey, weekKey, prevWeekKey, prevMonthKey, weekEndsAt, monthEndsAt,
 } from './config.js';
 import {
-  ITEMS, TRAITS, LIMITS, REWARDED_GAMES_PER_DAY, CARE_KINDS, BRANCHES, GAMES, FAIR_WEIGHTS, WEEK_PRIZES, WEEK_PRIZE_REST, leagueMedals,
+  ITEMS, TRAITS, LIMITS, REWARDED_GAMES_PER_DAY, CARE_KINDS, CARE_PURRS, BRANCHES, GAMES, FAIR_WEIGHTS, WEEK_PRIZES, WEEK_PRIZE_REST, leagueMedals,
   sanitizeLook, randomLook, randomName, randomGender, isStockName, rollBreed, breedInfo, g, gameCoins, nextCoinStep, TRAIT_PERKS, rewardLevel,
 } from '../public/shared.js';
 
@@ -881,8 +881,9 @@ export class Game {
         this.addAffinity(chatId, userId, 1);
         this.addXp(pet, xp);
         this.savePet(pet);
-        this.creditCare(pet, userId);
-        rewards = { coins, xp, stat, gain, mood: 8, next: nextCoinStep(score) };
+        // as many purrs as points (the owner, 31.12: «столько же муров»), at least what a game gave before; a pair twice
+        const credited = this.creditCare(pet, userId, Date.now(), Math.max(CARE_PURRS, score));
+        rewards = { coins, xp, stat, gain, mood: 8, next: nextCoinStep(score), purrs: credited.purrs, level: credited.level ? credited.level.to : null };
       }
       if (pet) this.logAction(pet, userId, 'game', `${s.game}:${score}`);
 
