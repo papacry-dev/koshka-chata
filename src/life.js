@@ -2,7 +2,7 @@
 import { tx } from './db.js';
 import { HOUR, DAY, dayKey, WANTS_PER_DAY, POTTY_DIRT, CHAT_REPLY_GAP, CHAT_REPLIES_PER_DAY, NAME_REACT_GAP } from './config.js';
 import { WANTS, ITEMS, g, WANT_COINS, TRAIT_PERKS } from '../public/shared.js';
-import { fail, clamp, pick, GameError } from './util.js';
+import { fail, clamp, pick, GameError, isPairId } from './util.js';
 import * as voice from './voice.js';
 
 const MIN = 60e3;
@@ -42,10 +42,12 @@ function wantMessageRaw(pet, w, status, thanks) {
     if (w.need > 1) t += `\n\nОткликнулись ${names.length}/${w.need}${names.length ? `: ${names.join(', ')}` : ''}`;
     return t;
   }
-  if (status === 'done') return `${t}\n\n✅ Откликнулись: ${names.join(', ')}\n${def.emoji} ${pick([...DONE_TEXT[w.kind], ...voice.MORE_DONE[w.kind]])}${thanks}`;
+  // a pair is two people: its cat never thanks «три пары рук»
+  const ending = (lines) => pick(isPairId(pet.chat_id) ? voice.forPair(lines) : lines);
+  if (status === 'done') return `${t}\n\n✅ Откликнулись: ${names.join(', ')}\n${def.emoji} ${ending([...DONE_TEXT[w.kind], ...voice.MORE_DONE[w.kind]])}${thanks}`;
   // someone did come: thank them instead of saying nobody cared
   if (names.length) return `${t}\n\n😿 Откликнулись: ${names.join(', ')}. Нужно было ${w.need}, в этот раз не набралось.\nСпасибо, что пришли 💛`;
-  return `${t}\n\n😿 Никто не откликнулся. ${pick([...FAIL_TEXT[w.kind], ...voice.MORE_FAIL[w.kind]])}`;
+  return `${t}\n\n😿 Никто не откликнулся. ${ending([...FAIL_TEXT[w.kind], ...voice.MORE_FAIL[w.kind]])}`;
 }
 
 /** The buttons under a «мяу» sticker: the request itself while it's open, then how it ended (a link into the game).
