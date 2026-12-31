@@ -1313,6 +1313,11 @@ export class Game {
     };
     if (pet) {
       const w = this.openWant(chatId);
+      // a pair's «мяу» for both of them: who it still waits for, so the banner names the circles (wantBanner, the designer's
+      // idea 18). A group's, or one that one answer closes, waits for nobody in particular
+      const waitingFor = w && w.need > 1 && this.isPair(chatId)
+        ? this.pairMembers(chatId).filter((m) => !w.responders.some((r) => r.id === m.user_id)).map((m) => ({ id: m.user_id, name: m.name }))
+        : null;
       out.pet = {
         id: pet.id, name: pet.name, gender: pet.gender, breed: pet.breed, status: pet.status, look: pet.look, stage: pet.stage, branch: pet.branch,
         hunger: pet.hunger, mood: pet.mood, clean: pet.clean, energy: pet.energy, health: pet.health,
@@ -1326,7 +1331,7 @@ export class Game {
         boosts: Object.fromEntries(Object.entries(pet.boosts).filter(([, v]) => v > now)),
         dirt: this.dirtMult(pet, now),
         created_at: pet.created_at, hatched_at: pet.hatched_at,
-        want: w && { id: w.id, kind: w.kind, text: w.text, need: w.need, responders: w.responders.map((r) => r.name), expires_at: w.expires_at, mine: w.responders.some((r) => r.id === userId) },
+        want: w && { id: w.id, kind: w.kind, text: w.text, need: w.need, responders: w.responders.map((r) => r.name), expires_at: w.expires_at, mine: w.responders.some((r) => r.id === userId), ...(waitingFor && { waitingFor }) },
       };
       if (pet.status === 'egg') {
         const ws = this.eggWarmers(pet);
