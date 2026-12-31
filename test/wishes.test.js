@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { pseudonym } from '../src/telemetry.js';
 import assert from 'node:assert/strict';
 import { openDb } from '../src/db.js';
 import { Game } from '../src/game.js';
@@ -21,7 +22,10 @@ test('a wish from the game is kept without the person, five a day together with 
   await handleFeedbackUpdate(game, command('/feedback и ещё'), { tg });
   addWish(db, { user: 1002, chat: -5, text: 'я другой' });
   assert.deepEqual(listWishes(db).map((w) => w.text), ['я другой', 'мячик 3', 'мячик 2', 'мячик 1', 'мячик 0', 'хочу шляпу']);
-  assert.ok(!JSON.stringify(db.prepare('SELECT * FROM feedback').all()).includes('1001'));
+  // the person's id is not kept, only the pseudonym. Each value is compared whole: a time or a hash may hold «1001» by chance
+  const rows = db.prepare('SELECT * FROM feedback').all();
+  assert.ok(rows.some((r) => r.uid === pseudonym(db, 'u', 1001)), 'wishes are signed by the pseudonym');
+  for (const r of rows) for (const [k, v] of Object.entries(r)) assert.notEqual(String(v), '1001', `feedback.${k} keeps the person's id`);
 });
 
 test('/feedback delete erases wishes sent from the game, sorted ones too', async () => {
