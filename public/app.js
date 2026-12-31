@@ -601,13 +601,14 @@ const FEED_TEXT = {
 };
 
 // A pair «на двоих» has no group chat: the home is for two, the «мяу» comes to each of them privately (the designer, 30.12).
+// call: under the «мяу» after my own answer. The half has it in private already, so a pair is not told to call (idea 18, 31.12)
 const HOME_WORDS = {
   group: {
     call: 'Позови чат!', feed: '📜 Лента чата', coins: '🪙 Монетки общие для чата',
     stars: '⭐ Звёзды — подарок {коту|кошке} от тебя, чат увидит 💛', adopted: '🏠 Приютили! Теперь это {кот|кошка} чата',
   },
   pair: {
-    call: 'Позови половинку!', feed: '📜 Лента дома', coins: '🪙 Монетки общие на двоих',
+    call: 'ждём половинку', feed: '📜 Лента дома', coins: '🪙 Монетки общие на двоих',
     stars: '⭐ Звёзды — подарок {коту|кошке} от тебя, половинка увидит 💛', adopted: '🏠 Приютили! Теперь это ваш{|а} {кот|кошка}',
   },
 };
@@ -619,13 +620,20 @@ function wantBanner(pet) {
   if (!w) return '';
   const def = WANTS[w.kind];
   const left = Math.max(0, w.need - w.responders.length);
-  // time left, then who answered: a name per person, an empty circle per person still missing
-  const who = w.need > 1 ? `${w.responders.map((n) => `<span class="wb-who">${esc(n)}</span>`).join('')}${'<span class="wb-slot" aria-hidden="true"></span>'.repeat(left)}` : '';
+  // time left, then who answered: a name per person, an empty circle per person still missing. A pair is two people, the
+  // server says which of them the «мяу» still waits for (waitingFor): «✓ Аня» answered, the half's circle carries the
+  // half's name, mine «ты» (the designer's idea 18, 31.12)
+  const pair = inPair();
+  const named = pair ? (w.waitingFor || []).slice(0, left).map((p) => `<span class="wb-slot named">${p.id === S.state.me.id ? 'ты' : esc(p.name)}</span>`) : [];
+  const who = w.need > 1 ? `${w.responders.map((n) => `<span class="wb-who">${pair ? '✓ ' : ''}${esc(n)}</span>`).join('')}${named.join('')}${'<span class="wb-slot" aria-hidden="true"></span>'.repeat(left - named.length)}` : '';
+  // after my own answer: a group is told how many more and to call the chat. A pair's circles show who is missing, and the
+  // half has this «мяу» in private already (notify writes to both): we only wait, with no word about the person's gender
+  const answered = pair ? `✅ Ты уже тут${left ? ` · ${homeWords().call}` : ''}` : `✅ Ты откликнулся(ась)${left ? ` — нужно ещё ${left}. ${homeWords().call}` : ''}`;
   // the play «мяу» is answered by a mini-game, any (WANTS.play.game): its button leads to «Игры»
   const answer = def.game ? 'data-a="wantGames"' : `data-a="want" data-v="${w.id}"`;
   return `<div class="want-banner"><div class="wb-head"><span class="wb-em">${def.emoji}</span><div><b>Мяу!</b> ${esc(w.text)}
-    <div class="wb-meta"><span class="wb-time" title="Осталось">⏳ ${fmtLeft(w.expires_at - Date.now())}</span>${who}</div></div></div>
-    ${w.mine ? `<div class="center muted" style="margin-top:8px">✅ Ты откликнулся(ась)${left ? ` — нужно ещё ${left}. ${homeWords().call}` : ''}</div>` : `<button class="btn block" style="margin-top:10px" ${answer}>${def.button}</button>`}</div>`;
+    <div class="wb-meta${pair ? ' wb-pair' : ''}"><span class="wb-time" title="Осталось">⏳ ${fmtLeft(w.expires_at - Date.now())}</span>${who}</div></div></div>
+    ${w.mine ? `<div class="center muted" style="margin-top:8px">${answered}</div>` : `<button class="btn block" style="margin-top:10px" ${answer}>${def.button}</button>`}</div>`;
 }
 
 /** On «Игры» while the cat's play «мяу» waits for this player: the same «мяу» over the list, any game in it answers it. */
