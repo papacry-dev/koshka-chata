@@ -1,4 +1,5 @@
 // Tapping: the chat's cat has one purr counter and level, each person has their own energy.
+// A rewarded mini-game gives as many purrs as points (at least CARE_PURRS), within REWARDED_GAMES_PER_DAY like its coins.
 // Purrs live apart from needs: tapping changes no needs, prices or chat messages. Only a new level gives coins and things
 // (levelRewards: 50 🪙 a level, a thing nobody can buy on 3, 6 … 27, a set on 10, 20, 30), shown in the chat's feed.
 // A pair («на двоих») gets PAIR_PURRS times the purrs for a tap, the golden paw and care; the motor and people's own counts are as everywhere.
@@ -52,15 +53,19 @@ export function installClicker(Game) {
     },
     /** Care and games feed the same counter as taps: one level for everything the chat does.
      *  A pair's cat gets PAIR_PURRS times more; the person's own count stays CARE_PURRS an act. */
-    creditCare(pet, userId, now = Date.now()) {
+    // base: CARE_PURRS for an act of care; a rewarded mini-game gives its points (finishGame, the owner 31.12).
+    // Returns the purrs the cat got and the level reward, if a level was reached.
+    creditCare(pet, userId, now = Date.now(), base = CARE_PURRS) {
       const c = this.clickRow(pet.id, now);
-      c.purrs += CARE_PURRS * pairX(pet);
-      c.total += CARE_PURRS * pairX(pet);
+      const purrs = base * pairX(pet);
+      c.purrs += purrs;
+      c.total += purrs;
       const got = this.levelRewards(pet, c);
       this.saveClick(c);
       if (got) this.rewarded(pet, userId, got);
       this.db.prepare(`INSERT INTO clicker_users (pet_id, chat_id, user_id, energy, energy_at, taps, golden_at, care) VALUES (?, ?, ?, 0, 0, 0, 0, ?)
-        ON CONFLICT(pet_id, chat_id, user_id) DO UPDATE SET care = care + excluded.care`).run(pet.id, pet.chat_id, userId, CARE_PURRS);
+        ON CONFLICT(pet_id, chat_id, user_id) DO UPDATE SET care = care + excluded.care`).run(pet.id, pet.chat_id, userId, base);
+      return { purrs, level: got };
     },
     /** Everyone who taps this cat gets a little energy (over the cap is lost). */
     boostTapEnergy(pet, add, now = Date.now()) {

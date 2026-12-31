@@ -1417,7 +1417,8 @@ export function resultSheet(r, name, { left = 0, pet = {} } = {}) {
   const rec = r.newRecord ? `🎉 Новый рекорд ${bonus > 0 ? `<span class="nw">недели · +${bonus} 🪙</span>` : 'недели'}` : `рекорд недели <b>${r.best}</b>`;
   const tile = (s, i) => `<span${i === at ? ' class="got"' : i < at ? ' class="past"' : i === at + 1 ? ' class="next"' : ''}><b>🪙 ${s.coins}</b>${s.score}+</span>`;
   const gain = rw && gainText(rw.gain);
-  const chips = rw ? [rw.coins > 0 ? `<span class="coin">+${rw.coins} 🪙</span>` : '', `<span>+${rw.xp} опыта</span>`,
+  const chips = rw ? [rw.coins > 0 ? `<span class="coin">+${rw.coins} 🪙</span>` : '', rw.purrs ? `<span class="purr">+${Number(rw.purrs).toLocaleString('ru-RU')} мурр</span>` : '',
+    rw.level ? `<span class="purr">⭐ уровень ${rw.level}!</span>` : '', `<span>+${rw.xp} опыта</span>`,
     gain ? `<span>${gain} ${rw.stat === 'strength' ? '💪 силы' : '🐾 ловкости'}</span>` : '', `<span>+${rw.mood} 😸</span>`].join('') : '';
   const chat = chatLine(r);
   const egg = pet.status === 'egg';

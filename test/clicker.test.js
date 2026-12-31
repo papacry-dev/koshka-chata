@@ -158,6 +158,26 @@ test('care and rewarded games raise the same level as taps', () => {
   assert.equal(game.state(-1, 2).clicker.energy, ENERGY);
 });
 
+// The owner, 31.12: «мур за очки внутри игр давать нужно… столько же муров» — in «Котики в ряд», the laser and the rest.
+test('a rewarded mini-game gives the cat as many purrs as points (at least 10), and the player\'s own count too', () => {
+  const { game } = setup();
+  const was = game.state(-1, 1).clicker.total;
+  const play = (user, score) => {
+    const { sid } = game.startGame(-1, user, 'catch');
+    game.db.prepare('UPDATE game_sessions SET started_at = ? WHERE sid = ?').run(Date.now() - 61e3, sid);
+    return game.finishGame(user, sid, score);
+  };
+  const r = play(2, 450);
+  assert.equal(r.rewards.purrs, 450);
+  assert.equal(game.state(-1, 1).clicker.total, was + 450);
+  assert.equal(game.db.prepare('SELECT care FROM clicker_users WHERE chat_id = -1 AND user_id = 2').get().care, 450, 'the player\'s own count');
+  assert.equal(play(2, 0).rewards.purrs, 10, 'a zero still gives what a game gave before');
+  for (let i = 0; i < 4; i++) play(2, 100);
+  const late = play(2, 300);
+  assert.equal(late.rewards, null, 'the seventh game of the day: no coins, no purrs');
+  assert.equal(game.state(-1, 1).clicker.total, was + 450 + 10 + 400);
+});
+
 test('one person in several chats: every chat keeps its own cat, level, energy and top', () => {
   const { game } = setup();
   game.upsertChat(-2, 'Другой');
