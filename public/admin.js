@@ -164,6 +164,7 @@ function render(s, still) {
   page.className = still ? 'still' : '';
   page.innerHTML = `
     <div class="scene"><div class="moon"></div>
+      <p class="to-stats"><a href="stats.html">📊 Статистика</a></p>
       <div class="count"><b>${num(today.played)}</b><p>${plural(today.played, 'человек зашёл', 'человека зашли', 'человек зашли')} сегодня к&nbsp;кошкам<small>Вчера ${num(before.played)}. Всего знакомы ${num(s.totals.people)}</small></p></div>
       <div class="house"><div class="chimney"><div class="smoke"></div><div class="smoke"></div></div>
         <div class="windows">${cats.map(flat).join('')}</div>

@@ -11,6 +11,7 @@ import { log, captureConsole } from './src/log.js';
 import { createTelemetry } from './src/telemetry.js';
 import { adminStats, isAdmin } from './src/admin.js';
 import { GIFT_NOW } from './src/gifts.js';
+import { statsRoute, statsToken, forgetStats } from './src/stats.js';
 import { createClientErrors, CLIENT_ERROR_LIMIT } from './src/client-error.js';
 import { askFeedback } from './src/feedback.js';
 import { sendLetters } from './src/broadcast.js';
@@ -192,6 +193,16 @@ const devRoutes = {
     return game.state(c, user.id);
   },
   'GET /api/dev/log': async ({ user, q }) => { const c = await requireChat(q.chat, user); return { log: devLog.get(c) || [] }; },
+  // the statistics page (public/stats.html) with made-up history: only on a DEV server without a bot, whose base is a fresh one
+  'POST /api/dev/stats-seed': async ({ body }) => {
+    if (config.botToken) fail('Выдуманная история только на DEV-сервере без бота');
+    const { seedStats } = await import('./scripts/stats-seed.js');
+    const made = seedStats(db, { days: Math.max(7, Math.min(120, Number(body.days) || 45)), seed: Number(body.seed) || 7 });
+    forgetStats(db); // the days already counted have new rows now
+    return made;
+  },
+  // the browser link /stats gives in the bot, for an admin of this DEV server (ADMIN_IDS)
+  'GET /api/dev/stats-link': async ({ user }) => { const t = statsToken(user.id); if (!t) fail('Не админ: добавь свой id в ADMIN_IDS'); return { url: `/stats.html#t=${t}` }; },
   // the group removes the bot (active: false) or adds it back (true): «бота нет в группе» and «🗑 Удалить» in «Твои котики»
   'POST /api/dev/bot': async ({ user, body }) => {
     const c = Number(body.chat);
@@ -496,6 +507,12 @@ const server = http.createServer(async (req, res) => {
       const raw = await readSmall(req, CLIENT_ERROR_LIMIT);
       res.writeHead(clientError(raw, req.headers['cf-connecting-ip'] || req.socket.remoteAddress));
       return res.end();
+    }
+    // the author's statistics (public/stats.html): Telegram's initData or the browser link from /stats; 403 for anyone else
+    if (url.pathname === '/api/stats' && req.method === 'GET') {
+      route = 'stats';
+      const r = await statsRoute(db, { headers: req.headers, query: Object.fromEntries(url.searchParams) });
+      return send(res, r.status, r.body);
     }
     if (url.pathname.startsWith('/api/')) {
       route = routes[`${req.method} ${url.pathname}`] || (config.dev ? devRoutes[`${req.method} ${url.pathname}`] : null);

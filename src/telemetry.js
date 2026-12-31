@@ -43,16 +43,18 @@ export function createTelemetry(db, { enabled = config.telemetry } = {}) {
     track('open', { user, chat });
   }
 
-  function taps(user, chat, n) {
+  /** taps, golden paws: added up in one row per person, chat and hour */
+  function hourly(name, user, chat, n) {
     if (!enabled || !n) return;
     const hour = Math.floor(Date.now() / HOUR);
-    const key = `${hour}:${chat}:${user}`;
+    const key = `${name}:${hour}:${chat}:${user}`;
     const id = tapRows.get(key);
     if (id) { safe(() => db.prepare('UPDATE events SET n = n + ? WHERE id = ?').run(n, id)); return; }
     if (tapRows.size > 10000) tapRows.clear();
-    safe(() => tapRows.set(key, db.prepare(`INSERT INTO events (at, name, uid, cid, n) VALUES (?, 'taps', ?, ?, ?)`)
-      .run(Date.now(), pseudonym(db, 'u', user), pseudonym(db, 'c', chat), n).lastInsertRowid));
+    safe(() => tapRows.set(key, db.prepare('INSERT INTO events (at, name, uid, cid, n) VALUES (?, ?, ?, ?, ?)')
+      .run(Date.now(), name, pseudonym(db, 'u', user), pseudonym(db, 'c', chat), n).lastInsertRowid));
   }
+  const taps = (user, chat, n) => hourly('taps', user, chat, n);
 
   function error(tag) {
     const key = `${tag.split(':')[0]}:${Math.floor(Date.now() / HOUR)}`;
@@ -105,12 +107,15 @@ export function createTelemetry(db, { enabled = config.telemetry } = {}) {
         if (one('SELECT status FROM wants WHERE id = ?', w.id)?.status === 'failed') track('meow_ignored', { chat: w.chat_id, tag: w.kind, ref: w.id });
       }
     }, (now = Date.now()) => db.prepare(`SELECT id, chat_id, kind FROM wants WHERE status = 'open' AND expires_at < ? AND responders = '[]'`).all(now));
-    wrap('tap', (r, [chat, user]) => taps(user, chat, r.taps));
+    wrap('tap', (r, [chat, user]) => { taps(user, chat, r.taps); if (r.gold) hourly('golden', user, chat, 1); });
     wrap('startGame', (_, [chat, user, name]) => track('game_start', { user, chat, tag: name }));
     wrap('warmEgg', (r, [chat, user]) => { if (r.hatched) track('adopted', { user, chat }); });
     wrap('applyDecay', (_, [pet], was) => { if (was === 'alive' && pet.status === 'gone') track('cat_left', { chat: pet.chat_id }); }, (pet) => pet.status);
     wrap('setBotActive', (_, [chat, active], was) => { if (was && !active) track('bot_removed', { chat }); },
       (chat) => !!one('SELECT bot_active FROM chats WHERE chat_id = ?', chat)?.bot_active);
+    // the bot came into a group: a new one, or back where it had been removed (upsertChat runs on every group message)
+    wrap('upsertChat', (_, [chat], was) => { if (was && !was.active) track('bot_added', { chat, tag: was.known ? 'back' : 'new' }); },
+      (chat) => { const c = one('SELECT bot_active FROM chats WHERE chat_id = ?', chat); return { known: !!c, active: !!c?.bot_active }; });
     wrap('migrateChat', (_, [from, to]) => db.prepare('UPDATE events SET cid = ? WHERE cid = ?').run(pseudonym(db, 'c', to), pseudonym(db, 'c', from)));
     return game;
   }
