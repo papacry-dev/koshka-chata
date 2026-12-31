@@ -6,9 +6,10 @@ import {
 import {
   ITEMS, TRAITS, LIMITS, REWARDED_GAMES_PER_DAY, CARE_KINDS, CARE_PURRS, BRANCHES, GAMES, FAIR_WEIGHTS, WEEK_PRIZES, WEEK_PRIZE_REST, leagueMedals,
   sanitizeLook, randomLook, randomName, randomGender, isStockName, rollBreed, breedInfo, g, gameCoins, nextCoinStep, TRAIT_PERKS, rewardLevel,
+  fairSplit, fairCategoryName, PAIR_LEAGUE_MEDALS_MIN, plural,
 } from '../public/shared.js';
 
-import { GameError, fail, clamp, pick, isPairId, PAIR_BASE, LEAGUES, leagueOf, cleanName } from './util.js';
+import { GameError, fail, clamp, pick, isPairId, PAIR_BASE, LEAGUES, leagueOf, leagueSql, cleanName } from './util.js';
 import { installLife, eventButton } from './life.js';
 import * as voice from './voice.js';
 import { installTravel } from './travel.js';
@@ -1062,10 +1063,22 @@ export class Game {
   }
 
   // ------------------------------------------------------------------ monthly fair
-  fairRegister(chatId) {
+  // From the January 2027 show (FAIR_LEAGUES_FROM in shared.js) groups and pairs «на двоих» each have a show of their own,
+  // like the weekly tournament: places, «N-е из M», the «Кто милее?» pairs, the results, the awards and the coins are
+  // counted within the league (the owner, 31.12). December 2026 and before: one show for everyone, finalized as it was.
+
+  /** The show's league of a home in that month; null while the show was one for everyone. */
+  fairLeague(month, chatId) { return fairSplit(month) ? leagueOf(chatId) : null; }
+
+  /** The month's entries: of one league, or all of them (league null). */
+  fairEntries(month, league = null) {
+    return this.db.prepare(`SELECT * FROM fair_entries WHERE month = ?${leagueSql('chat_id', league)}`).all(month);
+  }
+
+  fairRegister(chatId, now = Date.now()) {
     const pet = this.getPet(chatId);
     if (!pet || pet.status !== 'alive') fail('Сначала приютите котёнка');
-    const month = monthKey();
+    const month = monthKey(now);
     const exists = this.db.prepare('SELECT 1 FROM fair_entries WHERE month = ? AND chat_id = ?').get(month, chatId);
     if (exists) fail('Уже записаны!');
     this.db.prepare('INSERT INTO fair_entries (month, chat_id, pet_id, registered_at) VALUES (?, ?, ?, ?)').run(month, chatId, pet.id, Date.now());
@@ -1095,20 +1108,22 @@ export class Game {
     return s;
   }
 
-  fair(chatId, userId) {
-    const month = monthKey();
+  /**
+   * The «Выставка» tab. From FAIR_LEAGUES_FROM (split) the place, «из M» and last month's podium are of the home's league;
+   * podiums has both leagues' when last month's show was split already.
+   */
+  fair(chatId, userId, now = Date.now()) {
+    const month = monthKey(now), split = fairSplit(month), league = leagueOf(chatId);
     const entry = this.db.prepare('SELECT * FROM fair_entries WHERE month = ? AND chat_id = ?').get(month, chatId);
     const pet = this.getPet(chatId);
-    const count = this.db.prepare('SELECT COUNT(*) n FROM fair_entries WHERE month = ?').get(month).n;
+    const entries = this.fairEntries(month, this.fairLeague(month, chatId));
     let preview = null, place = null, gapUp = null;
     if (entry && pet?.status === 'alive') {
       preview = this.fairScores(pet, entry, month);
-      const others = this.db.prepare('SELECT chat_id FROM fair_entries WHERE month = ?').all(month);
-      if (others.length <= 60) {
-        const totals = others.map((o) => {
-          if (o.chat_id === chatId) return preview.total;
-          const p = this.getPet(o.chat_id);
-          const e = this.db.prepare('SELECT * FROM fair_entries WHERE month = ? AND chat_id = ?').get(month, o.chat_id);
+      if (entries.length <= 60) {
+        const totals = entries.map((e) => {
+          if (e.chat_id === chatId) return preview.total;
+          const p = this.getPet(e.chat_id);
           return p?.status === 'alive' ? this.fairScores(p, e, month).total : 0;
         });
         const ahead = totals.filter((t) => t > preview.total);
@@ -1116,33 +1131,37 @@ export class Game {
         if (ahead.length) gapUp = Math.round((Math.min(...ahead) - preview.total) * 10) / 10; // points to the next place up
       }
     }
-    const prev = prevMonthKey();
+    const prev = prevMonthKey(now), prevSplit = fairSplit(prev);
+    const podium = (lg) => this.db.prepare(`SELECT * FROM fair_results WHERE month = ?${leagueSql('chat_id', lg)} ORDER BY rank LIMIT 3`).all(prev)
+      .map((r) => ({ ...r, look: JSON.parse(r.look), awards: JSON.parse(r.awards) }));
     return {
-      month, endsAt: monthEndsAt(), registered: !!entry, participants: count,
-      preview, place, gapUp,
-      votesToday: this.db.prepare('SELECT COUNT(*) n FROM fair_votes WHERE user_id = ? AND day = ?').get(userId, dayKey()).n,
+      month, endsAt: monthEndsAt(now), registered: !!entry, participants: entries.length,
+      preview, place, gapUp, league, split,
+      votesToday: this.db.prepare('SELECT COUNT(*) n FROM fair_votes WHERE user_id = ? AND day = ?').get(userId, dayKey(now)).n,
       votesMax: 30,
       myLast: this.db.prepare('SELECT * FROM fair_results WHERE month = ? AND chat_id = ?').get(prev, chatId) || null,
-      podium: this.db.prepare('SELECT * FROM fair_results WHERE month = ? ORDER BY rank LIMIT 3').all(prev)
-        .map((r) => ({ ...r, look: JSON.parse(r.look), awards: JSON.parse(r.awards) })),
-      prevMonth: prev,
+      podium: podium(prevSplit ? league : null),
+      podiums: prevSplit ? Object.fromEntries(LEAGUES.map((lg) => [lg, podium(lg)])) : null,
+      prevMonth: prev, prevSplit,
     };
   }
 
   /**
    * «Кто милее?»: two cats of other chats. Only cats that are still here (the same live cat that signed up, the bot
-   * still in the chat), and never a pair this person has already judged this month.
+   * still in the chat), and never a pair this person has already judged this month. From FAIR_LEAGUES_FROM both cats are of
+   * one league: the home's own, or the other one the tab's switch asks for (`league`); a pair's cat never meets a group's.
    */
-  fairPair(chatId, userId) {
-    const month = monthKey();
+  fairPair(chatId, userId, { league, now = Date.now() } = {}) {
+    const month = monthKey(now);
+    const shown = fairSplit(month) ? (LEAGUES.includes(league) ? league : leagueOf(chatId)) : null;
     const myChats = this.db.prepare('SELECT chat_id FROM members WHERE user_id = ?').all(userId).map((r) => r.chat_id);
     const exclude = new Set([chatId, ...myChats]);
     const pool = this.db.prepare(`SELECT e.chat_id FROM fair_entries e
         JOIN pets p ON p.id = e.pet_id AND p.chat_id = e.chat_id AND p.status = 'alive'
         JOIN chats c ON c.chat_id = e.chat_id AND c.bot_active = 1
-        WHERE e.month = ?`).all(month)
+        WHERE e.month = ?${leagueSql('e.chat_id', shown)}`).all(month)
       .map((r) => r.chat_id).filter((id) => !exclude.has(id));
-    if (pool.length < 2) return { pair: null };
+    if (pool.length < 2) return { pair: null, league: shown };
     const pairKey = (x, y) => (x < y ? `${x}:${y}` : `${y}:${x}`);
     const judged = new Set(this.db.prepare('SELECT a, b FROM fair_votes WHERE month = ? AND user_id = ?').all(month, userId).map((v) => pairKey(v.a, v.b)));
     let found = null;
@@ -1153,7 +1172,7 @@ export class Game {
     if (!found) {
       const open = [];
       for (let i = 0; i < pool.length; i++) for (let j = i + 1; j < pool.length; j++) if (!judged.has(pairKey(pool[i], pool[j]))) open.push([pool[i], pool[j]]);
-      if (!open.length) return { pair: null, allVoted: true };
+      if (!open.length) return { pair: null, allVoted: true, league: shown };
       found = this.rnd() < 0.5 ? pick(open, this.rnd) : pick(open, this.rnd).slice().reverse();
     }
     const [a, b] = found;
@@ -1163,8 +1182,8 @@ export class Game {
       return p && { chat_id: id, name: p.name, gender: p.gender, breed: p.breed, look: p.look, stage: p.stage, branch: p.branch, equipped: p.equipped, mood: p.mood, clean: p.clean, health: p.health, medals: p.medals };
     };
     const ca = card(a), cb = card(b);
-    if (!ca || !cb) return { pair: null };
-    return { pair: [ca, cb] };
+    if (!ca || !cb) return { pair: null, league: shown };
+    return { pair: [ca, cb], league: shown };
   }
 
   fairVote(chatId, userId, winner) {
@@ -1194,46 +1213,61 @@ export class Game {
     });
   }
 
-  finalizeMonthIfNeeded() {
-    const month = prevMonthKey();
+  /** The month's end: December 2026 and before one show for everyone, from FAIR_LEAGUES_FROM each league by itself. */
+  finalizeMonthIfNeeded(now = Date.now()) {
+    const month = prevMonthKey(now);
     if (this.kvGet('fair_done') === month) return;
     tx(this.db, () => {
       if (this.kvGet('fair_done') === month) return;
       this.kvSet('fair_done', month);
-      const entries = this.db.prepare('SELECT * FROM fair_entries WHERE month = ?').all(month);
       const rows = [];
-      for (const e of entries) {
+      for (const e of this.fairEntries(month)) {
         const pet = this.getPet(e.chat_id);
         if (!pet || pet.id !== e.pet_id || pet.status !== 'alive') continue;
         rows.push({ e, pet, s: this.fairScores(pet, e, month) });
       }
-      if (!rows.length) return;
-      rows.sort((a, b) => b.s.total - a.s.total);
-      const awards = new Map(rows.map((r) => [r.e.chat_id, []]));
-      const give = (chat, type, label, coins) => awards.get(chat).push({ type, label: g(rows.find((r) => r.e.chat_id === chat)?.pet.gender, label), coins });
-      ['🥇 Победитель выставки', '🥈 Серебро выставки', '🥉 Бронза выставки'].forEach((label, i) => {
+      if (!fairSplit(month)) this.fairResults(month, null, rows);
+      else for (const league of LEAGUES) this.fairResults(month, league, rows.filter((r) => leagueOf(r.e.chat_id) === league));
+    });
+  }
+
+  /**
+   * One show's results (league null: the show of everyone): places, awards, coins, medals, fair_results and the post to each
+   * home. The pair show gives its medals and prizes only with PAIR_LEAGUE_MEDALS_MIN pairs (leagueMedals); 50 🪙 to everyone.
+   */
+  fairResults(month, league, rows) {
+    if (!rows.length) return;
+    const pairs = league === 'pairs', prizes = leagueMedals(league, rows.length);
+    rows.sort((a, b) => b.s.total - a.s.total);
+    const awards = new Map(rows.map((r) => [r.e.chat_id, []]));
+    const give = (chat, type, label, coins) => awards.get(chat).push({ type, label: g(rows.find((r) => r.e.chat_id === chat)?.pet.gender, label), coins });
+    if (prizes) {
+      // the same kinds in both shows (their icons: MEDAL_ICON in app.js), the pairs' places named for pairs
+      (pairs ? ['🥇 Победитель выставки пар', '🥈 Серебро выставки пар', '🥉 Бронза выставки пар'] : ['🥇 Победитель выставки', '🥈 Серебро выставки', '🥉 Бронза выставки']).forEach((label, i) => {
         if (rows[i]) give(rows[i].e.chat_id, ['gold', 'silver', 'bronze'][i], label, [1000, 600, 400][i]);
       });
-      const catLabels = { beauty: '✨ {Красавчик|Красотка} месяца', fitness: '🐾 {Самый грациозный|Самая грациозная}', joy: '😸 Душа компании', friendship: '💞 Самый любящий чат' };
+      const catLabels = { beauty: '✨ {Красавчик|Красотка} месяца', fitness: '🐾 {Самый грациозный|Самая грациозная}', joy: '😸 Душа компании', friendship: pairs ? '💞 Самый любящий дом' : '💞 Самый любящий чат' };
       for (const [cat, label] of Object.entries(catLabels)) {
         const best = [...rows].sort((a, b) => b.s[cat] - a.s[cat])[0];
         give(best.e.chat_id, cat, label, 250);
       }
       const fav = [...rows].filter((r) => r.e.votes >= 10).sort((a, b) => b.e.elo - a.e.elo)[0];
       if (fav) give(fav.e.chat_id, 'people', '❤️ Народный любимец', 250);
-
-      rows.forEach((r, i) => {
-        const list = awards.get(r.e.chat_id);
-        const coins = 50 + list.reduce((a, x) => a + x.coins, 0);
-        r.pet.coins += coins;
-        for (const a of list) r.pet.medals.push({ type: a.type, label: a.label, period: month });
-        this.savePet(r.pet);
-        this.db.prepare(`INSERT OR REPLACE INTO fair_results (month, chat_id, pet_id, pet_name, look, beauty, fitness, joy, friendship, total, rank, awards)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(month, r.e.chat_id, r.pet.id, r.pet.name, JSON.stringify(r.pet.look),
-          r.s.beauty, r.s.fitness, r.s.joy, r.s.friendship, r.s.total, i + 1, JSON.stringify(list));
-        const aw = list.length ? `\n\nНаграды:\n${list.map((a) => a.label).join('\n')}` : '';
-        this.notify(r.e.chat_id, `🏆 Итоги кошачьей выставки!\n\n${r.pet.name} занял{|а} ${i + 1} место из ${rows.length}\n✨ Красота: ${r.s.beauty}\n🐾 Грация: ${r.s.fitness}\n😸 Радость жизни: ${r.s.joy}\n💞 Любовь чата: ${r.s.friendship}\n⭐ Итог: ${r.s.total}${aw}\n\n+${coins} 🪙 в копилку. Новая выставка уже открыта — записывайтесь!`, { button: 'На выставку', kind: 'always', pet: r.pet, moment: { kind: 'fair' } });
-      });
+    }
+    // the pair's own words: «из 5 пар», «Любовь дома», and why there are no medals yet
+    const of = pairs ? `${rows.length} ${plural(rows.length, 'пары', 'пар', 'пар')}` : rows.length;
+    const wait = prizes ? '' : `\n\n🏅 Медали и призы — когда на выставке ${PAIR_LEAGUE_MEDALS_MIN} ${plural(PAIR_LEAGUE_MEDALS_MIN, 'пара', 'пары', 'пар')}`;
+    rows.forEach((r, i) => {
+      const list = awards.get(r.e.chat_id);
+      const coins = 50 + list.reduce((a, x) => a + x.coins, 0);
+      r.pet.coins += coins;
+      for (const a of list) r.pet.medals.push({ type: a.type, label: a.label, period: month });
+      this.savePet(r.pet);
+      this.db.prepare(`INSERT OR REPLACE INTO fair_results (month, chat_id, pet_id, pet_name, look, beauty, fitness, joy, friendship, total, rank, awards)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(month, r.e.chat_id, r.pet.id, r.pet.name, JSON.stringify(r.pet.look),
+        r.s.beauty, r.s.fitness, r.s.joy, r.s.friendship, r.s.total, i + 1, JSON.stringify(list));
+      const aw = list.length ? `\n\nНаграды:\n${list.map((a) => a.label).join('\n')}` : '';
+      this.notify(r.e.chat_id, `🏆 Итоги кошачьей выставки!\n\n${r.pet.name} занял{|а} ${i + 1} место из ${of}\n✨ Красота: ${r.s.beauty}\n🐾 Грация: ${r.s.fitness}\n😸 Радость жизни: ${r.s.joy}\n💞 ${fairCategoryName('friendship', pairs)}: ${r.s.friendship}\n⭐ Итог: ${r.s.total}${aw}${wait}\n\n+${coins} 🪙 в копилку. Новая выставка уже открыта — записывайтесь!`, { button: 'На выставку', kind: 'always', pet: r.pet, moment: { kind: 'fair' } });
     });
   }
 

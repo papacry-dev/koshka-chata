@@ -7,6 +7,8 @@ export const isPairId = (id) => Number(id) <= PAIR_BASE;
 /** The weekly tournament's league of a home: groups play groups, pairs «на двоих» play pairs. */
 export const LEAGUES = ['groups', 'pairs'];
 export const leagueOf = (id) => (isPairId(id) ? 'pairs' : 'groups');
+/** « AND chat_id <= PAIR_BASE»: a WHERE of one league's homes by their id column; no league, no condition. */
+export const leagueSql = (col, league) => (league ? ` AND ${col} ${league === 'pairs' ? '<=' : '>'} ${PAIR_BASE}` : '');
 // people's words for an agent or a report: one quoted line each, so they cannot look like a part of the text around
 export const quote = (text, max = 300) => JSON.stringify(String(text).replace(/[\p{Cc}\p{Cf}\u2028\u2029]+/gu, ' ').slice(0, max));
 export const pick = (a, rnd = Math.random) => a[Math.floor(rnd() * a.length)];

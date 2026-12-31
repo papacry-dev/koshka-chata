@@ -2,7 +2,7 @@
 // записям, и новое имя после приюта. До приюта имя меняется в коробке (game.restyle), там свои правила.
 import { tx } from './db.js';
 import { HOUR, dayKey, weekKey, monthKey } from './config.js';
-import { fail, cleanName, leagueOf } from './util.js';
+import { fail, cleanName, leagueOf, leagueSql } from './util.js';
 import { GAMES } from '../public/shared.js';
 
 // Who may give an adopted cat a new name and how often: the default put to the owner on 31.12, all of it here.
@@ -82,8 +82,11 @@ export function installCatCard(Game) {
         fair: {
           month,
           entered: !!one('SELECT 1 FROM fair_entries WHERE month = ? AND chat_id = ? AND pet_id = ?', month, chatId, pet.id),
-          shows: all(`SELECT r.month, r.rank, (SELECT COUNT(*) FROM fair_results x WHERE x.month = r.month) AS of
-            FROM fair_results r WHERE r.pet_id = ? ORDER BY r.month DESC LIMIT 2`, pet.id).map(({ month: m, rank, of }) => ({ month: m, rank, of })),
+          // the place of a show in two leagues (from January 2027) is of the home's league: «в январе 2-е из 5 пар»
+          shows: all('SELECT month, rank, chat_id FROM fair_results WHERE pet_id = ? ORDER BY month DESC LIMIT 2', pet.id).map(({ month: m, rank, chat_id: at }) => {
+            const lg = this.fairLeague(m, at);
+            return { month: m, rank, of: one(`SELECT COUNT(*) AS n FROM fair_results WHERE month = ?${leagueSql('chat_id', lg)}`, m).n, league: lg };
+          }),
         },
         grace: this.fairScores(pet, null, month).fitness, // the show's «Грация»: strength, agility and health
         rename: this.renameRule(chatId, userId, undefined, now),

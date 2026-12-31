@@ -339,13 +339,24 @@ export const PAIR_LEAGUE_MEDALS_MIN = 5;
 export const leagueMedals = (league, count) => league !== 'pairs' || count >= PAIR_LEAGUE_MEDALS_MIN;
 
 
+// pair — имя для пары «на двоих»: чата у неё нет (как HABITS.pair)
 export const FAIR_CATEGORIES = {
   beauty: { name: 'Красота', emoji: '✨', desc: 'Народное голосование «Кто милее?», ухоженность и наряд' },
   fitness: { name: 'Грация', emoji: '🐾', desc: 'Сила и ловкость из мини-игр, здоровье' },
   joy: { name: 'Радость жизни', emoji: '😸', desc: 'Среднее настроение за весь месяц' },
-  friendship: { name: 'Любовь чата', emoji: '💞', desc: 'Сколько разных людей заботились в этом месяце' },
+  friendship: { name: 'Любовь чата', pair: 'Любовь дома', emoji: '💞', desc: 'Сколько разных людей заботились в этом месяце' },
 };
 export const FAIR_WEIGHTS = { beauty: 0.3, fitness: 0.25, joy: 0.3, friendship: 0.15 };
+/** The category as this home reads it: a pair's «Любовь чата» is «Любовь дома». */
+export const fairCategoryName = (k, pair = false) => (pair && FAIR_CATEGORIES[k].pair) || FAIR_CATEGORIES[k].name;
+
+// Выставка с января 2027 тоже в двух лигах, как турнир недели: группы с группами, пары «на двоих» с парами (владелец 31.12,
+// «в — своя выставка»). Места, «N-е из M», пары «Кто милее?», итоги, награды и монеты считаются внутри лиги (src/game.js
+// fair*); медали и призы выставки пар только в месяц, когда в ней не меньше PAIR_LEAGUE_MEDALS_MIN пар (leagueMedals),
+// 50 🪙 за участие всем. «Любовь чата» считается как раньше. Выставка декабря 2026 подводится как раньше, одним списком.
+export const FAIR_LEAGUES_FROM = '2027-01';
+/** Is that month's show ('2027-01') in two leagues. */
+export const fairSplit = (month) => month >= FAIR_LEAGUES_FROM;
 
 // ---------- tapping: levels by purrs ever earned, upgrades bought by the whole chat (src/clicker.js) ----------
 /** Purrs for each act of care and each rewarded game; taps give their own. */

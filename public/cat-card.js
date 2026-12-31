@@ -73,7 +73,9 @@ function success(pet, card, clicker) {
   const f = card.fair || {};
   const [, fm] = String(f.month || '').split('-').map(Number);
   const last = f.shows?.[0];
-  const prev = last ? nb(`в ${MONTHS_IN[Number(last.month.split('-')[1]) - 1]} ${last.rank}-е из ${last.of}`) : '';
+  // a show in two leagues (from January 2027): a pair's place is among pairs, «в январе 2-е из 5 пар»
+  const of = last && `${last.of}${last.league === 'pairs' ? ` ${plural(last.of, 'пары', 'пар', 'пар')}` : ''}`;
+  const prev = last ? nb(`в ${MONTHS_IN[Number(last.month.split('-')[1]) - 1]} ${last.rank}-е из ${of}`) : '';
   // whether the cat is in this month's show goes under the title: on the right «не записана» left the title no room at 320 px
   const now = f.entered ? '<em class="ok">записан{|а} ✓</em>' : '<em>не записан{|а}</em>';
   const show = row({ ic: '🏆', t: `Выставка ${MONTHS[fm - 1] || ''}`.trim(), sub: [nb(now), prev].filter(Boolean).join(' · '), go: 'fair' });

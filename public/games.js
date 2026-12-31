@@ -1,5 +1,6 @@
 // Canvas mini-games. runGame(name, {color, pet, records, avatar, onEnd(score)}) shows a fullscreen overlay.
-// At the end: the «Игры» screen pieces (tournament card, records, rules card, result sheet) as pure functions for app.js.
+// At the end: the «Игры» screen pieces (tournament card, records, rules card, result sheet) as pure functions for app.js,
+// and the «Выставка» pieces that share the two leagues with the tournament (the show card, its prizes).
 
 import { catHeadSVG } from './pet.js';
 import { GAMES, GAME_COIN_STEPS, REWARDED_GAMES_PER_DAY, TRAIT_PERKS, WEEK_PRIZES, WEEK_PRIZE_REST, PAIR_LEAGUE_MEDALS_MIN, leagueMedals, plural } from './shared.js';
@@ -1272,10 +1273,10 @@ export function tourStatus(t) {
   return `<div class="sub">Сейчас</div><div class="big">${m.rank}-е <span class="of">${ofLeague(t.totalChats, pairs)}</span></div><div class="sub">${sub}</div>`;
 }
 
-/** «👥 Группы · 💞 Пары» over the weekly top: the league shown is on (at first the home's own). */
-export function leagueTabs(shown) {
+/** «👥 Группы · 💞 Пары» over the weekly top (or the show's vote: action 'fairLeague'): the league shown is on, at first the home's own. */
+export function leagueTabs(shown, action = 'league') {
   return `<div class="league-tabs" role="tablist">${[['groups', '👥 Группы'], ['pairs', '💞 Пары']].map(([k, label]) =>
-    `<button class="league-tab${k === shown ? ' on' : ''}" role="tab" aria-selected="${k === shown}" data-a="league" data-v="${k}">${label}</button>`).join('')}</div>`;
+    `<button class="league-tab${k === shown ? ' on' : ''}" role="tab" aria-selected="${k === shown}" data-a="${action}" data-v="${k}">${label}</button>`).join('')}</div>`;
 }
 
 /** Under the weekly top: the shown league's prizes. Coins the same in both; a pair's medal waits for enough pairs in the week. */
@@ -1285,6 +1286,32 @@ export function leaguePrizes(league, total) {
     : `и медаль, когда в лиге ${PAIR_LEAGUE_MEDALS_MIN} ${plural(PAIR_LEAGUE_MEDALS_MIN, 'пара', 'пары', 'пар')}`;
   return `<div class="prizes tour-prizes">${WEEK_PRIZES.map((n, i) => `<div><span>${['🥇', '🥈', '🥉'][i]}</span><b>${n}</b></div>`).join('')}</div>
     <p class="muted tour-prize-note"><span>${medal}</span> · <span>остальным ${pairs ? 'парам' : 'чатам'} по ${WEEK_PRIZE_REST} 🪙</span></p>`;
+}
+
+// The monthly show has the same two leagues from January 2027 (src/game.js fair, `split`): a pair's place is among pairs
+// («2-е из 3 пар»), its prizes wait for PAIR_LEAGUE_MEDALS_MIN pairs. December 2026 is one show for everyone, as before.
+/** The show card says where the cat is, like the tournament's: no medal until the month is over. */
+export function fairStatus(f) {
+  const pairs = !!f.split && isPairs(f);
+  if (!f.registered) return `<div class="big">Ждём вас!</div><div class="sub">${pairs ? 'Пар на выставке' : 'Соперников'}: ${f.participants}</div>`;
+  if (!f.place) return `<div class="big">В игре</div><div class="sub">${pairs ? 'Пар на выставке' : 'Участников'}: ${f.participants}</div>`;
+  const gap = Math.max(1, Math.ceil(f.gapUp || 0));
+  const sub = f.place > 1 ? `Ещё ${gap} ${points(gap)}, и вы ${f.place - 1}-е` : f.participants > 1 ? 'Впереди всех! Держитесь 🔥' : 'Пока без соперников';
+  return `<div class="sub">Сейчас</div><div class="big">${f.place}-е <span class="of">${ofLeague(f.participants, pairs)}</span></div><div class="sub">${sub}</div>`;
+}
+
+/** The show's prizes, of the home's league: the same coins in both; a pair show of fewer than PAIR_LEAGUE_MEDALS_MIN pairs
+ *  gives no medals and prizes (they are paler, the line says why), 50 🪙 for taking part always (src/game.js fairResults). */
+export function fairPrizes(league, count) {
+  const wait = !leagueMedals(league, count), w = wait ? ' wait' : '';
+  const note = wait ? `Медали и призы — когда на выставке ${PAIR_LEAGUE_MEDALS_MIN} ${plural(PAIR_LEAGUE_MEDALS_MIN, 'пара', 'пары', 'пар')} · сейчас ${count}`
+    : 'Медали остаются у {кота|кошки} навсегда';
+  return `<div class="card"><div class="row between" style="margin-bottom:10px"><h3 style="margin:0">🎁 Призы, 🪙</h3><span class="muted">итоги 1-го числа</span></div>
+    <div class="prizes${w}">${[['🥇', 1000], ['🥈', 600], ['🥉', 400]].map(([e, n]) => `<div><span>${e}</span><b>${n}</b></div>`).join('')}</div>
+    <div class="prize-row${w}"><span>✨ 🐾 😸 💞 Лучшие в категории</span><b>по 250</b></div>
+    <div class="prize-row${w}"><span>❤️ Народный любимец</span><b>250</b></div>
+    <div class="prize-row"><span>🐈 Каждому участнику</span><b>50</b></div>
+    <p class="muted" style="margin:8px 0 0">${note}</p></div>`;
 }
 
 /** Games with a reward left today: ●●●○○○. */
