@@ -488,7 +488,8 @@ const routes = {
   'GET /api/tournament': async ({ user, q }) => game.tournament(await requireChat(q.chat, user), user.id),
   'GET /api/fair': async ({ user, q }) => game.fair(await requireChat(q.chat, user), user.id),
   'POST /api/fair/register': async ({ user, body }) => { const c = await requireChat(body.chat, user); game.fairRegister(c); return game.fair(c, user.id); },
-  'GET /api/fair/pair': async ({ user, q }) => game.fairPair(await requireChat(q.chat, user), user.id),
+  // league: «👥 Группы · 💞 Пары» on the tab (from January 2027 a vote pair is of one league), the home's own by default
+  'GET /api/fair/pair': async ({ user, q }) => game.fairPair(await requireChat(q.chat, user), user.id, { league: q.league }),
   'POST /api/fair/vote': async ({ user, body }) => { const c = await requireChat(body.chat, user); return game.fairVote(c, user.id, Number(body.winner)); },
 };
 
