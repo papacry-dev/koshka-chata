@@ -261,7 +261,7 @@ export const HABITS = [
   { id: 'gifts', day: 10, emoji: '🎁', name: 'Приносит подарки любимчикам и ждёт похвалы' },
   { id: 'alarm', day: 15, emoji: '⏰', name: 'Будит чат по утрам: «Мяу! Завтрак!»', pair: 'Будит вас по утрам: «Мяу! Завтрак!»' },
   { id: 'keyboard', day: 20, emoji: '⌨️', name: 'Ходит по клавиатуре и «пишет» в чат', pair: 'Ходит по клавиатуре и «пишет» вам' },
-  { id: 'zoomies', day: 30, emoji: '🌪', name: 'Вечерний тыгыдык в 22:00 — зовёт всех играть' },
+  { id: 'zoomies', day: 30, emoji: '🌪', name: 'Вечерний тыгыдык в 22:00 — зовёт всех играть', pair: 'Вечерний тыгыдык в 22:00 — зовёт вас играть' },
   { id: 'fortune', day: 45, emoji: '🔮', name: 'Мудрость: предсказание для чата на неделю', pair: 'Мудрость: предсказание вам на неделю' },
 ];
 /** The habit as this home reads it: a pair «на двоих» gets its own words where a group's speak of the chat. */
