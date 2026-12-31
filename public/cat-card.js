@@ -1,7 +1,7 @@
 // Карточка кошки: плашка с именем над комнатой открывает её листом (app.js handlers.petCard). Только HTML из данных, без DOM
 // (test/cat-card.test.js). state — как у комнаты (кошка, тапы, любимцы), card — GET /api/pet/card (src/cat-card.js):
 // что кошка прожила, турнир, выставка и кто может дать новое имя. Порядок: кто это, успехи, самочувствие, жизнь, кого любит.
-import { g, plural, breedInfo, STAGES, TRAITS, BRANCHES, GAMES, CLICK_LEVELS } from './shared.js';
+import { g, plural, breedInfo, STAGES, TRAITS, TRAIT_EFFECTS, BRANCHES, GAMES, CLICK_LEVELS } from './shared.js';
 import { big, powerText } from './clicker.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -48,6 +48,19 @@ function who(pet, card) {
     </div></div>
     ${tags.length ? `<div class="badges cc-tags">${tags.map((t) => `<span class="badge">${t}</span>`).join('')}</div>` : ''}
     ${facts.length ? `<ul class="cc-facts">${facts.map((f) => `<li>${f}</li>`).join('')}</ul>` : ''}`;
+}
+
+/** «🧬 Характер»: what each trait gives (+) and takes (−), and how the cat grew up (a branch is only the look). */
+function character(pet) {
+  const traits = (pet.traits || []).filter((t) => TRAITS[t]);
+  const branch = pet.branch && BRANCHES[pet.branch];
+  if (!traits.length && !branch) return '';
+  const item = (title, lines) => `<div class="cc-trait"><b>${title}</b>${lines}</div>`;
+  return `<section class="cc-box cc-char"><h4>🧬 Характер</h4>
+    ${traits.map((t) => item(`${TRAITS[t].emoji} ${TRAITS[t].name}`,
+      `<p class="plus"><i aria-label="плюс">+</i>${TRAIT_EFFECTS[t].plus}</p><p class="minus"><i aria-label="минус">−</i>${TRAIT_EFFECTS[t].minus}</p>`)).join('')}
+    ${branch ? item(`${branch.emoji} ${branch.name}`, `<p class="same"><i aria-hidden="true">·</i>${branch.desc}. Это только вид — на игру не влияет</p>`) : ''}
+  </section>`;
 }
 
 function success(pet, card, clicker) {
@@ -124,7 +137,7 @@ export function cardHTML({ me, pet, favorites = [], clicker }, card, { face = ''
     ${who(pet, { ...card, face })}
     <button class="btn secondary block cc-rename" data-x="rename"${r.can ? '' : ' disabled'}>✏️ Переименовать</button>
     ${r.note ? `<p class="cc-note">${esc(r.note)}</p>` : ''}
-    ${success(pet, card, clicker)}${body(pet, card)}${life(pet, card)}${love(favorites, me)}
+    ${character(pet)}${success(pet, card, clicker)}${body(pet, card)}${life(pet, card)}${love(favorites, me)}
   </div>`);
 }
 
