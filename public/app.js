@@ -1088,6 +1088,13 @@ const handlers = {
   // the weekly top: «👥 Группы · 💞 Пары» (S.pair is the show's vote, not this)
   league: (v) => { if (v === S.league || !['groups', 'pairs'].includes(v)) return; S.league = v; haptic(); render(); },
   upgrades: () => { haptic(); clicker.sheet(); },
+  // the bar under the taps once they ran out (clicker.js): to the mini-games on this tab if they are here, else to «Игры»
+  restGames: () => {
+    const games = document.getElementById('catGames');
+    if (!games) return handlers.tab('games');
+    haptic();
+    games.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
+  },
   feedAll: () => { S.feedAll = S.chat; haptic(); render(); }, // the feed shows 5 rows until asked for the rest
   // the name plate over the room opens the cat's card; its module comes on the first tap, together with the numbers
   petCard: () => guarded(async () => {
