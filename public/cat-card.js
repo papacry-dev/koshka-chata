@@ -21,12 +21,13 @@ export function dayText(day, today = '') {
 }
 const andList = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} и ${names.at(-1)}` : names.join(''));
 
-/** A line of the card: emoji, words, the number on the right. `go`: a tab it leads to (the line is a button). */
+/** A line of the card: emoji, words, the number on the right. `go`: a tab it leads to (the line is a button with «›»). */
 function row({ ic, t, sub = '', v = '', vs = '', go = '' }) {
   const inner = `<span class="cc-ic" aria-hidden="true">${ic}</span><span class="cc-t"><b>${t}</b>${sub ? `<small>${sub}</small>` : ''}</span>`
-    + `<span class="cc-v">${v}${vs ? `<small>${vs}</small>` : ''}</span>`;
-  return go ? `<button class="cc-row" data-go="${go}">${inner}</button>` : `<div class="cc-row">${inner}</div>`;
+    + (v || vs ? `<span class="cc-v">${v}${vs ? `<small>${vs}</small>` : ''}</span>` : '');
+  return go ? `<button class="cc-row go" data-go="${go}">${inner}<span class="cc-go" aria-hidden="true">›</span></button>` : `<div class="cc-row">${inner}</div>`;
 }
+const nb = (text) => `<span class="nb">${text}</span>`; // «💎 2 785» never breaks between the emoji and the number
 
 function who(pet, card) {
   const stage = STAGES[pet.stage]?.name || '';
@@ -55,15 +56,17 @@ function success(pet, card, clicker) {
   const pairs = t.league === 'pairs';
   const tour = t.rank
     ? row({ ic: '🎮', t: 'Турнир недели', sub: pairs ? 'среди пар' : 'среди групп', v: `<b>${t.rank}-е</b>`, vs: `из ${t.of}${pairs ? ` ${plural(t.of, 'пары', 'пар', 'пар')}` : ''}`, go: 'games' })
-    : row({ ic: '🎮', t: 'Турнир недели', sub: 'Ещё не играли', v: '<em>Играть ›</em>', go: 'games' });
+    : row({ ic: '🎮', t: 'Турнир недели', sub: 'Ещё не играли', v: '<em>Играть</em>', go: 'games' });
   const f = card.fair || {};
   const [, fm] = String(f.month || '').split('-').map(Number);
   const last = f.shows?.[0];
-  const prev = last ? `в ${MONTHS_IN[Number(last.month.split('-')[1]) - 1]} ${last.rank}-е из ${last.of}` : '';
-  const show = row({ ic: '🏆', t: `Выставка ${MONTHS[fm - 1] || ''}`.trim(), sub: prev, v: f.entered ? '<em class="ok">записан{|а}</em>' : '<em>не записан{|а}</em>', go: 'fair' });
+  const prev = last ? nb(`в ${MONTHS_IN[Number(last.month.split('-')[1]) - 1]} ${last.rank}-е из ${last.of}`) : '';
+  // whether the cat is in this month's show goes under the title: on the right «не записана» left the title no room at 320 px
+  const now = f.entered ? '<em class="ok">записан{|а} ✓</em>' : '<em>не записан{|а}</em>';
+  const show = row({ ic: '🏆', t: `Выставка ${MONTHS[fm - 1] || ''}`.trim(), sub: [nb(now), prev].filter(Boolean).join(' · '), go: 'fair' });
   const medals = pet.medals || [];
   return `<section class="cc-box"><h4>🏅 Успехи</h4>
-    ${row({ ic: '⭐', t: `Уровень ${lv}`, sub: esc(CLICK_LEVELS[lv - 1]?.name || ''), v: `<b>${clicker ? powerText(clicker) : ''}</b>`, vs: clicker ? `${big(clicker.total)} мурр` : '' })}
+    ${row({ ic: '⭐', t: esc(CLICK_LEVELS[lv - 1]?.name || ''), sub: clicker ? `${nb(powerText(clicker))} · ${nb(`всего ${big(clicker.total)} мурр`)}` : '', v: `<b>${lv}</b>`, vs: 'ур.' })}
     ${tour}${show}
     ${medals.length ? `<div class="medals cc-medals">${medals.slice(-4).reverse().map((m) => `<span class="medal">${esc(m.label)}</span>`).join('')}${medals.length > 4 ? `<span class="medal more">+${medals.length - 4}</span>` : ''}</div>` : ''}
   </section>`;
@@ -78,7 +81,7 @@ function body(pet, card) {
       return `<div class="cc-ring"><span class="ring" style="--fill:${v / 100}turn;--c:${needColor(v)}" aria-hidden="true">${em}</span><b>${v}</b><small>${l}</small></div>`;
     }).join('')}</div>
     <div class="cc-bars">${bar('str', 'Сила', pet.strength)}${bar('agi', 'Ловкость', pet.agility)}${bar('gra', 'Грация', card.grace)}</div>
-    <p class="cc-line">${care}📏 ${String(pet.age.size).replace('.', ',')} см</p>
+    <p class="cc-line">${care}${nb(`📏 ${String(pet.age.size).replace('.', ',')} см`)}</p>
   </section>`;
 }
 
@@ -86,20 +89,23 @@ function life(pet, card) {
   const did = card.did || {};
   const m = card.meows || {};
   const wear = (pet.items || []).length, worn = Object.keys(pet.equipped || {}).length;
-  const bests = (card.games || []).slice(0, 3).map((x) => `${GAMES[x.game]?.emoji || '🎮'} ${big(x.best)}`).join(' · ');
+  const bests = (card.games || []).slice(0, 3).map((x) => nb(`${GAMES[x.game]?.emoji || '🎮'} ${big(x.best)}`)).join(' · ');
   const rows = [
     m.asked > 0 && row({ ic: '🔔', t: '«Мяу» услышали', v: `<b>${m.heard}</b> из ${m.asked}` }),
     did.game > 0 && row({ ic: '🎮', t: 'Мини-игры', sub: bests && `рекорды ${bests}`, v: `<b>${big(did.game)}</b>` }),
     wear > 0 && row({ ic: '🎁', t: 'Вещи', sub: worn ? `надето ${worn}` : '', v: `<b>${wear}</b>` }),
-    card.sweet > 0 && row({ ic: '🍰', t: 'Деликатесы', v: `<b>${card.sweet}</b>` }),
-    did.heal > 0 && row({ ic: '💊', t: 'Лекарства', v: `<b>${did.heal}</b>` }),
-    did.stars > 0 && row({ ic: '⭐', t: 'Подарки за звёзды', v: `<b>${did.stars}</b>` }),
-    card.mischiefs > 0 && row({ ic: '😼', t: 'Шалости', v: `<b>${card.mischiefs}</b>` }),
-    card.moves > 0 && row({ ic: '🧳', t: 'Переезды', v: `<b>${card.moves}</b>` }),
+  ].filter(Boolean);
+  // the rarer things in one quiet line
+  const more = [
+    card.sweet > 0 && `🍰 ${card.sweet} ${plural(card.sweet, 'деликатес', 'деликатеса', 'деликатесов')}`,
+    did.heal > 0 && `💊 ${did.heal} ${plural(did.heal, 'лекарство', 'лекарства', 'лекарств')}`,
+    did.stars > 0 && `⭐ ${did.stars} ${plural(did.stars, 'подарок', 'подарка', 'подарков')} за звёзды`,
+    card.mischiefs > 0 && `😼 ${card.mischiefs} ${plural(card.mischiefs, 'шалость', 'шалости', 'шалостей')}`,
+    card.moves > 0 && `🧳 ${card.moves} ${plural(card.moves, 'переезд', 'переезда', 'переездов')}`,
   ].filter(Boolean);
   return `<section class="cc-box"><h4>📜 За всю жизнь</h4>
     <div class="cc-care">${CARE.map(([k, em, l]) => `<div class="cc-c ${k}"><span aria-hidden="true">${em}</span><b>${big(did[k] || 0)}</b><small>${l}</small></div>`).join('')}</div>
-    ${rows.join('')}
+    ${rows.join('')}${more.length ? `<p class="cc-more">${more.map((x) => `<span>${x}</span>`).join('')}</p>` : ''}
   </section>`;
 }
 

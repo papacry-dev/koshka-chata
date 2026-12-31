@@ -56,21 +56,24 @@ export function installCatCard(Game) {
       if (pet?.status !== 'alive') fail('Карточка появится, когда котёнка приютят');
       const all = (sql, ...args) => this.db.prepare(sql).all(...args);
       const one = (sql, ...args) => this.db.prepare(sql).get(...args);
-      const did = Object.fromEntries(all('SELECT kind, COUNT(*) AS n FROM actions WHERE pet_id = ? GROUP BY kind', pet.id).map((r) => [r.kind, r.n]));
-      // finishGame logs «game:score»
-      const games = all(`SELECT substr(detail, 1, instr(detail, ':') - 1) AS game, COUNT(*) AS n,
-          MAX(CAST(substr(detail, instr(detail, ':') + 1) AS INTEGER)) AS best
-        FROM actions WHERE pet_id = ? AND kind = 'game' GROUP BY 1 ORDER BY n DESC, best DESC`, pet.id)
-        .filter((r) => Object.hasOwn(GAMES, r.game)).map(({ game, n, best }) => ({ game, n, best }));
+      // one pass over the cat's records (actions has no index by cat): every kind counted, the mini-games by game
+      // (finishGame logs «game:score»), who caressed it in the box («chat:user», in that order)
+      const did = {}, games = [], warm = [];
+      for (const r of all(`SELECT kind, CASE kind WHEN 'game' THEN substr(detail, 1, instr(detail, ':') - 1) WHEN 'warm' THEN chat_id || ':' || user_id ELSE '' END AS sub,
+          COUNT(*) AS n, MAX(CAST(substr(detail, instr(detail, ':') + 1) AS INTEGER)) AS best, MIN(id) AS first
+        FROM actions WHERE pet_id = ? GROUP BY kind, sub ORDER BY first`, pet.id)) {
+        did[r.kind] = (did[r.kind] || 0) + r.n;
+        if (r.kind === 'game' && Object.hasOwn(GAMES, r.sub)) games.push({ game: r.sub, n: r.n, best: r.best });
+        if (r.kind === 'warm') warm.push(r.sub.split(':').map(Number));
+      }
+      games.sort((a, b) => b.n - a.n || b.best - a.best);
       const { asked, heard } = one(`SELECT COUNT(*) AS asked, COALESCE(SUM(status = 'done'), 0) AS heard FROM wants WHERE pet_id = ? AND status != 'open'`, pet.id);
-      const warm = all(`SELECT a.chat_id, m.name FROM actions a LEFT JOIN members m ON m.chat_id = a.chat_id AND m.user_id = a.user_id
-        WHERE a.pet_id = ? AND a.kind = 'warm' ORDER BY a.id`, pet.id);
       const came = one('SELECT created_at AS at FROM pet_moves WHERE pet_id = ? AND to_chat = ? ORDER BY id DESC LIMIT 1', pet.id, chatId)?.at;
       const month = monthKey(now), league = leagueOf(chatId);
       const ranking = this.weekRanking(weekKey(now), league);
       return {
         today: dayKey(now),
-        adopted: { day: dayKey(pet.hatched_at), by: warm.every((w) => w.chat_id === chatId) ? warm.map((w) => w.name || 'Кто-то') : null },
+        adopted: { day: dayKey(pet.hatched_at), by: warm.every(([c]) => c === chatId) ? warm.map(([c, u]) => this.memberName(c, u)) : null },
         came: came ? dayKey(came) : null,
         moves: one('SELECT COUNT(*) AS n FROM pet_moves WHERE pet_id = ?', pet.id).n,
         house: this.getChat(chatId)?.house || null,

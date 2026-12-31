@@ -204,7 +204,7 @@ const state = (over = {}) => ({
 const card = (over = {}) => ({
   today: '2026-12-31', adopted: { day: '2026-12-19', by: ['Аня', 'Боря'] }, came: null, moves: 0, house: 'Тёплая лежанка',
   did: { feed: 124, play: 56, pet: 210, litter: 40, heal: 3, stars: 2, game: 48 }, meows: { asked: 36, heard: 31 },
-  games: [{ game: 'catch', n: 30, best: 1240 }, { game: 'laser', n: 18, best: 600 }], mischiefs: 5,
+  games: [{ game: 'catch', n: 30, best: 1240 }, { game: 'laser', n: 18, best: 600 }], mischiefs: 5, sweet: 7,
   tour: { rank: 3, of: 12, league: 'groups' }, fair: { entered: false, month: '2026-12', shows: [] }, grace: 38.3,
   rename: { can: true, note: 'Новое имя — раз в сутки' },
   ...over,
@@ -220,9 +220,9 @@ test('the card on the screen reads right for a кот and for a кошка', () 
   assert.match(tom, /Хулиган</);
   assert.match(tom, /Приютили 19 декабря: Аня и Боря/);
   assert.match(tom, /Дом «Тёплая лежанка»/);
-  assert.match(tom, /Уровень 4/);
-  assert.match(tom, /Трётся о ноги/);
-  assert.match(tom, /\+5 за тап/);
+  assert.match(tom, /<b>Трётся о ноги<\/b>/);
+  assert.match(tom, /\+5 за тап<\/span> · <span class="nb">всего 73\s400 мурр/);
+  assert.match(tom, /<b>4<\/b><small>ур.<\/small>/);
   assert.match(tom, /3-е/);
   assert.match(tom, /из 12/);
   assert.match(tom, /не записан</);
@@ -230,6 +230,7 @@ test('the card on the screen reads right for a кот and for a кошка', () 
   assert.match(tom, /31<\/b> из 36/);
   assert.match(tom, /🐟 1\s240/);
   assert.match(tom, /Боря &amp; Ко/, 'people\'s names are escaped');
+  assert.match(tom, /🍰 7 деликатесов<\/span><span>💊 3 лекарства<\/span><span>⭐ 2 подарка за звёзды<\/span><span>😼 5 шалостей/);
   assert.match(tom, /<button class="btn secondary block cc-rename" data-x="rename">✏️ Переименовать<\/button>/);
 
   const she = cardHTML(state({ pet: { ...state().pet, name: 'Мурка', gender: 'f', stage: 4, traits: ['cuddly'], branch: '' } }), card({ fair: { entered: true, month: '2026-12', shows: [] } }));
@@ -247,6 +248,7 @@ test('the card: a disabled «Переименовать» says who may, a cat fr
   const moved = cardHTML(state(), card({ adopted: { day: '2025-11-02', by: null }, came: '2026-12-25', moves: 1 }));
   assert.match(moved, /Приютили 2 ноября 2025</, 'another year is named');
   assert.match(moved, /У вас с 25 декабря/);
+  assert.match(moved, /🧳 1 переезд</);
   assert.doesNotMatch(moved, /Аня и Боря/);
   const pair = cardHTML(state({ chat: { kind: 'pair', house: null } }), card({ house: null, tour: { rank: 1, of: 6, league: 'pairs' } }));
   assert.match(pair, /из 6 пар/);
