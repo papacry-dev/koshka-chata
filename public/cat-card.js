@@ -124,9 +124,11 @@ function life(pet, card) {
   </section>`;
 }
 
+/** «💞 Любит больше всех» and, under the list, how the love grows and what it gives (it was under the list on «Кошка» till 31.12). */
 function love(favorites, me) {
   return `<section class="cc-box"><h4>💞 Любит больше всех</h4>
-    ${favorites.length ? `<ul class="lb cc-love">${favorites.map((f, i) => `<li class="${f.user_id === me?.id ? 'me' : ''}"><span class="pos">${['😻', '😺', '🐱'][i] || ''}</span><span class="name">${esc(f.name)}</span><span class="sc">${f.affinity} 💗</span></li>`).join('')}</ul>`
+    ${favorites.length ? `<ul class="lb cc-love">${favorites.map((f, i) => `<li class="${f.user_id === me?.id ? 'me' : ''}"><span class="pos">${['😻', '😺', '🐱'][i] || ''}</span><span class="name">${esc(f.name)}</span><span class="sc">${f.affinity} 💗</span></li>`).join('')}</ul>
+    <p class="cc-line cc-love-note">${nb('💗 растёт от заботы и «мяу»')} · ${nb('любимчикам чаще подарки 🎁')}</p>`
       : '<p class="cc-line">Пока ни к кому не привязал{ся|ась}: гладьте и откликайтесь на «мяу»</p>'}
   </section>`;
 }

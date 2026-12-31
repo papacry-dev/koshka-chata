@@ -1392,6 +1392,17 @@ export function gameItem(game, { rec, best = 0, open = false, pairs = false } = 
     + `<div class="game-panel"${open ? '' : ' inert'}><div class="gp-in"><div class="gp-box">${gamePanel(rec, game, { pairs })}</div></div></div></div>`;
 }
 
+/** «🎮 Мини-игры» on «Кошка», under the rings (designer, 31.12, idea 16): a tile per game, a tap starts it at once (data-a="play",
+ *  as under the kitten in the box). On the right what the points give while games with a reward are left (`rate`: purrRule of
+ *  the home), after them that the points still go to the tournament; under the tiles a dot per game with a reward left. A game
+ *  the cat is too young for (`days` under its GAMES.day) has no tile. Other screens scroll to #catGames. */
+export function catGames(left, rate, { days = Infinity } = {}) {
+  const tile = ([k, x]) => `<button class="cg-tile" data-a="play" data-v="${k}" aria-label="${x.name}"><span class="game-tile" aria-hidden="true">${x.emoji}</span><small>${x.short || x.name}</small></button>`;
+  return `<div class="card cat-games" id="catGames"><div class="cg-head"><h3>🎮 Мини-игры</h3><span class="cg-rate">${left > 0 ? rate : '🏆 очки в турнир'}</span></div>`
+    + `<div class="cg-tiles">${Object.entries(GAMES).filter(([, x]) => days >= x.day).map(tile).join('')}</div>`
+    + `<div class="cg-foot">${rewardDots(left)}<span>${left > 0 ? `с наградой ещё ${left} из ${REWARDED_GAMES_PER_DAY}` : 'награды завтра'}</span></div></div>`;
+}
+
 /** A face per person, asked once a visit whoever shows it (the list, the countdown, the result): ask(user_id) → a data:
  *  address or null. A person without a photo, or one the server would not show, keeps the letter. */
 export function faceCache(ask) {
