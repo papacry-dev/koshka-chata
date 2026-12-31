@@ -133,7 +133,11 @@ export class Player {
   }
 
   send(method, params) { return this.run.browser.send(method, params, this.session); }
-  log(kind, text) { this.events.push({ kind, text, at: Date.now() }); }
+  log(kind, text) {
+    // expected right now (a server stopped on purpose): t.allow(...) of the scenario, judged when it happens
+    if ((this.run.current?.allowed || []).some((re) => re.test(text) || re.test(kind))) return;
+    this.events.push({ kind, text, at: Date.now() });
+  }
 
   async onEvent({ method, params }) {
     if (method === 'Fetch.requestPaused') return this.onRequest(params);
@@ -344,7 +348,7 @@ export class Player {
   async shot(label) {
     const file = path.join(this.run.dir, `${String(++this.run.shots).padStart(3, '0')}-${this.run.current?.name || 'run'}-${label}`.replace(/[^\w.-]+/g, '_').slice(0, 120) + '.png');
     try {
-      const r = await this.send('Page.captureScreenshot', { format: 'png' });
+      const r = await this.run.browser.send('Page.captureScreenshot', { format: 'png' }, this.session, 10e3);
       fs.writeFileSync(file, Buffer.from(r.data, 'base64'));
       return file;
     } catch (e) { return `(снимок не вышел: ${e.message})`; }
@@ -376,6 +380,7 @@ export class Player {
   takeEvents() { const e = this.events; this.events = []; return e; }
 
   async close() {
+    await this.run.idle?.(); // its pictures first
     this.off?.();
     try { await this.run.browser.send('Target.closeTarget', { targetId: this.target }); } catch {}
     try { await this.run.browser.send('Target.disposeBrowserContext', { browserContextId: this.ctx }); } catch {}

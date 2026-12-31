@@ -89,7 +89,7 @@ try {
       /** A failure that is known and fixed elsewhere (a pull request): reported, does not fail the run. */
       known: (msg) => { c.known.push(msg); console.log(`    ⚠ известное: ${msg}`); },
       /** Page problems matching re are expected from now on (a server that is down on purpose); t.allow() clears. */
-      allow: (...re) => { allowed = re; },
+      allow: (...re) => { allowed = re; c.allowed = re; },
       /** Page problems so far: failures, except expected ones; API 4xx are kept for the report. */
       flush(where = '') {
         for (const p of c.players) {
@@ -148,6 +148,7 @@ for (const r of run.results) {
 fs.writeFileSync(path.join(dir, 'report.md'), lines.join('\n'));
 fs.writeFileSync(path.join(dir, 'report.json'), JSON.stringify(run.results.map(({ players, pendingShots, small, ...r }) => ({ ...r, small: [...small.values()] })), null, 2));
 try { fs.copyFileSync(server.logPath, path.join(dir, 'server.log')); } catch {}
+try { fs.copyFileSync(path.join(tmp, 'chrome.log'), path.join(dir, 'chrome.log')); } catch {}
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(`\n${bad.length ? `✗ Ошибки в ${bad.length} из ${run.results.length} сценариев` : `✓ Все ${run.results.length} сценариев чистые`}. Отчёт: ${path.relative(process.cwd(), path.join(dir, 'report.md'))}`);
 if (bad.length && !process.exitCode) process.exitCode = 1;
