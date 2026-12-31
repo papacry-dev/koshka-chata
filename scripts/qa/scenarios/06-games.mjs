@@ -1,0 +1,124 @@
+// Mini-games: each one from «🏅 Мои рекорды» (the row opens its panel, «▶ Играть»), the countdown with the rules, the end
+// with a score (the game's own finish() is reached through a seam added to games.js in the QA browser only), the result
+// sheet (coin steps, «+N мурр», records), «🔁 Ещё раз», «📣 Похвастаться», the weekly top with «👥 Группы · 💞 Пары».
+import { adopt, sql } from '../lib/seed.mjs';
+import { GAMES } from '../../../public/shared.js';
+
+/** games.js as served, with finish() of the running game reachable as window.__qaFinish(score). */
+const seam = (src) => {
+  const out = src.replace('const finish = (score) => {', 'const finish = window.__qaFinish = (score) => {');
+  if (out === src) throw new Error('games.js: не нашёл finish() для шва QA');
+  return out;
+};
+
+async function play(t, p, game, score, { minSec }) {
+  await p.tap(`.game-item[data-game=${game}] .game-row`);
+  await p.waitFor(`.game-item.open[data-game=${game}] .gp-play`);
+  await t.sleep(350);
+  await p.tap(`.game-item.open[data-game=${game}] .gp-play`);
+  await p.waitFor('.game-overlay');
+  await p.waitFor('.game-overlay .countdown', { timeout: 4e3 }).catch(() => {});
+  await p.audit(`${game}: отсчёт и правила`, {});
+  // the server takes a score only after the game's least time (minSec): wait it out, as a real game would last
+  await t.sleep(Math.max(3200, (minSec || 0) * 1000 + 300));
+  await p.ev((s) => window.__qaFinish(s), score);
+  await p.waitFor('#sheet:not(.hidden) .result-big', { timeout: 8e3 });
+  return p.sheetText();
+}
+
+export default {
+  title: 'Мини-игры: каждая до конца, лист результата (монеты, мурр, рекорды), «Ещё раз», «Похвастаться», турнир и лиги',
+  async run(t) {
+    const chat = t.chat();
+    const st = await adopt(t, chat, { a: [601, 'Аня'], b: [602, 'Боря'], gender: 'f', name: 'Мурка' });
+    sql(t.server, 'UPDATE pets SET traits = ? WHERE chat_id = ?', '["cuddly","neat"]', chat); // not «Игривая»: coins without ×1.5
+    const p = await t.player({ uid: 601, name: 'Аня', chat, width: 320 });
+    p.patch.set('/games.js', seam);
+    await p.open();
+    await p.waitFor('.live-room.ready', { timeout: 10e3 });
+
+    await t.step('вкладка «Игры»', async () => {
+      await p.tap('[data-a=tab][data-v=games]');
+      await p.waitFor('.my-games .game-item');
+      await p.audit('игры', { gender: st.pet.gender });
+      const n = await p.ev(() => document.querySelectorAll('.my-games .game-item').length);
+      t.check(n === Object.keys(GAMES).length, `в «Моих рекордах» все ${Object.keys(GAMES).length} игр, а видно ${n}`, p);
+    });
+
+    const scores = { match3: 900, catch: 450, laser: 650, power: 300, mice: 220, memory: 820 };
+    for (const [game, def] of Object.entries(GAMES)) {
+      await t.step(`${def.name}`, async () => {
+        const text = await play(t, p, game, scores[game], def);
+        await p.audit(`${game}: результат`, { gender: 'f' });
+        const r = await t.api(601, 'Аня')(`/api/state?chat=${chat}`);
+        t.check(/мурр/.test(text), `${game}: на листе результата нет «+N мурр»: ${text.slice(0, 200)}`, p);
+        t.check(/Рекорды группы/.test(text), `${game}: на листе нет рекордов группы`, p);
+        t.check(!/NaN|undefined/.test(text), `${game}: NaN/undefined на листе`, p);
+        t.check(r.me.limits.games >= 0, 'лимит игр с наградой', p);
+        await p.closeSheet();
+        await p.waitFor(`.game-item.open[data-game=${game}]`, { timeout: 4e3 }).catch(() => t.check(false, `${game}: после игры её строка не осталась открытой`, p));
+      });
+    }
+
+    await t.step('«Ещё раз» и «Похвастаться»', async () => {
+      await p.tap('.game-item.open .game-row').catch(() => {});
+      const text = await play(t, p, 'catch', 300, GAMES.catch);
+      t.check(/награды завтра|с наградой ещё 0|с наградой ещё/.test(text), `после 7 игр строка наград: ${text.slice(-160)}`, p);
+      await p.opened(); await p.toasts();
+      await p.tap('#sheet [data-x=share]');
+      await t.sleep(500);
+      const shared = [...await p.opened(), ...await p.toasts()];
+      t.check(shared.length, '«Похвастаться» ничего не сделал (ни окна, ни тоста)', p);
+      t.note(`«Похвастаться» без бота: ${shared.join(' | ')}`);
+      await p.tap('#sheet [data-x=again]');
+      await p.waitFor('.game-overlay');
+      await p.tap('.game-close');
+      await p.waitFor('.game-overlay', { gone: true, timeout: 3e3 }).catch(() => t.check(false, '✕ не закрыл игру', p));
+      await p.audit('после выхода из игры', { gender: 'f' });
+    });
+
+    await t.step('аккордеон: открыта одна игра', async () => {
+      await p.tap('.game-item[data-game=laser] .game-row');
+      await t.sleep(300);
+      await p.tap('.game-item[data-game=mice] .game-row');
+      await t.sleep(300);
+      const open = await p.ev(() => [...document.querySelectorAll('.game-item.open')].map((e) => e.dataset.game));
+      t.check(open.length === 1 && open[0] === 'mice', `открыта одна игра: ${open.join(',')}`, p);
+      await p.tap('.game-item[data-game=mice] .game-row');
+      await t.sleep(300);
+      t.check(!(await p.has('.game-item.open')), 'второе нажатие закрывает игру', p);
+    });
+
+    await t.step('турнир: лиги групп и пар', async () => {
+      await p.tap('[data-a=tab][data-v=pet]');
+      await p.tap('[data-a=tab][data-v=games]');
+      await p.waitFor('.league-tabs');
+      await p.tap('.league-tab[data-v=pairs]');
+      await t.sleep(300);
+      t.check(await p.has('.league-tab.on[data-v=pairs]'), 'переключатель «💞 Пары» включился', p);
+      await p.audit('топ пар', { gender: 'f' });
+      await p.tap('.league-tab[data-v=groups]');
+      await t.sleep(300);
+      t.check(await p.has('.lb-cats li.me'), 'в топе групп своя кошка отмечена', p);
+      await p.audit('топ групп', { gender: 'f' });
+    });
+
+    await t.step('котёнок в коробке играет «пока ждём»', async () => {
+      const chat2 = t.chat();
+      const api = t.api(611, 'Вика');
+      await api(`/api/state?chat=${chat2}`);
+      await api('/api/create', { chat: chat2, random: true, gender: 'm' });
+      const q = await t.player({ uid: 611, name: 'Вика', chat: chat2 });
+      q.patch.set('/games.js', seam);
+      await q.open();
+      await q.tap('.wait-play');
+      await q.waitFor('.game-overlay');
+      await t.sleep((GAMES.catch.minSec + 0.3) * 1000);
+      await q.ev(() => window.__qaFinish(250));
+      await q.waitFor('#sheet:not(.hidden) .result-big', { timeout: 8e3 });
+      const text = await q.sheetText();
+      t.check(/когда котёнка приютят/.test(text), `котёнок в коробке: на листе «монеты начнутся, когда приютят»: ${text.slice(0, 200)}`, q);
+      await q.audit('результат котёнка в коробке', { gender: 'm' });
+    });
+  },
+};

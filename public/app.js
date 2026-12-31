@@ -70,7 +70,14 @@ async function api(path, body) {
     const uid = qs.get('uid') || '1';
     headers['x-dev-user'] = `${uid}:${encodeURIComponent(qs.get('name') || `Игрок ${uid}`)}`;
   }
-  const res = await fetch(path, { method: body ? 'POST' : 'GET', headers, body: body ? JSON.stringify(body) : undefined, keepalive: path === '/api/tap' });
+  let res;
+  try {
+    res = await fetch(path, { method: body ? 'POST' : 'GET', headers, body: body ? JSON.stringify(body) : undefined, keepalive: path === '/api/tap' });
+  } catch {
+    // no answer at all: no network, or the server restarting after an update (about a minute). The browser's words
+    // («Failed to fetch», «Load failed») are not for players; a TypeError still, boot() says «Нет связи с кошкой» by it.
+    throw new TypeError('Нет связи с игрой. Попробуй через минуту 🐾');
+  }
   const data = await res.json().catch(() => ({ error: 'Сеть недоступна' }));
   if (!res.ok) { const e = new Error(data.error || 'Ошибка'); e.status = res.status; throw e; }
   return data;
@@ -1250,8 +1257,9 @@ const handlers = {
       el.querySelector('[data-x=add]').onclick = () => handlers.addToGroup();
       el.querySelectorAll('[data-to]').forEach((b) => { b.onclick = () => {
         const title = b.querySelector('b').textContent;
-        el.innerHTML = `<h3>Точно унести {кота|кошку} в «${esc(title)}»?</h3><p class="muted">Вернуть можно будет не раньше чем через ${MOVE.cooldownHours} ч.</p>
-          <div class="row"><button class="btn secondary" style="flex:1" data-y="no">Остаться</button><button class="btn" style="flex:1" data-y="yes">🧳 Унести</button></div>`;
+        // the sheet's second screen goes past openSheet(): the forms are expanded here
+        el.innerHTML = g(pet.gender, `<h3>Точно унести {кота|кошку} в «${esc(title)}»?</h3><p class="muted">Вернуть можно будет не раньше чем через ${MOVE.cooldownHours} ч.</p>
+          <div class="row"><button class="btn secondary" style="flex:1" data-y="no">Остаться</button><button class="btn" style="flex:1" data-y="yes">🧳 Унести</button></div>`);
         el.querySelector('[data-y=no]').onclick = closeSheet;
         el.querySelector('[data-y=yes]').onclick = () => guarded(async () => {
           const r = await api('/api/move', { chat: S.chat, to: Number(b.dataset.to) });
