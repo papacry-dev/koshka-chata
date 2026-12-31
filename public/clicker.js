@@ -1,6 +1,6 @@
 // The tapping layer of the pet tab: counter, level, energy, upgrades, golden paw.
 // Numbers change at once on the screen; taps go to the server in batches and the server's answer wins.
-import { CLICK_LEVELS, CLICK_UPGRADES, CLICK_REWARD_COINS, CLICK_REWARDS } from './shared.js';
+import { CLICK_LEVELS, CLICK_UPGRADES, CLICK_REWARD_COINS, CLICK_REWARDS, purrRule } from './shared.js';
 
 const BATCH_MS = 1500;
 const MAX_BATCH = 100;
@@ -37,6 +37,19 @@ export function upgradeFx(id, view) {
 /** Under the taps: «+7 за тап», in a pair «+14 за тап · 💞 ×2» (view.power already counts the pair's ×). */
 export const powerText = (view) => `+${big(view.power)} за тап${view.pairX > 1 ? ` · 💞 ×${view.pairX}` : ''}`;
 
+/** «30 мин», «1 ч 5 мин»: how long until the taps are full again, rounded up to a minute; a number keeps its unit. */
+export function refillIn(ms) {
+  const m = Math.max(1, Math.ceil(ms / 60e3));
+  return (m < 60 ? `${m} мин` : `${Math.floor(m / 60)} ч${m % 60 ? ` ${m % 60} мин` : ''}`).replaceAll(' ', NBSP);
+}
+
+/** Under the taps once they ran out («💤»): when they are full again, and while games still pay (games > 0) that a mini-game's
+ *  points are purrs, a pair's twice (designer 31.12). The whole bar leads to the mini-games (app.js restGames). */
+export function restBar(ms, { pair = false, games = 0 } = {}) {
+  return `<span class="em" aria-hidden="true">🎮</span><span class="tr-txt">Тапы вернутся через${NBSP}${refillIn(ms)}`
+    + `${games > 0 ? `<small>а мини-игры: <span class="nw">${purrRule(pair)}</span></small>` : ''}</span><span class="go" aria-hidden="true">›</span>`;
+}
+
 /** The toast of a price the chat has not tapped up to yet. */
 export const needPurrs = (n) => `Не хватает ${big(n)} мурр — потапайте {кота|кошку}`;
 
@@ -68,13 +81,17 @@ export const clickHud = () => `<div class="click-hud">
 export const clickRow = () => `<div class="click-row">
   <div class="click-energy"><div><span>👆 <b data-c="energy"></b></span><span class="click-power" data-c="power"></span></div><i class="click-bar"><i data-c="energybar"></i></i></div>
   <button class="click-up" data-a="upgrades">⬆️ Улучшить<i data-c="can" hidden></i></button>
-</div>`;
+</div>
+<button class="tap-rest" data-a="restGames" hidden></button>`;
 
 /** @param io {api, chat(): current chat id, state(): last server state, toast, haptic, hapticN, openSheet, onGold} */
 export function createClicker(io) {
   let base = null, at = 0, chat = null, cat = null;
   let waiting = 0, sending = 0; // taps the server has not answered for yet
   let timer, goldTimer, inFlight = null, level = null;
+  // a tap found none left («💤»): the bar under the taps stays until they are full again. They come back one every 6 s:
+  // a bar gone at the first one would blink and shift the screen under the finger.
+  let rest = false, restEl = null, restHtml = '';
 
   const stage = () => document.querySelector('.room-stage');
   const unsent = () => waiting + sending;
@@ -102,16 +119,29 @@ export function createClicker(io) {
     text('energy', `${Math.floor(energy())} / ${base.energyMax}`);
     put('energybar', (el) => { el.style.width = `${energy() / base.energyMax * 100}%`; });
     put('can', (el) => { el.hidden = !Object.values(base.upgrades).some((u) => u.cost !== null && u.cost <= purrs()); });
+    paintRest();
+  }
+
+  function paintRest() {
+    const left = (base.energyMax - energy()) * base.refill / base.energyMax; // ms until full, by the server's numbers
+    if (left <= 0) rest = false;
+    const bar = document.querySelector('.tap-rest');
+    if (!bar) return;
+    bar.hidden = !rest;
+    if (!rest) return;
+    const st = io.state();
+    const html = restBar(left, { pair: st?.chat?.kind === 'pair', games: st?.me?.limits?.games });
+    if (bar !== restEl || html !== restHtml) { bar.innerHTML = html; restEl = bar; restHtml = html; }
   }
 
   /** Call after every render: picks up the state and fills the numbers. */
   function sync() {
     const state = io.state();
     const view = state?.clicker;
-    if (!view) { flush(); base = level = cat = null; clearTimeout(goldTimer); goldTimer = null; return; }
+    if (!view) { flush(); base = level = cat = null; rest = false; clearTimeout(goldTimer); goldTimer = null; return; }
     if (chat !== io.chat() || cat !== state.pet.id) {
       flush();
-      waiting = 0; level = null;
+      waiting = 0; level = null; rest = false;
       chat = io.chat(); cat = state.pet.id;
       clearTimeout(goldTimer); goldTimer = null;
     }
@@ -147,6 +177,7 @@ export function createClicker(io) {
       fx(x, y, '💤');
       const row = document.querySelector('.click-energy');
       row?.classList.remove('empty'); void row?.offsetWidth; row?.classList.add('empty');
+      rest = true; paintRest();
       return false;
     }
     waiting += 1;

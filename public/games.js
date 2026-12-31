@@ -3,7 +3,7 @@
 // and the «Выставка» pieces that share the two leagues with the tournament (the show card, its prizes).
 
 import { catHeadSVG } from './pet.js';
-import { GAMES, GAME_COIN_STEPS, REWARDED_GAMES_PER_DAY, TRAIT_PERKS, WEEK_PRIZES, WEEK_PRIZE_REST, PAIR_LEAGUE_MEDALS_MIN, leagueMedals, plural } from './shared.js';
+import { GAMES, GAME_COIN_STEPS, REWARDED_GAMES_PER_DAY, TRAIT_PERKS, WEEK_PRIZES, WEEK_PRIZE_REST, PAIR_LEAGUE_MEDALS_MIN, PAIR_PURRS, leagueMedals, plural, purrRule } from './shared.js';
 import { COLS, ROWS, WHITE, newBoard, play, findMoves, adjacent, boardFrom, boardRows } from './match3.js';
 
 // The player's own cat (same fur, pattern and breed as on the main screen), pre-rendered to images
@@ -1317,10 +1317,13 @@ export function fairPrizes(league, count) {
 /** Games with a reward left today: ●●●○○○. */
 export const rewardDots = (left) => `<span class="reward-dots" aria-hidden="true">${'<i class="on"></i>'.repeat(left)}${'<i></i>'.repeat(Math.max(0, REWARDED_GAMES_PER_DAY - left))}</span>`;
 
-/** Under «Мои рекорды»: how many games still pay and from what score; when none: points still go to the tournament. */
-export function rewardsLine(left) {
+/** Under «Мои рекорды»: how many games still pay, that their points become purrs (a pair's twice: pair) and from what score
+ *  coins come; when none: points still go to the tournament. The purrs and the coins share a line while it has room, and
+ *  each moves to the next one whole. */
+export function rewardsLine(left, pair = false) {
   return left > 0
-    ? `${rewardDots(left)}<span>с наградой ещё ${left} из ${REWARDED_GAMES_PER_DAY}</span><span class="coins-from">🪙 монеты с ${GAME_COIN_STEPS[0].score} ${points(GAME_COIN_STEPS[0].score)}</span>`
+    ? `${rewardDots(left)}<span>с наградой ещё ${left} из ${REWARDED_GAMES_PER_DAY}</span><span class="gb-line"><span class="purr-rate">💗 ${purrRule(pair)}</span>`
+      + `<span class="coins-from">🪙 монеты с ${GAME_COIN_STEPS[0].score} ${points(GAME_COIN_STEPS[0].score)}</span></span>`
     : `${rewardDots(0)}<span>награды завтра</span><span class="to-tour">🏆 очки идут в турнир</span>`;
 }
 
@@ -1465,7 +1468,7 @@ export function resultSheet(r, name, { left = 0, pet = {} } = {}) {
   const rec = r.newRecord ? `🎉 Новый рекорд ${bonus > 0 ? `<span class="nw">недели · +${bonus} 🪙</span>` : 'недели'}` : `рекорд недели <b>${r.best}</b>`;
   const tile = (s, i) => `<span${i === at ? ' class="got"' : i < at ? ' class="past"' : i === at + 1 ? ' class="next"' : ''}><b>🪙 ${s.coins}</b>${s.score}+</span>`;
   const gain = rw && gainText(rw.gain);
-  const chips = rw ? [rw.coins > 0 ? `<span class="coin">+${rw.coins} 🪙</span>` : '', rw.purrs ? `<span class="purr">+${Number(rw.purrs).toLocaleString('ru-RU')} мурр</span>` : '',
+  const chips = rw ? [rw.coins > 0 ? `<span class="coin">+${rw.coins} 🪙</span>` : '', rw.purrs ? `<span class="purr">+${Number(rw.purrs).toLocaleString('ru-RU')} мурр${isPairs(r) ? ` · 💞×${PAIR_PURRS}` : ''}</span>` : '',
     rw.level ? `<span class="purr">⭐ уровень ${rw.level}!</span>` : '', `<span>+${rw.xp} опыта</span>`,
     gain ? `<span>${gain} ${rw.stat === 'strength' ? '💪 силы' : '🐾 ловкости'}</span>` : '', rw.mood ? `<span>+${rw.mood} 😸</span>` : ''].join('') : '';
   const chat = chatLine(r);
