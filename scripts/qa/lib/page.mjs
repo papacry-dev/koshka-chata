@@ -44,7 +44,7 @@ const INIT = ({ telegram, clockShift }) => `(() => {
 const FIND = `(sel, text, within, nth) => {
   const norm = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
   // open shadow roots too (the fitting room lives in one)
-  const deep = (root, q) => { const out = [...root.querySelectorAll(q)]; for (const h of root.querySelectorAll('*')) if (h.shadowRoot) out.push(...deep(h.shadowRoot, q)); return out; };
+  const deep = (root, q) => { const out = [...root.querySelectorAll(q)]; if (root.shadowRoot) out.push(...deep(root.shadowRoot, q)); for (const h of root.querySelectorAll('*')) if (h.shadowRoot) out.push(...deep(h.shadowRoot, q)); return out; };
   const root = within ? deep(document, within)[0] : document;
   if (!root) return { found: false, why: 'нет ' + within };
   const pool = deep(root, sel || 'button, select, [data-a], [data-x], [data-y], [data-d], [data-it], [data-to], [data-mode], [data-go], a, [role=button], [role=tab], .vote-card, .home-row, label');
@@ -219,7 +219,7 @@ export class Player {
   /** Open the game (or any path) and wait until a screen is drawn. */
   async open(extra = {}, { path: p = null, ready = '#app .screen, .boot-text, .boot button', settle = 600 } = {}) {
     const url = p ? this.run.server.base + p : this.url(extra);
-    this.opened = true;
+    this.visited = true;
     const loaded = this.waitEvent('Page.loadEventFired', 20e3);
     await this.send('Page.navigate', { url });
     await loaded.catch(() => this.log('qa', `страница не загрузилась за 20 с: ${url}`));

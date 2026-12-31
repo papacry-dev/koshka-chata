@@ -8,7 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { sleep, stopChild } from './cdp.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-export const ROOT = path.resolve(HERE, '../../..');
+// the game under test: this checkout, or another one (QA_ROOT=../other-branch) checked with these scenarios
+export const ROOT = process.env.QA_ROOT ? path.resolve(process.env.QA_ROOT) : path.resolve(HERE, '../../..');
 
 /** A port nobody listens on (asked from the system). */
 export function freePort() {

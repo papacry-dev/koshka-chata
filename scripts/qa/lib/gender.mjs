@@ -64,6 +64,8 @@ export function wrongGender(text, gender, dict) {
     if (!bad.has(w)) continue;
     const after = text.slice(m.index + m[0].length, m.index + m[0].length + 1);
     if (after === '(') continue;
+    // the word agrees with a noun next to it, not with the cat: «пришёл подарок», «редкая порода»
+    if (/^\s+(подарок|подарки|порода|породы|наряд|набор)/.test(text.slice(m.index + m[0].length, m.index + m[0].length + 12))) continue;
     out.push({ word: m[0], strong: !dict.weak.has(w), around: text.slice(Math.max(0, m.index - 40), m.index + m[0].length + 40).replace(/\s+/g, ' ') });
   }
   return out;

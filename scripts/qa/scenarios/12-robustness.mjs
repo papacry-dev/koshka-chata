@@ -55,19 +55,15 @@ export default {
         const q = await t.player({ uid: 1202, name: 'Боря', chat });
         await q.open();
         await q.waitFor('.live-room.ready', { timeout: 10e3 });
-        q.failNext.set(lazy.file, 1);
-        t.allow(/ConnectionRefused|netfail|запрос сорван|Failed to fetch|dynamically imported/);
+        q.failNext.set(lazy.file, 1); // an update restarted the server just as the player tapped
+        t.allow(/ConnectionRefused|netfail|запрос сорван/);
+        await q.toasts();
         await lazy.open(q);
-        const first = await q.waitToast(/./, 4e3).catch(() => null);
-        t.note(`${lazy.file}: первый раз → «${first || 'без тоста'}»`);
-        t.allow();
-        await q.closeSheet();
-        await t.sleep(300);
-        await lazy.open(q);
-        const ok = await q.waitFor(lazy.ready, { timeout: 5e3 }).then(() => true, () => false);
+        const ok = await q.waitFor(lazy.ready, { timeout: 8e3 }).then(() => true, () => false);
         const toasts = await q.toasts();
-        if (!ok && toasts.some((x) => /dynamically imported module|Failed to fetch/.test(x))) t.known(`${lazy.file}: второй раз тоже ошибка «${toasts.join(' | ')}» — браузер помнит сорванный импорт (чинится в ветке lazy-import-retry)`);
-        else t.check(ok, `${lazy.file}: со второго раза открылось`, q);
+        t.allow();
+        if (!ok && toasts.some((x) => /dynamically imported module/.test(x))) t.known(`${lazy.file}: «${toasts.join(' | ')}» — браузер помнит сорванный импорт`);
+        else t.check(ok, `${lazy.file}: после одного сорванного запроса открылось само${toasts.length ? ` (тосты: ${toasts.join(' | ')})` : ''}`, q);
         await q.close();
       });
     }

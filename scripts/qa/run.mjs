@@ -109,7 +109,7 @@ try {
       await sc.run(t);
     } catch (e) {
       run.fail(`сценарий оборвался: ${e.message}`);
-      for (const p of c.players) if (p.opened) c.pendingShots.push(p.shot(`abort-${p.uid}`).then((file) => c.failures.at(-1) && (c.failures.at(-1).shot = [c.failures.at(-1).shot, path.basename(file)].filter(Boolean).join(', '))));
+      for (const p of c.players) if (p.visited) c.pendingShots.push(p.shot(`abort-${p.uid}`).then((file) => c.failures.at(-1) && (c.failures.at(-1).shot = [c.failures.at(-1).shot, path.basename(file)].filter(Boolean).join(', '))));
       if (process.env.QA_DEBUG) console.error(e);
     }
     t.flush('конец');
