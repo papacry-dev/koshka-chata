@@ -308,6 +308,7 @@ export function openDb(file = config.dbPath) {
   addColumn('pets', 'breed', "TEXT NOT NULL DEFAULT ''");
   addColumn('pets', 'mischiefs', 'INTEGER NOT NULL DEFAULT 0'); // for the naughty perk: every third one finds something
   addColumn('wants', 'messages', "TEXT NOT NULL DEFAULT '[]'");
+  addColumn('posts', 'foreign_msg', 'INTEGER NOT NULL DEFAULT 0'); // a player's card sent via the bot: only an admin bot deletes it
   addColumn('purchases', 'pet_id', 'INTEGER'); // which cat the order is for: a payment never goes to another cat
   addColumn('chats', 'kind', "TEXT NOT NULL DEFAULT 'group'"); // group | pair («котёнок на двоих»)
   addColumn('chats', 'invite', 'TEXT');

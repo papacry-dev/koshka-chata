@@ -40,7 +40,8 @@ export async function handleFeedbackUpdate(game, u, { tg = telegram, botName = g
   } else {
     reply = g(gender, '😻 Мрр, запомнил{|а}! Передам тому, кто меня растит.\nСтереть свои отзывы: /feedback delete');
   }
-  await tg('sendMessage', { chat_id: msg.chat.id, text: reply, reply_parameters: { message_id: msg.message_id, allow_sending_without_reply: true } });
+  const sent = await tg('sendMessage', { chat_id: msg.chat.id, text: reply, reply_parameters: { message_id: msg.message_id, allow_sending_without_reply: true } });
+  if (msg.chat.type !== 'private') game.rememberPost?.(msg.chat.id, sent?.message_id); // the answer leaves in 3 hours like the cat's posts
   return true;
 }
 

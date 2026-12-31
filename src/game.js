@@ -21,6 +21,7 @@ import { installCatCard } from './cat-card.js';
 import { petView } from './scene.js';
 import { v3Item, v3OnSale, coveredSlots, fitsGender } from './wardrobe-v3.js';
 import { installGifts } from './gifts.js';
+import { log } from './log.js';
 
 /** Old shop items, then the V3 wardrobe (its ids never clash with ITEMS). */
 const itemOf = (id) => (Object.hasOwn(ITEMS, id) ? ITEMS[id] : v3Item(id));
@@ -72,17 +73,16 @@ export class Game {
     // plain: one line of text without the cat's picture.
     // Every post leaves the chat POST_HOURS later (removeOldPosts): the base remembers where it lies, a pair's copies
     // in each private chat, so a restart of the server forgets nothing.
-    // keepHours: a post that waits for something longer (the owner's gift waits to be opened, src/gifts.js)
-    const posted = (chatId, onSent, hours = POST_HOURS) => (messageId, sentChat, ...rest) => {
-      this.db.prepare('INSERT OR IGNORE INTO posts (chat_id, message_id, remove_at) VALUES (?, ?, ?)')
-        .run(sentChat ?? chatId, messageId, Date.now() + hours * HOUR);
+    // No exceptions: the owner's gift leaves after 3 hours too (31.12), its box waits in the game.
+    const posted = (chatId, onSent) => (messageId, sentChat, ...rest) => {
+      this.rememberPost(sentChat ?? chatId, messageId);
       onSent?.(messageId, sentChat, ...rest);
     };
     this.notify = (chatId, text, opts = {}) => {
       const kind = opts.kind ?? (opts.replyTo ? 'always' : 'extra');
       if (kind !== 'always' && !this.takePost(chatId, kind)) return false;
       const t = voice.fit(g(opts.gender ?? genderOf(chatId), text));
-      const out = { ...picture(chatId, opts), onSent: posted(chatId, opts.onSent, opts.keepHours) };
+      const out = { ...picture(chatId, opts), onSent: posted(chatId, opts.onSent) };
       // a pair has no group chat: every message goes to both people privately
       if (isPairId(chatId)) for (const u of pairMembers(chatId)) notify(u, t, { ...out, replyTo: undefined, linkChat: chatId });
       else notify(chatId, t, out);
@@ -103,13 +103,15 @@ export class Game {
       }
     };
     this.react = react;
-    this.remove = (chatId, messageId) => {
+    // quiet: someone else's message (a /cat, a card sent via the bot): only an admin bot may delete it, a refusal is no news
+    this.remove = (chatId, messageId, opts = {}) => {
       this.db.prepare('DELETE FROM posts WHERE chat_id = ? AND message_id = ?').run(chatId, messageId); // gone: not again at 3 h
-      remove(chatId, messageId);
+      remove(chatId, messageId, opts);
     };
     this.rnd = rnd;
     this.pendingPairs = new Map(); // userId -> {month, a, b, exp}
     this.admins = new Map(); // `${chat}:${user}` -> an admin of the group in Telegram; server.js fills it on each membership check
+    this.releaseGiftPosts && this.releaseSentGifts(); // gift messages sent to wait 46 hours leave by the 3-hour rule too (31.12)
   }
 
   // ------------------------------------------------------------------ chats & members
@@ -410,7 +412,7 @@ export class Game {
     const kept = JSON.parse(this.kvGet(`box_msgs:${chatId}`) || '[]');
     if (!kept.length) return;
     this.db.prepare('DELETE FROM kv WHERE k = ?').run(`box_msgs:${chatId}`);
-    for (const id of kept) this.remove(chatId, id); // someone else's /start goes only if the bot is an admin
+    for (const id of kept) this.remove(chatId, id, { quiet: true }); // someone else's /start goes only if the bot is an admin
   }
 
   /** The welcome card with the box. Once the box is opened it stays two more hours with «🧶 Поиграть», so the next person
@@ -439,15 +441,27 @@ export class Game {
     }
   }
 
-  /** The cat's posts leave the chat POST_HOURS after they were sent (the owner, 30.12: «автоудаление через 3 часа»).
-   *  The pinned welcome, the box card and the posts people send from the gallery are not the cat's: they are not here.
-   *  A post the bot can no longer delete (sent more than 48 hours ago: the server was off) is only forgotten. */
+  /** A message in a chat that leaves it `hours` later (removeOldPosts). Everything the bot writes into a chat comes here:
+   *  the cat's posts (notify), the answers to /cat, /top, /help, /feedback, the gallery's post. foreign: a player's own message
+   *  sent via the bot (a card «Похвастаться», «Позвать»): Telegram lets the bot delete it only as an admin of the group. */
+  rememberPost(chatId, messageId, { hours = POST_HOURS, foreign = false, now = Date.now() } = {}) {
+    if (!chatId || !messageId) return;
+    this.db.prepare('INSERT OR IGNORE INTO posts (chat_id, message_id, remove_at, foreign_msg) VALUES (?, ?, ?, ?)')
+      .run(chatId, messageId, now + hours * HOUR, foreign ? 1 : 0);
+  }
+
+  /** The posts leave the chat POST_HOURS after they were sent (the owner, 30.12 and 31.12: «автоудаление через 3 часа»).
+   *  Not here: the pinned card in the bot's private chat, and the box card until the box is opened (expireBoxCards).
+   *  A post the bot can no longer delete (sent more than 48 hours ago: the server was off) is only forgotten.
+   *  The log line `posts_removed` says how many went; a refusal of Telegram is logged by the bot's queue (src/bot.js). */
   removeOldPosts(now = Date.now()) {
-    const due = this.db.prepare('SELECT chat_id, message_id, remove_at FROM posts WHERE remove_at <= ?').all(now);
+    const due = this.db.prepare('SELECT chat_id, message_id, remove_at, foreign_msg FROM posts WHERE remove_at <= ?').all(now);
+    let n = 0, forgotten = 0;
     for (const p of due) {
-      if (now - p.remove_at < (DELETABLE_HOURS - POST_HOURS) * HOUR) this.remove(p.chat_id, p.message_id);
-      else this.db.prepare('DELETE FROM posts WHERE chat_id = ? AND message_id = ?').run(p.chat_id, p.message_id);
+      if (now - p.remove_at < (DELETABLE_HOURS - POST_HOURS) * HOUR) { this.remove(p.chat_id, p.message_id, { quiet: !!p.foreign_msg }); n++; }
+      else { this.db.prepare('DELETE FROM posts WHERE chat_id = ? AND message_id = ?').run(p.chat_id, p.message_id); forgotten++; }
     }
+    if (due.length) log.info('posts_removed', { n, forgotten });
   }
 
   createPet(chatId, userId, { name, look, random, gender } = {}) {

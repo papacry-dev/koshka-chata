@@ -19,8 +19,8 @@ export const GIFTS = {
   },
 };
 export const GIFT_NOW = 'ny2027'; // the campaign the author's page offers
-// The message waits for the opening instead of leaving after the usual 3 hours (Telegram lets a bot delete it for 48).
-export const GIFT_POST_HOURS = 46;
+// The message leaves after the usual 3 hours like every post (the owner, 31.12: «автоудаление через 3 часа»); the box itself
+// waits in the game for whoever comes first, so nobody misses it. Until 31.12 it waited 46 hours: releaseSentGifts.
 const LATE_DAYS = 7; // someone who comes later sees who opened the box this long after the opening
 
 const itemsFor = (campaign, gender) => GIFTS[campaign].items[gender === 'm' ? 'm' : 'f'];
@@ -68,7 +68,7 @@ export function installGifts(Game, { postHours }) {
         if (h.quiet) continue; // «🔕 молчать»: no message, the box waits in the game
         try {
           this.notify(h.chat_id, c.text, {
-            kind: 'always', link: c.button, moment: { kind: 'gift' }, keepHours: GIFT_POST_HOURS,
+            kind: 'always', link: c.button, moment: { kind: 'gift' },
             onSent: (messageId, where) => this.giftMessage(campaign, h.chat_id, where ?? h.chat_id, messageId),
           });
         } catch (err) { console.error('gift notify', h.chat_id, err.message); }
@@ -85,11 +85,16 @@ export function installGifts(Game, { postHours }) {
       if (row.opened_at) this.releaseGiftPosts({ ...row, messages: JSON.stringify([[where, messageId]]) });
     },
 
-    /** The box is open: its message leaves like any post of the cat, 3 hours after it was sent, or now if that is past. */
+    /** A gift's message leaves like any post of the cat, 3 hours after it was sent, or now if that is past. */
     releaseGiftPosts(row, now = Date.now()) {
       const at = Math.max(now, row.sent_at + postHours * HOUR);
       const shorten = this.db.prepare('UPDATE posts SET remove_at = MIN(remove_at, ?) WHERE chat_id = ? AND message_id = ?');
       for (const [where, id] of parse(row.messages)) shorten.run(at, where, id);
+    },
+
+    /** On start: messages of gifts sent while they waited 46 hours for the opening leave by the 3-hour rule as well. */
+    releaseSentGifts(now = Date.now()) {
+      for (const row of this.db.prepare(`SELECT sent_at, messages FROM gifts WHERE messages != '[]'`).all()) this.releaseGiftPosts(row, now);
     },
 
     /** The newest gift of this cat that this person has not seen yet, for the game's overlay; null if none. */
