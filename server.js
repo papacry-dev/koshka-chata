@@ -160,7 +160,7 @@ const devRoutes = {
     db.prepare('UPDATE pets SET hatched_at = hatched_at - ?, created_at = created_at - ?, last_moved_at = 0, sleep_until = 0, next_want_at = 0 WHERE id = ?').run(shift, shift, pet.id);
     const p = game.getPet(c);
     game.lifeTick(game.getChat(c), p, Date.now(), 12);
-    return game.state(c, user.id);
+    return stateFor(c, user);
   },
   'POST /api/dev/meow': async ({ user, body }) => {
     const c = await requireChat(body.chat, user);
@@ -169,20 +169,20 @@ const devRoutes = {
     if (!pet || pet.status !== 'alive') throw new GameError('Сначала приютите котёнка');
     pet.sleep_until = 0; game.savePet(pet);
     game.spawnWant(game.getPet(c), body.kind || undefined);
-    return game.state(c, user.id);
+    return stateFor(c, user);
   },
   'POST /api/dev/reset': async ({ user, body }) => {
     const c = await requireChat(body.chat, user);
     db.prepare(`UPDATE pets SET status = 'gone', gone_at = ? WHERE chat_id = ? AND status != 'gone'`).run(Date.now(), c);
     db.prepare(`DELETE FROM pets WHERE chat_id = ? AND status = 'gone'`).run(c);
     db.prepare(`UPDATE wants SET status = 'failed' WHERE chat_id = ?`).run(c);
-    return game.state(c, user.id);
+    return stateFor(c, user);
   },
   'POST /api/dev/coins': async ({ user, body }) => {
     const c = await requireChat(body.chat, user);
     const pet = game.getPet(c);
     if (pet) { pet.coins += 300; game.savePet(pet); }
-    return game.state(c, user.id);
+    return stateFor(c, user);
   },
   // V3 toys for the test cat: all 50, permanent, so the toy choice can be checked in DEV
   'POST /api/dev/v3toys': async ({ user, body }) => {
@@ -191,7 +191,7 @@ const devRoutes = {
     if (!pet || pet.status !== 'alive') throw new GameError('Сначала приютите котёнка');
     for (let i = 1; i <= 50; i++) game.grant(pet, `toy_${String(i).padStart(2, '0')}`);
     game.savePet(pet);
-    return game.state(c, user.id);
+    return stateFor(c, user);
   },
   'GET /api/dev/log': async ({ user, q }) => { const c = await requireChat(q.chat, user); return { log: devLog.get(c) || [] }; },
   // this player stops being the group's admin (admin: false) or is one again: to see what the others see (the 🔔 chip, the card's «Переименовать»)
@@ -361,7 +361,7 @@ const routes = {
     return { src: own || await avatar(id), own: !!own };
   },
   // put one's own photo into one's frame (only when one hangs on the wall); image: null brings the Telegram photo back
-  'POST /api/house': async ({ user, body }) => { const c = await requireChat(body.chat, user); game.setHouseName(c, user.id, body.name); return game.state(c, user.id); },
+  'POST /api/house': async ({ user, body }) => { const c = await requireChat(body.chat, user); game.setHouseName(c, user.id, body.name); return stateFor(c, user); },
   'POST /api/portrait': async ({ user, body }) => game.setPortraitPhoto(await requireChat(body.chat, user), user.id, body.image ?? null),
   // «Поделиться в группе»: the bot posts a short loop — the heart of the home and the cat nuzzling them
   'POST /api/gallery/post': async ({ user, body }) => {
@@ -444,9 +444,9 @@ const routes = {
     const c = await requireChat(body.chat, user);
     game.createPet(c, user.id, body);
     game.warmEgg(c, user.id); // whoever opened the box is the first to caress the kitten
-    return game.state(c, user.id);
+    return stateFor(c, user);
   },
-  'POST /api/restyle': async ({ user, body }) => { const c = await requireChat(body.chat, user); game.restyle(c, user.id, body); return game.state(c, user.id); },
+  'POST /api/restyle': async ({ user, body }) => { const c = await requireChat(body.chat, user); game.restyle(c, user.id, body); return stateFor(c, user); },
   // the cat's card (the name plate over the room): its life in numbers and whether this person may rename it
   'GET /api/pet/card': async ({ user, q }) => game.petCard(await requireChat(q.chat, user), user.id),
   // a new name for the adopted cat: whether one is the group's admin is asked from Telegram again, as for the 🔔 chip
@@ -457,12 +457,12 @@ const routes = {
     const r = game.renamePet(c, user.id, body.name, { admin });
     return { ...r, state: stateFor(c, user) };
   },
-  'POST /api/warm': async ({ user, body }) => { const c = await requireChat(body.chat, user); const r = game.warmEgg(c, user.id); return { ...r, state: game.state(c, user.id) }; },
-  'POST /api/act': async ({ user, body }) => { const c = await requireChat(body.chat, user); const r = game.act(c, user.id, body.kind, body); return { ...r, state: game.state(c, user.id) }; },
+  'POST /api/warm': async ({ user, body }) => { const c = await requireChat(body.chat, user); const r = game.warmEgg(c, user.id); return { ...r, state: stateFor(c, user) }; },
+  'POST /api/act': async ({ user, body }) => { const c = await requireChat(body.chat, user); const r = game.act(c, user.id, body.kind, body); return { ...r, state: stateFor(c, user) }; },
   'POST /api/tap': async ({ user, body }) => game.tap(await requireChat(body?.chat, user), user.id, { n: body.n, golden: body.golden }),
   'POST /api/tap/upgrade': async ({ user, body }) => game.clickUpgrade(await requireChat(body?.chat, user), user.id, body.id, body.level),
-  'POST /api/buy': async ({ user, body }) => { const c = await requireChat(body.chat, user); const r = game.buy(c, user.id, body.item); return { ...r, state: game.state(c, user.id) }; },
-  'POST /api/want': async ({ user, body }) => { const c = await requireChat(body.chat, user); const r = game.respondWant(c, user.id, Number(body.id), { viaApp: true }); return { ...r, state: game.state(c, user.id) }; },
+  'POST /api/buy': async ({ user, body }) => { const c = await requireChat(body.chat, user); const r = game.buy(c, user.id, body.item); return { ...r, state: stateFor(c, user) }; },
+  'POST /api/want': async ({ user, body }) => { const c = await requireChat(body.chat, user); const r = game.respondWant(c, user.id, Number(body.id), { viaApp: true }); return { ...r, state: stateFor(c, user) }; },
   'GET /api/move/targets': async ({ user, q }) => { const c = await requireChat(q.chat, user); return { targets: game.moveTargets(c, user.id) }; },
   'POST /api/move': async ({ user, body }) => {
     const from = await requireChat(body.chat, user);
@@ -474,15 +474,15 @@ const routes = {
     const p = game.createPurchase(c, user.id, String(body.item || ''));
     if (!config.botToken) { // DEV: no real payments — grant immediately
       game.completePurchase(p.id, 'dev', user.id, p.amount);
-      return { devPaid: true, state: game.state(c, user.id) };
+      return { devPaid: true, state: stateFor(c, user) };
     }
     const link = await tg('createInvoiceLink', { title: p.title, description: p.description, payload: p.id, currency: 'XTR', prices: [{ label: p.title, amount: p.amount }] });
     return { link };
   },
   // the box from the author: the first one opens it for the cat, anyone later sees it once (src/gifts.js)
   'POST /api/gift/open': async ({ user, body }) => { const c = await requireChat(body.chat, user); const r = game.openGift(c, user.id); return { ...r, state: stateFor(c, user) }; },
-  'POST /api/toy': async ({ user, body }) => { const c = await requireChat(body.chat, user); game.setToy(c, user.id, body.toy ?? null); return game.state(c, user.id); },
-  'POST /api/equip': async ({ user, body }) => { const c = await requireChat(body.chat, user); game.equip(c, user.id, body.item, !!body.on); return game.state(c, user.id); },
+  'POST /api/toy': async ({ user, body }) => { const c = await requireChat(body.chat, user); game.setToy(c, user.id, body.toy ?? null); return stateFor(c, user); },
+  'POST /api/equip': async ({ user, body }) => { const c = await requireChat(body.chat, user); game.equip(c, user.id, body.item, !!body.on); return stateFor(c, user); },
   'POST /api/game/start': async ({ user, body }) => game.startGame(await requireChat(body.chat, user), user.id, body.game),
   'POST /api/game/finish': async ({ user, body }) => game.finishGame(user.id, String(body.sid || ''), body.score),
   'GET /api/tournament': async ({ user, q }) => game.tournament(await requireChat(q.chat, user), user.id),
