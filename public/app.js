@@ -69,7 +69,14 @@ async function api(path, body) {
     const uid = qs.get('uid') || '1';
     headers['x-dev-user'] = `${uid}:${encodeURIComponent(qs.get('name') || `Игрок ${uid}`)}`;
   }
-  const res = await fetch(path, { method: body ? 'POST' : 'GET', headers, body: body ? JSON.stringify(body) : undefined, keepalive: path === '/api/tap' });
+  let res;
+  try {
+    res = await fetch(path, { method: body ? 'POST' : 'GET', headers, body: body ? JSON.stringify(body) : undefined, keepalive: path === '/api/tap' });
+  } catch {
+    // no answer at all: no network, or the server restarting after an update (about a minute). The browser's words
+    // («Failed to fetch», «Load failed») are not for players; a TypeError still, boot() says «Нет связи с кошкой» by it.
+    throw new TypeError('Нет связи с игрой. Попробуй через минуту 🐾');
+  }
   const data = await res.json().catch(() => ({ error: 'Сеть недоступна' }));
   if (!res.ok) { const e = new Error(data.error || 'Ошибка'); e.status = res.status; throw e; }
   return data;
