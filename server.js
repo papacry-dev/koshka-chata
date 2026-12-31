@@ -382,7 +382,8 @@ const routes = {
     form.append('caption', caption);
     form.append('parse_mode', 'HTML');
     if (getBotUsername()) form.append('reply_markup', JSON.stringify({ inline_keyboard: [[{ text: '🖼 Открыть галерею', url: appLink(c) }]] }));
-    await tg('sendAnimation', form);
+    const sent = await tg('sendAnimation', form);
+    game.rememberPost(c, sent?.message_id); // leaves the group in 3 hours like the cat's posts (the owner, 31.12)
     game.galleryPosted(c);
     return { ok: true };
   },

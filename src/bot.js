@@ -153,8 +153,16 @@ export function createIO(getGame, { api = tg, render = renderPNG, sticker = rend
     } else if (kind === 'edit') {
       await editCard(api, job.png, { chat_id: chatId, message_id: job.messageId, text: job.text, photo: job.opts.photo, reply_markup: markup(chatId, job.opts) });
     } else if (kind === 'remove') {
-      // already gone or too old (48 h): nothing to clean
-      await api('deleteMessage', { chat_id: chatId, message_id: job.messageId }).catch(() => {});
+      // Already gone: nothing to clean. Any other refusal is said in the log («tg remove failed …» below), a 429 waits and
+      // tries again: until 31.12 every refusal was swallowed, and a post the chat still saw was forgotten without a word.
+      // quiet: someone else's message (a /cat, a card sent via the bot) that only an admin bot may delete.
+      await api('deleteMessage', { chat_id: chatId, message_id: job.messageId }).catch((e) => {
+        if (/message to delete not found/i.test(e.message)) return;
+        if (job.opts.quiet && /can't be deleted|not enough rights|CHAT_ADMIN_REQUIRED/i.test(e.message)) return;
+        // the group became a supergroup: the old ids there are other people's messages, never retried in the new chat
+        if (e.parameters?.migrate_to_chat_id) return;
+        throw e;
+      });
     } else if (kind === 'react') {
       await api('setMessageReaction', { chat_id: chatId, message_id: job.messageId, reaction: [{ type: 'emoji', emoji: job.emoji }] }).catch(() => {});
     }
@@ -195,7 +203,7 @@ export function createIO(getGame, { api = tg, render = renderPNG, sticker = rend
     notify: (chatId, text, opts = {}) => push({ kind: 'send', chatId, text, opts }),
     edit: (chatId, messageId, text, opts = {}) => push({ kind: 'edit', chatId, messageId, text, opts }),
     react: (chatId, messageId, emoji) => push({ kind: 'react', chatId, messageId, emoji }),
-    remove: (chatId, messageId) => push({ kind: 'remove', chatId, messageId, opts: {} }),
+    remove: (chatId, messageId, opts = {}) => push({ kind: 'remove', chatId, messageId, opts }),
   };
 }
 
@@ -316,10 +324,11 @@ async function handleUpdate(game, u) {
   const command = cmd?.[1];
 
   if (command === 'paysupport' || command === 'terms') {
-    await tg('sendMessage', {
+    const sent = await tg('sendMessage', {
       chat_id: msg.chat.id,
       text: `⭐ Покупки за Telegram Stars\n\nЗвёзды тратятся на внутриигровые предметы для кошки чата (еда, игрушки, лотки, мебель, наряды). Предмет попадает к кошке сразу после оплаты.\n\nЕсли предмет не пришёл или нужен возврат — ${config.supportContact ? `напишите ${config.supportContact}` : 'напишите разработчику игры'} и приложите дату покупки. Мы разберёмся и вернём звёзды, если что-то пошло не так.`,
     });
+    if (isGroup(msg.chat)) game.rememberPost(msg.chat.id, sent?.message_id); // leaves in 3 hours like the cat's posts
     return;
   }
 
@@ -357,6 +366,8 @@ async function handleUpdate(game, u) {
 
   game.upsertChat(msg.chat.id, msg.chat.title);
   if (msg.from && !msg.from.is_bot) game.touchMember(msg.chat.id, msg.from);
+  // a card a player sent via the bot («Похвастаться», «Позвать»): it leaves with the cat's posts if the bot may delete it
+  if (sentViaBot(msg, getBotUsername())) game.rememberPost(msg.chat.id, msg.message_id, { foreign: true });
   if (!command) { if (msg.from && !msg.from.is_bot) game.onChatMessage(msg.chat.id, msg); return; }
 
   if (command === 'start') {
@@ -381,13 +392,21 @@ async function handleUpdate(game, u) {
     }
     const png = await picture(petView(pet), { kind: pet?.status === 'alive' ? 'home' : 'box', hour: localHour() });
     const { message } = await sendCard(tg, png, { chat_id: msg.chat.id, text: t, reply_markup: openButton(msg.chat.id) });
+    game.rememberPost(msg.chat.id, message.message_id); // every answer in the group leaves in 3 hours (the owner, 31.12)
     if (pet?.status !== 'alive') game.rememberBoxMessages(msg.chat.id, [msg.message_id, message.message_id]);
   } else if (command === 'top') {
     const t = game.tournament(msg.chat.id, msg.from?.id);
-    await tg('sendMessage', { chat_id: msg.chat.id, text: topText(t), reply_markup: openButton(msg.chat.id, '🎮 Играть за свой чат') });
+    const sent = await tg('sendMessage', { chat_id: msg.chat.id, text: topText(t), reply_markup: openButton(msg.chat.id, '🎮 Играть за свой чат') });
+    game.rememberPost(msg.chat.id, sent?.message_id);
   } else if (command === 'help') {
-    await tg('sendMessage', { chat_id: msg.chat.id, text: HELP, reply_markup: openButton(msg.chat.id) });
+    const sent = await tg('sendMessage', { chat_id: msg.chat.id, text: HELP, reply_markup: openButton(msg.chat.id) });
+    game.rememberPost(msg.chat.id, sent?.message_id);
   }
+}
+
+/** A message a player sent through this bot's inline mode (Telegram 8.0 shareMessage): `via_bot` is the bot. */
+export function sentViaBot(msg, botName) {
+  return !!(msg?.via_bot?.is_bot && botName && msg.via_bot.username?.toLowerCase() === String(botName).toLowerCase());
 }
 
 /**

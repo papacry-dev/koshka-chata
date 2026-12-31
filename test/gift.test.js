@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { openDb } from '../src/db.js';
 import { Game } from '../src/game.js';
 import { config, HOUR } from '../src/config.js';
-import { GIFTS, GIFT_NOW, GIFT_POST_HOURS } from '../src/gifts.js';
+import { GIFTS, GIFT_NOW } from '../src/gifts.js';
 
 // The owner, 31.12: some sets are a gift. One message per home «🎁 Для вашего кота|вашей кошечки пришёл подарок!» with a
 // button into the game; there a box: the first one opens it for the cat, anyone later sees it once, nothing twice.
@@ -98,7 +98,8 @@ test('«🔕 молчать»: no message to that home, its box waits in the gam
   for (const id of GIFTS[GIFT_NOW].items.f) assert.ok(game.getPet(-7).items.includes(id));
 });
 
-test('the message is past the daily ration and stays until the box is opened, at most 46 hours', () => {
+// The owner, 31.12: «автоудаление сообщений через 3 часа — не работает»: the gift's message waited 46 hours for the opening.
+test('the message is past the daily ration and leaves after 3 hours like every post, opened or not; the box waits in the game', () => {
   const { game, sent, removed } = world();
   for (let i = 0; i < 6; i++) game.notify(-1, 'мяу', {}); // the day's extra posts are spent
   sent.length = 0;
@@ -107,25 +108,38 @@ test('the message is past the daily ration and stays until the box is opened, at
   const id = sent.find((m) => m.chat === -1).id;
   assert.ok(id, 'kind always: sent although the ration is spent');
   const gone = () => removed.filter(([, m]) => m === id);
-  game.removeOldPosts(t + 4 * HOUR);
-  assert.deepEqual(gone(), [], 'not after the usual 3 hours');
-  game.removeOldPosts(t + GIFT_POST_HOURS * HOUR + 60e3);
-  assert.deepEqual(gone(), [[-1, id]]);
+  game.removeOldPosts(t + 3 * HOUR - 60e3);
+  assert.deepEqual(gone(), [], 'two hours 59 minutes: still there');
+  game.removeOldPosts(t + 3 * HOUR + 60e3);
+  assert.deepEqual(gone(), [[-1, id]], 'not opened, gone all the same');
+  assert.ok(game.giftView(game.getPet(-1), 2, t + 4 * HOUR), 'the box still waits in the game');
 });
 
-test('opened: the message leaves like any post, 3 hours after it was sent, or at once if that is past', () => {
+test('a gift message sent when it waited 46 hours leaves by the 3-hour rule after a restart', () => {
+  const { game, sent, removed } = world();
+  const t = Date.now() - 5 * HOUR; // sent five hours ago
+  game.sendGift(GIFT_NOW, t);
+  const id = sent.find((m) => m.chat === -1).id;
+  game.db.prepare('UPDATE posts SET remove_at = ? WHERE message_id = ?').run(t + 46 * HOUR, id); // the old rule
+  const again = new Game(game.db, { remove: (chat, m) => removed.push([chat, m]) }); // the new version starts
+  again.removeOldPosts(Date.now() + 60e3);
+  assert.deepEqual(removed.filter(([, m]) => m === id), [[-1, id]]);
+});
+
+test('opened soon, late or not at all, the message leaves 3 hours after it was sent', () => {
   const { game, sent, removed } = world();
   const t = Date.now();
   game.sendGift(GIFT_NOW, t);
-  const cat = sent.find((m) => m.chat === -1).id, tom = sent.find((m) => m.chat === -2).id;
-  game.openGift(-1, 2, t + 60e3); // opened in a minute: still the usual 3 hours
+  const ids = sent.map((m) => [m.chat, m.id]);
+  assert.ok(ids.length >= 3, 'two groups and both private chats of the pair');
+  game.openGift(-1, 2, t + 60e3); // opened in a minute
   game.removeOldPosts(t + 2 * HOUR);
   assert.deepEqual(removed, []);
   game.removeOldPosts(t + 3 * HOUR + 60e3);
-  assert.deepEqual(removed, [[-1, cat]]);
-  game.openGift(-2, 1, t + 5 * HOUR); // opened later: leaves at the next tick
+  assert.deepEqual([...removed].sort(), [...ids].sort(), 'every home, opened or not');
+  game.openGift(-2, 1, t + 5 * HOUR); // opened later: nothing more to delete
   game.removeOldPosts(t + 5 * HOUR + 60e3);
-  assert.deepEqual(removed, [[-1, cat], [-2, tom]]);
+  assert.equal(removed.length, ids.length);
 });
 
 test('opening: the first one gives the things (not put on), a later one sees who opened it once and gets nothing more', () => {
