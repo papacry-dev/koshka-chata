@@ -8,7 +8,7 @@ import {
   sanitizeLook, randomLook, randomName, randomGender, isStockName, rollBreed, breedInfo, g, gameCoins, nextCoinStep, TRAIT_PERKS, rewardLevel,
 } from '../public/shared.js';
 
-import { GameError, fail, clamp, pick, isPairId, PAIR_BASE, LEAGUES, leagueOf } from './util.js';
+import { GameError, fail, clamp, pick, isPairId, PAIR_BASE, LEAGUES, leagueOf, cleanName } from './util.js';
 import { installLife, eventButton } from './life.js';
 import * as voice from './voice.js';
 import { installTravel } from './travel.js';
@@ -16,6 +16,7 @@ import { installAge } from './age.js';
 import { installPairs } from './pairs.js';
 import { installClicker } from './clicker.js';
 import { installGallery } from './gallery.js';
+import { installCatCard } from './cat-card.js';
 import { petView } from './scene.js';
 import { v3Item, v3OnSale, coveredSlots, fitsGender } from './wardrobe-v3.js';
 import { installGifts } from './gifts.js';
@@ -456,7 +457,7 @@ export class Game {
       const rolled = random || !look ? rollBreed(this.rnd) : { breed: '', look: sanitizeLook(look) };
       const finalLook = rolled.look;
       const finalGender = gender === 'm' || gender === 'f' ? gender : randomGender(this.rnd);
-      let finalName = String(name || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 20);
+      let finalName = cleanName(name);
       if (!finalName) finalName = randomName(this.rnd, finalGender);
       const keys = Object.keys(TRAITS);
       const t1 = pick(keys, this.rnd);
@@ -499,7 +500,7 @@ export class Game {
     });
   }
 
-  /** Before the kitten is adopted, anyone in the chat can rename it or swap its looks. */
+  /** Before the kitten is adopted, anyone in the chat can rename it or swap its looks (after: renamePet in cat-card.js). */
   restyle(chatId, userId, { name, look, random, gender } = {}) {
     const pet = this.loadPet(chatId);
     if (!pet || pet.status !== 'egg') fail('Котёнка уже приютили — внешность больше не меняется');
@@ -516,7 +517,7 @@ export class Game {
       pet.gender = gender;
     }
     if (name !== undefined) {
-      const n = String(name).replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 20);
+      const n = cleanName(name);
       if (!n) fail('Имя не может быть пустым');
       pet.name = n;
     }
@@ -1365,3 +1366,4 @@ installPairs(Game);
 installClicker(Game);
 installGallery(Game);
 installGifts(Game, { postHours: POST_HOURS });
+installCatCard(Game);

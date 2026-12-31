@@ -176,16 +176,23 @@
   top: calc(var(--safe) + 13.5cqw);
   left: 4cqw;
   max-width: 45cqw;
-  padding: 1.45cqw 4cqw 1.45cqw 1.5cqw;
   color: #886569;
   font-size: 2.9cqw;
   font-weight: 700;
   line-height: 1.35;
 }
-.room-identity > div { min-width: 0 }
+/* the plate is a button: it opens the cat's card (app.js petCard). «›» says so; the tap area is 44 px tall even at 320 px.
+   .room-stage: outweighs the room's «.room-stage button { padding: 0 }» */
+.room-stage .room-identity { padding: 1.45cqw 2.4cqw 1.45cqw 1.5cqw }
+.room-identity { pointer-events: auto; border: 0; text-align: left; cursor: pointer; transition: transform .08s }
+.room-identity::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: max(100%, 44px); translate: 0 -50% }
+.room-identity:active { transform: translateY(.5cqw) }
+.room-identity:focus-visible { outline: 3px solid #f1637d; outline-offset: 2px }
+.room-identity .ri-txt { display: block; min-width: 0 }
+.room-identity .ri-more { flex: none; margin-left: -.6cqw; color: #b98a84; font-size: 5.4cqw; font-weight: 900; line-height: 1; translate: 0 -.2cqw }
 /* a word never breaks inside: fitIdentity() in app.js shrinks the text with --fit until it fits the pill */
-.room-identity .pet-name, .room-identity .pet-name + div { white-space: nowrap; font-size: calc(var(--size) * var(--fit, 1)) }
-.room-identity .pet-name + div { --size: 2.9cqw }
+.room-identity .pet-name, .room-identity .ri-age { display: block; white-space: nowrap; font-size: calc(var(--size) * var(--fit, 1)) }
+.room-identity .ri-age { --size: 2.9cqw }
 .room-identity .pet-name {
   --size: 5.1cqw;
   color: var(--ink);
