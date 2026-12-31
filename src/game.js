@@ -1229,40 +1229,40 @@ export class Game {
 
   /**
    * One show's results (league null: the show of everyone): places, awards, coins, medals, fair_results and the post to each
-   * home. The pair show gives its medals and prizes only with PAIR_LEAGUE_MEDALS_MIN pairs (leagueMedals); 50 🪙 to everyone.
+   * home. Coins always, as in the tournament; a pair show gives its medals only with PAIR_LEAGUE_MEDALS_MIN pairs (leagueMedals).
    */
   fairResults(month, league, rows) {
     if (!rows.length) return;
-    const pairs = league === 'pairs', prizes = leagueMedals(league, rows.length);
+    const pairs = league === 'pairs', medals = leagueMedals(league, rows.length);
     rows.sort((a, b) => b.s.total - a.s.total);
     const awards = new Map(rows.map((r) => [r.e.chat_id, []]));
     const give = (chat, type, label, coins) => awards.get(chat).push({ type, label: g(rows.find((r) => r.e.chat_id === chat)?.pet.gender, label), coins });
-    if (prizes) {
-      // the same kinds in both shows (their icons: MEDAL_ICON in app.js), the pairs' places named for pairs
-      (pairs ? ['🥇 Победитель выставки пар', '🥈 Серебро выставки пар', '🥉 Бронза выставки пар'] : ['🥇 Победитель выставки', '🥈 Серебро выставки', '🥉 Бронза выставки']).forEach((label, i) => {
-        if (rows[i]) give(rows[i].e.chat_id, ['gold', 'silver', 'bronze'][i], label, [1000, 600, 400][i]);
-      });
-      const catLabels = { beauty: '✨ {Красавчик|Красотка} месяца', fitness: '🐾 {Самый грациозный|Самая грациозная}', joy: '😸 Душа компании', friendship: pairs ? '💞 Самый любящий дом' : '💞 Самый любящий чат' };
-      for (const [cat, label] of Object.entries(catLabels)) {
-        const best = [...rows].sort((a, b) => b.s[cat] - a.s[cat])[0];
-        give(best.e.chat_id, cat, label, 250);
-      }
-      const fav = [...rows].filter((r) => r.e.votes >= 10).sort((a, b) => b.e.elo - a.e.elo)[0];
-      if (fav) give(fav.e.chat_id, 'people', '❤️ Народный любимец', 250);
+    // the coins of places and categories always, like the tournament's (the owner, 31.12: «как в турнире»); the medals
+    // of a pair show only with PAIR_LEAGUE_MEDALS_MIN pairs (medals)
+    // the same kinds in both shows (their icons: MEDAL_ICON in app.js), the pairs' places named for pairs
+    (pairs ? ['🥇 Победитель выставки пар', '🥈 Серебро выставки пар', '🥉 Бронза выставки пар'] : ['🥇 Победитель выставки', '🥈 Серебро выставки', '🥉 Бронза выставки']).forEach((label, i) => {
+      if (rows[i]) give(rows[i].e.chat_id, ['gold', 'silver', 'bronze'][i], label, [1000, 600, 400][i]);
+    });
+    const catLabels = { beauty: '✨ {Красавчик|Красотка} месяца', fitness: '🐾 {Самый грациозный|Самая грациозная}', joy: '😸 Душа компании', friendship: pairs ? '💞 Самый любящий дом' : '💞 Самый любящий чат' };
+    for (const [cat, label] of Object.entries(catLabels)) {
+      const best = [...rows].sort((a, b) => b.s[cat] - a.s[cat])[0];
+      give(best.e.chat_id, cat, label, 250);
     }
+    const fav = [...rows].filter((r) => r.e.votes >= 10).sort((a, b) => b.e.elo - a.e.elo)[0];
+    if (fav) give(fav.e.chat_id, 'people', '❤️ Народный любимец', 250);
     // the pair's own words: «из 5 пар», «Любовь дома», and why there are no medals yet
     const of = pairs ? `${rows.length} ${plural(rows.length, 'пары', 'пар', 'пар')}` : rows.length;
-    const wait = prizes ? '' : `\n\n🏅 Медали и призы — когда на выставке ${PAIR_LEAGUE_MEDALS_MIN} ${plural(PAIR_LEAGUE_MEDALS_MIN, 'пара', 'пары', 'пар')}`;
+    const wait = medals ? '' : `\n\n🏅 Медали — когда на выставке ${PAIR_LEAGUE_MEDALS_MIN} ${plural(PAIR_LEAGUE_MEDALS_MIN, 'пара', 'пары', 'пар')}`;
     rows.forEach((r, i) => {
       const list = awards.get(r.e.chat_id);
       const coins = 50 + list.reduce((a, x) => a + x.coins, 0);
       r.pet.coins += coins;
-      for (const a of list) r.pet.medals.push({ type: a.type, label: a.label, period: month });
+      if (medals) for (const a of list) r.pet.medals.push({ type: a.type, label: a.label, period: month });
       this.savePet(r.pet);
       this.db.prepare(`INSERT OR REPLACE INTO fair_results (month, chat_id, pet_id, pet_name, look, beauty, fitness, joy, friendship, total, rank, awards)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(month, r.e.chat_id, r.pet.id, r.pet.name, JSON.stringify(r.pet.look),
         r.s.beauty, r.s.fitness, r.s.joy, r.s.friendship, r.s.total, i + 1, JSON.stringify(list));
-      const aw = list.length ? `\n\nНаграды:\n${list.map((a) => a.label).join('\n')}` : '';
+      const aw = list.length ? `\n\n${medals ? 'Награды' : 'Призы'}:\n${list.map((a) => a.label).join('\n')}` : '';
       this.notify(r.e.chat_id, `🏆 Итоги кошачьей выставки!\n\n${r.pet.name} занял{|а} ${i + 1} место из ${of}\n✨ Красота: ${r.s.beauty}\n🐾 Грация: ${r.s.fitness}\n😸 Радость жизни: ${r.s.joy}\n💞 ${fairCategoryName('friendship', pairs)}: ${r.s.friendship}\n⭐ Итог: ${r.s.total}${aw}${wait}\n\n+${coins} 🪙 в копилку. Новая выставка уже открыта — записывайтесь!`, { button: 'На выставку', kind: 'always', pet: r.pet, moment: { kind: 'fair' } });
     });
   }

@@ -1,7 +1,7 @@
 // The monthly show in two leagues from January 2027 (the owner, 31.12: «в — своя выставка»), like the weekly tournament
 // (test/pair-league.test.js): groups show their cats among groups, pairs «на двоих» among pairs. Places, «N-е из M», the
-// «Кто милее?» pairs, the results, the awards and the coins are counted within the league. A pair show gives medals and
-// prizes only in a month with PAIR_LEAGUE_MEDALS_MIN pairs (leagueMedals); 50 🪙 for taking part always. «Любовь чата» is
+// «Кто милее?» pairs, the results, the awards and the coins are counted within the league. The coins are paid always, as in
+// the tournament (the owner, 31.12: «как в турнире»); a pair show's medals only with PAIR_LEAGUE_MEDALS_MIN pairs. «Любовь чата» is
 // counted as before (15 a person who cared, a pair reaches 30 at most): it only meets other pairs now.
 // The December 2026 show is finalized on the 1st of January exactly as before: one list for everyone.
 import test from 'node:test';
@@ -202,7 +202,7 @@ test('January results: each league its own places, awards, medals and coins', ()
   assert.equal(sent.length, groups.length + pairs.length * 2, 'one post a home, as before (no new posts)');
 });
 
-test(`a pair show of fewer than ${PAIR_LEAGUE_MEDALS_MIN} pairs: places and 50 🪙 each; medals and prizes wait for more pairs`, () => {
+test(`a pair show of fewer than ${PAIR_LEAGUE_MEDALS_MIN} pairs: places and coins as everywhere (like the tournament); medals wait for more pairs`, () => {
   const { game, sent, group, pair, enter, row, medals, coins, textsTo } = world();
   const pairs = [pair('Персик', 'm'), pair('Ириска'), pair('Снежок', 'm'), pair('Зефирка')];
   const lone = group('Мурка');
@@ -213,11 +213,19 @@ test(`a pair show of fewer than ${PAIR_LEAGUE_MEDALS_MIN} pairs: places and 50 �
   game.finalizeMonthIfNeeded(FEB_1);
 
   assert.deepEqual(pairs.map((h) => row(JAN, h).rank), [1, 2, 3, 4]);
-  assert.deepEqual(pairs.map((h) => medals(h, JAN)), [[], [], [], []], 'four pairs: no medals, no favourite');
-  assert.deepEqual(coins(pairs).map((c, i) => c - before[i]), [50, 50, 50, 50]);
-  const wait = `\n\n🏅 Медали и призы — когда на выставке ${PAIR_LEAGUE_MEDALS_MIN} пар`;
-  assert.deepEqual(textsTo(pairs[0]), Array(2).fill(resultText(game.getPet(pairs[0].chat), row(JAN, pairs[0]), '4 пар', [], 50, { love: 'Любовь дома', wait })));
-  assert.deepEqual(JSON.parse(row(JAN, pairs[0]).awards), []);
+  assert.deepEqual(pairs.map((h) => medals(h, JAN)), [[], [], [], []], 'four pairs: no medals');
+  const got = coins(pairs).map((c, i) => c - before[i]);
+  const paid = pairs.map((h) => 50 + JSON.parse(row(JAN, h).awards).reduce((a, x) => a + x.coins, 0));
+  assert.deepEqual(got, paid, 'the coins of the places and the categories are paid');
+  assert.ok(got[0] >= 1050, 'the first pair gets the 1000 of the first place');
+  assert.ok(JSON.parse(row(JAN, pairs[0]).awards).some((a) => a.type === 'gold' && a.label === '🥇 Победитель выставки пар'));
+  const [one, other] = textsTo(pairs[0]);
+  assert.equal(one, other, 'both people of the pair read the same');
+  assert.match(one, /\n\nПризы:\n🥇 Победитель выставки пар/, 'prizes, not «Награды»: no medal is kept');
+  assert.ok(one.includes(`\n\n🏅 Медали — когда на выставке ${PAIR_LEAGUE_MEDALS_MIN} пар`));
+  assert.ok(one.includes(`+${got[0]} 🪙 в копилку`));
+  assert.match(one, /из 4 пар/);
+  assert.match(one, /💞 Любовь дома: /);
 
   assert.deepEqual(medals(lone, JAN).map(([t]) => t), ['gold', 'beauty', 'fitness', 'joy', 'friendship'], 'a group wins even alone');
   assert.equal(game.getPet(lone.chat).coins - before[4], 2050);
@@ -296,16 +304,16 @@ test('the show card of a pair: «2-е из 3 пар», «Пар на выста�
   }
 });
 
-test('the show prizes of a league: pairs get medals and prizes from 5 pairs, 50 🪙 to everyone always', () => {
+test('the show prizes of a league: the coins always, a pair show\'s medals from 5 pairs', () => {
   const groups = fairPrizes('groups', 1);
   for (const n of ['1000', '600', '400', 'по 250', '250', '50']) assert.ok(groups.includes(`<b>${n}</b>`), n);
   assert.deepEqual(both(words(groups)).map((s) => s.slice(s.indexOf('Медали'))), ['Медали остаются у кота навсегда', 'Медали остаются у кошки навсегда']);
   assert.equal(fairPrizes('pairs', 5), groups, 'five pairs: the same show');
   const few = fairPrizes('pairs', 3);
-  assert.match(words(few), new RegExp(`Медали и призы — когда на выставке ${PAIR_LEAGUE_MEDALS_MIN} пар$`));
+  assert.match(words(few), new RegExp(`Медали — когда на выставке ${PAIR_LEAGUE_MEDALS_MIN} пар$`));
   assert.doesNotMatch(few, /навсегда/);
-  assert.match(few, /<div class="prize-row"><span>🐈 Каждому участнику<\/span><b>50<\/b><\/div>/, 'taking part is paid always');
-  assert.match(few, /class="prizes wait"/, 'what waits for more pairs is paler');
+  for (const n of ['1000', '600', '400', 'по 250', '250', '50']) assert.ok(few.includes(`<b>${n}</b>`), `${n}: paid with few pairs too`);
+  assert.doesNotMatch(few, /wait/, 'nothing is pale: the coins are paid');
 });
 
 test('the switch «👥 Группы · 💞 Пары» of the show has its own action; «Любовь дома» for a pair', () => {

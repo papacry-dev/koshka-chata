@@ -1289,7 +1289,7 @@ export function leaguePrizes(league, total) {
 }
 
 // The monthly show has the same two leagues from January 2027 (src/game.js fair, `split`): a pair's place is among pairs
-// («2-е из 3 пар»), its prizes wait for PAIR_LEAGUE_MEDALS_MIN pairs. December 2026 is one show for everyone, as before.
+// («2-е из 3 пар»), its medals wait for PAIR_LEAGUE_MEDALS_MIN pairs. December 2026 is one show for everyone, as before.
 /** The show card says where the cat is, like the tournament's: no medal until the month is over. */
 export function fairStatus(f) {
   const pairs = !!f.split && isPairs(f);
@@ -1300,16 +1300,16 @@ export function fairStatus(f) {
   return `<div class="sub">Сейчас</div><div class="big">${f.place}-е <span class="of${pairs ? ' pairs' : ''}">${ofLeague(f.participants, pairs)}</span></div><div class="sub">${sub}</div>`;
 }
 
-/** The show's prizes, of the home's league: the same coins in both; a pair show of fewer than PAIR_LEAGUE_MEDALS_MIN pairs
- *  gives no medals and prizes (they are paler, the line says why), 50 🪙 for taking part always (src/game.js fairResults). */
+/** The show's prizes, of the home's league: the same coins in both, always (like the tournament, the owner 31.12); a pair
+ *  show of fewer than PAIR_LEAGUE_MEDALS_MIN pairs gives no medals, the line says why (src/game.js fairResults). */
 export function fairPrizes(league, count) {
-  const wait = !leagueMedals(league, count), w = wait ? ' wait' : '';
-  const note = wait ? `Медали и призы — когда на выставке ${PAIR_LEAGUE_MEDALS_MIN} ${plural(PAIR_LEAGUE_MEDALS_MIN, 'пара', 'пары', 'пар')}`
+  const wait = !leagueMedals(league, count);
+  const note = wait ? `Медали — когда на выставке ${PAIR_LEAGUE_MEDALS_MIN} ${plural(PAIR_LEAGUE_MEDALS_MIN, 'пара', 'пары', 'пар')}`
     : 'Медали остаются у {кота|кошки} навсегда';
   return `<div class="card"><div class="row between" style="margin-bottom:10px"><h3 style="margin:0">🎁 Призы, 🪙</h3><span class="muted">итоги 1-го числа</span></div>
-    <div class="prizes${w}">${[['🥇', 1000], ['🥈', 600], ['🥉', 400]].map(([e, n]) => `<div><span>${e}</span><b>${n}</b></div>`).join('')}</div>
-    <div class="prize-row${w}"><span>✨ 🐾 😸 💞 Лучшие в категории</span><b>по 250</b></div>
-    <div class="prize-row${w}"><span>❤️ Народный любимец</span><b>250</b></div>
+    <div class="prizes">${[['🥇', 1000], ['🥈', 600], ['🥉', 400]].map(([e, n]) => `<div><span>${e}</span><b>${n}</b></div>`).join('')}</div>
+    <div class="prize-row"><span>✨ 🐾 😸 💞 Лучшие в категории</span><b>по 250</b></div>
+    <div class="prize-row"><span>❤️ Народный любимец</span><b>250</b></div>
     <div class="prize-row"><span>🐈 Каждому участнику</span><b>50</b></div>
     <p class="muted" style="margin:8px 0 0">${note}</p></div>`;
 }
