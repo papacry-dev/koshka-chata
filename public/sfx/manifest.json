@@ -160,6 +160,19 @@
    "lufs_max": -19.2,
    "loop": false,
    "ok": true
+  },
+  {
+   "name": "gift",
+   "file": "gift.webm",
+   "files": [
+    "gift.webm",
+    "gift.mp3"
+   ],
+   "sound": "recipe/gift_magic_reveal (magic/cast + sparkle/burst + success/triad + sparkle/magic, hall)",
+   "dur_s": 2.36,
+   "lufs_max": -14.0,
+   "loop": false,
+   "ok": true
   }
  ]
 }
