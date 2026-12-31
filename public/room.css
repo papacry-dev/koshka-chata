@@ -368,6 +368,16 @@
 .click-up:active { transform: translateY(.8cqw); box-shadow: 0 .2cqw 0 #5636b4 }
 .click-up > i { position: absolute; top: -5px; right: -3px; width: 15px; height: 15px; border-radius: 50%; background: #ff3b5c; border: 2px solid #fff }
 .click-up > i[hidden] { display: none }
+/* the taps ran out: «🎮 Тапы вернутся через 30 мин / а мини-игры: 1 очко = 1 мурр ›» under them, a button to the mini-games */
+.tap-rest { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; margin: -1cqw 0 3.6cqw; padding: 7px 12px; border-radius: 14px; background: #f1ebff; box-shadow: inset 0 0 0 1px #ddd0ff; color: #4b3596; font-size: 14px; font-weight: 900; line-height: 1.25; text-align: left }
+.tap-rest[hidden] { display: none }
+.tap-rest:active { background: #e8dfff }
+.tap-rest .em { flex: none; font-size: 22px; line-height: 1 }
+.tap-rest .tr-txt { flex: 1; min-width: 0 }
+.tap-rest small { display: block; color: #7a68a8; font-size: 12.5px; font-weight: 700 }
+.tap-rest .nw { white-space: nowrap }
+.tap-rest .go { flex: none; color: #8f7bd6; font-size: 22px; line-height: 1 }
+@media (max-width: 359px) { .tap-rest { gap: 6px; padding: 6px 8px; font-size: 13px } .tap-rest small { font-size: 12px } .tap-rest .em { font-size: 20px } }
 .click-fx { position: absolute; z-index: 3; transform: translate(-50%,-50%); font: 900 8cqw/1 ui-rounded, "SF Pro Rounded", system-ui, sans-serif; color: #ff4d7d; -webkit-text-stroke: 1.3cqw #fff; paint-order: stroke fill; pointer-events: none; white-space: nowrap; animation: click-fly .85s ease-out forwards }
 .click-fx.gold { font-size: 13cqw; color: #f59a00 }
 .room-stage .gold-paw { position: absolute; z-index: 4; width: 15cqw; height: 15cqw; border-radius: 50%; background: radial-gradient(circle at 35% 28%,#fff6b8,#ffc928 45%,#f08c00); box-shadow: 0 0 0 1cqw #fff8, 0 0 7cqw #ffd84d; animation: click-gold .7s ease-in-out infinite alternate }
