@@ -1,4 +1,5 @@
 import {atelierItem,atelierPart,atelierCut,atelierMotif,atelierTrim} from './atelier.js'
+import { packGear, packImage } from '../packs.js'
 // Pure ESM. Runtime vector art for the 960 wearables. Static PNG/SVG thumbnails can stay lazy.
 // Wardrobe artwork. Each layer is expressed in local rig coordinates.
 function wear(section, n, v, c) {
@@ -1092,7 +1093,7 @@ export function visibleGear(eq={}){
 }
 export function isDressed(eq={}){
  if(atelierItem(eq.body))return true
- return Object.keys(eq).some(slot=>v2Key(eq[slot],slot))
+ return Object.keys(eq).some(slot=>v2Key(eq[slot],slot)||packGear(eq[slot],slot))
 }
 const cache=new Map()
 export function thumbnail(id){
@@ -1103,7 +1104,8 @@ export function thumbnail(id){
 }
 export function piece(eq,slot,look={},p={}){
  const suit=atelierItem(eq.body);if(suit)return atelierPart(suit,slot,look,p)
- const id=eq[slot],spec=v2Key(id,slot)
+ const id=eq[slot],spec=v2Key(id,slot),drawn=packGear(id,slot)
+ if(drawn)return packImage(drawn,packPlace(slot,look,p))
  if(!spec)return ''
  const {section,n,v}=spec
  if(!cache.has(id)){
@@ -1130,6 +1132,16 @@ export function piece(eq,slot,look={},p={}){
  }[slot]
  const liner=slot==='body'?panels(spec):''
  return '<g pointer-events="none" data-wear="'+id+'" transform="'+tr+'">'+liner+cache.get(id)+'</g>'
+}
+// A pack draws on an adult with plain ears. Hats and glasses then follow the head of this cat, like V3 ones.
+const PACK_HAT_Y=-75,PACK_EARS=.55
+function packPlace(slot,look,p){
+ if(slot==='head'){
+  const {size,y}=hatFit(look,p)
+  return size===PACK_EARS&&y===PACK_HAT_Y?'':'translate(0 '+y+') scale('+(size/PACK_EARS).toFixed(4)+') translate(0 '+-PACK_HAT_Y+')'
+ }
+ const lens=Math.sqrt(p.eyes||1)
+ return slot==='face'&&lens!==1?'translate(0 5) scale('+lens.toFixed(4)+') translate(0 -5)':''
 }
 export function frontGear(eq,part='all'){
  const strap=(key,shape,x,y)=>{
@@ -1166,12 +1178,20 @@ export function gearScale(cat){
  if(!cat.wardrobe)return cat.scale
  const {equipped:eq,head,height,width}=cat
  let fit=cat.scale
- if(v2Key(eq.head,'head')){
+ const packHat=packGear(eq.head,'head')
+ if(packHat||v2Key(eq.head,'head')){
   const {size,y}=hatFit(cat.l,{...cat.p,hat:hatSize(head)})
-  fit=Math.min(fit,GEAR_FRAME.top/(85*head+95*height+head*(124*size-y)))
+  const tall=packHat?(PACK_HAT_Y-packHat.game.box[1])/PACK_EARS:124 // how far the art rises over the crown
+  fit=Math.min(fit,GEAR_FRAME.top/(85*head+95*height+head*(tall*size-y)))
  }
- const side=Math.max(v2Key(eq.back,'back')?136*Math.min(width,1.235):0,v2Key(eq.leash,'leash')?143*Math.min(width,1.22):0)
+ const reach=(slot,v3)=>{ // how far the thing sticks out to a side
+  const x=packGear(eq[slot],slot)
+  return x?Math.max(-x.game.box[0],x.game.box[0]+x.game.box[2]):v2Key(eq[slot],slot)?v3:0
+ }
+ const side=Math.max(reach('back',136)*Math.min(width,1.235),reach('leash',143)*Math.min(width,1.22))
  if(side)fit=Math.min(fit,GEAR_FRAME.side/side)
+ const bag=packGear(eq.back,'back')
+ if(bag&&bag.game.box[1]<0)fit=Math.min(fit,GEAR_FRAME.top/(-bag.game.box[1]*height*1.08))
  return fit
 }
 
@@ -1179,6 +1199,13 @@ export function gearScale(cat){
 // V3: both sleeves are continuous from the fitted chest to the moving cuffs.
 export function tailoring(id,width) {
  const item=atelierItem(id);if(item)return atelierCut(item,width)
+ const size=Math.max(.91,Math.min(1.22,1+(width-1)*.56))
+ const drawn=packGear(id,'body'),sleeves=drawn?.game.sleeves
+ if(sleeves){ // a pack's shirt is a picture; its sleeves are sewn here, in its two colours
+  const {color,trim}=sleeves,light=mix(color,'#fff6e4',.72)
+  return {n:0,v:0,id,cloth:drawn.cloth,shell:false,sweater:false,sailor:false,flare:false,sleeveBase:color,r:17.9*size,size,
+   col:{a:color,b:trim,d:trim,e:trim,light,gold:trim,shade:mix(color,'#2b1a33',.4),ink:mix(color,'#2b1a33',.72)}}
+ }
  const spec=v2Key(id,'body')
  if(!spec)return null
  const {section,n,v}=spec
@@ -1187,7 +1214,6 @@ export function tailoring(id,width) {
  const sailor=section==='clothes'&&n===4
  const shell=section==='costumes'
  const sleeveBase=!shell&&(n===3||n===10)?col.d:shell&&n===23?col.b:col.a
- const size=Math.max(.91,Math.min(1.22,1+(width-1)*.56))
  const r=(sweater?18.8:shell?17.5:17.9)*size
  const flare=(n===19||n===22)&&!shell
  return {n,v,id,shell,sweater,sailor,flare,col,sleeveBase,r,size}
@@ -1226,7 +1252,9 @@ export function sleeve(pat,side,cuffOnly=false){
  const stripe=shell?d:sailor?d:base
  const gradient='<linearGradient id="'+ns+'-silk" gradientUnits="userSpaceOnUse" x1="'+(r*1.15)+'" y1="0" x2="'+(-r*1.15)+'" y2="-41">'+
   '<stop stop-color="'+mix(base,ink,.35)+'"/><stop offset=".42" stop-color="'+base+'"/><stop offset="1" stop-color="'+mix(base,light,.29)+'"/></linearGradient>'
- const motifId='@wd-body-pattern'
+ const motifId=pat.cloth?ns+'-cloth':'@wd-body-pattern'
+ const cloth=pat.cloth?'<pattern id="'+motifId+'" patternUnits="userSpaceOnUse" width="112" height="112"><image href="'+pat.cloth+'" width="112" height="112"/></pattern>':''
+ const weave=pat.cloth?.86:sweater?.31:.22
  const band='M-19 -5 Q0 2 19 -5 Q22 -1 19 6 Q1 13 -19 6 Q-22 2 -19 -5Z'
  const ridges=Array.from({length:8},(_,k)=>{
    const x=4.6*(k-3.5),y=+(1.4-.009*x*x).toFixed(2)
@@ -1243,16 +1271,16 @@ export function sleeve(pat,side,cuffOnly=false){
  // The shoulder cap stays sewn behind the chin. Only the fabric nearest the
  // cuff enters the paw's foreground group when the cat raises its hand.
  if(cuffOnly==='shoulder')return '<g data-upper="'+id+'" data-part="wdShoulder'+side+'" transform="scale('+side+' 1)" pointer-events="none" stroke-linecap="round" stroke-linejoin="round">'+
-  '<defs>'+gradient+clip+'<pattern id="'+ns+'-repeat" data-part="wdGrain'+side+'" href="#'+motifId+'"/></defs>'+
+  '<defs>'+gradient+clip+cloth+'<pattern id="'+ns+'-repeat" data-part="wdGrain'+side+'" href="#'+motifId+'"/></defs>'+
   '<g fill="none"><path data-part="wdTube'+side+'" stroke="#321e35" stroke-width="'+(r*2+4.8)+'"/>'+
   '<path data-part="wdFabric'+side+'" stroke="url(#'+ns+'-silk)" stroke-width="'+(r*2)+'"/>'+
-  '<path data-part="wdWeave'+side+'" stroke="url(#'+ns+'-repeat)" stroke-width="'+(r*2-.5)+'" opacity="'+(sweater?.31:.22)+'"/>'+
+  '<path data-part="wdWeave'+side+'" stroke="url(#'+ns+'-repeat)" stroke-width="'+(r*2-.5)+'" opacity="'+weave+'"/>'+
   '<path data-part="wdFold'+side+'" stroke="'+ink+'" opacity=".22" stroke-width="'+(r*.32)+'"/>'+
   '<path data-part="wdLight'+side+'" stroke="'+light+'" opacity=".44" stroke-width="2.5"/>'+
   '</g><g data-part="wdPatch'+side+'">'+detail(pat,side)+'</g></g>'
  if(!cuffOnly)return '<g pointer-events="none" data-sleeve="'+id+'" data-side="'+side+'" data-part="wdSleeve'+side+'" fill="none" stroke-linecap="round" stroke-linejoin="round">'+
   '<path data-part="wdFore'+side+'" stroke="url(#'+ns+'-silk)" stroke-width="'+(r*1.82)+'"/>'+
-  '<path data-part="wdRib'+side+'" stroke="url(#'+ns+'-repeat)" stroke-width="'+(r*1.80)+'" opacity="'+(sweater?.31:.22)+'"/>'+
+  '<path data-part="wdRib'+side+'" stroke="url(#'+ns+'-repeat)" stroke-width="'+(r*1.80)+'" opacity="'+weave+'"/>'+
   '<path data-part="wdCrease'+side+'" stroke="'+ink+'" stroke-width="2.6" opacity=".24"/></g>'
  return '<g pointer-events="none" data-cuff="'+id+'" data-part="wdBand'+side+'"><g data-part="wdCuff'+side+'" fill="none">'+
   '<path d="M-17 -8Q0 -2 17 -8L17 -3Q0 7 -17 -3Z" fill="'+ink+'" opacity=".26"/>'+

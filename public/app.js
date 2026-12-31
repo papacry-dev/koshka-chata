@@ -9,6 +9,7 @@ import {
 } from './shared.js';
 import { V3_TOYS } from './wardrobe-v2/toys.js';
 import { thumbnail } from './wardrobe-v2/render.js';
+import { packChoices, packSrc } from './packs.js';
 import { startHints, earlyChat, firstChat } from './boot-chat.js';
 
 const tg = window.Telegram?.WebApp;
@@ -871,6 +872,7 @@ function ownedInfo(pet, id, it) {
 function wornSlot(id) {
   if (!id) return '<i></i>';
   if (ITEMS[id]) return `<i class="on">${ITEMS[id].emoji}</i>`;
+  if (packSrc(id)) return `<i class="on"><img src="${packSrc(id)}" alt=""></i>`;
   let art = '';
   try { art = thumbnail(id); } catch {}
   return `<i class="on">${art ? `<img src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(art)}" alt="">` : '✨'}</i>`;
@@ -1283,6 +1285,7 @@ const handlers = {
       // V3 toys (toy_01…toy_50): the one the cat played with last comes first
       if (kind === 'play') {
         const v3 = Object.entries(V3_TOYS).filter(([id]) => own(id)).map(([id, t]) => [id, { ...t, icon: `./wardrobe-v2/svg/toys/${id}.svg` }]);
+        v3.push(...packChoices().filter((x) => x.slot === 'toy' && own(x.id)).map((x) => [x.id, { name: x.name, emoji: '🧶', icon: packSrc(x.id) }]));
         v3.sort(([a], [b]) => (b === pet.activeToy) - (a === pet.activeToy));
         list.unshift(...v3);
       }
