@@ -224,6 +224,8 @@ async function boot() {
 /** The cat of S.chat on the screen. `early`: its state asked for at start together with /api/me, null if that failed. */
 async function loadState(early) {
   S.state = (await early) || await api(`/api/state?chat=${S.chat}`);
+  // a group that became a supergroup answers under its new id (an old button in the chat named the old one): the home is that one
+  if (S.state.chat?.id && S.state.chat.id !== S.chat) S.chat = S.state.chat.id;
   S.shut.delete(S.chat);
   localStorage.setItem('chat', S.chat);
   localStorage.setItem('chatBy', S.me.user.id); // the next start asks for this home early only for the same person
