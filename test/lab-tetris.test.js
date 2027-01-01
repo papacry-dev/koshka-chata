@@ -37,6 +37,7 @@ test('«Котопад» is in the lab and keeps its contract: the rules card, i
   assert.ok(T.def.rules.length <= 3 && T.def.how.length <= 60, 'a card that fits on 320 px');
   assert.deepEqual(T.def.rules[0], ['ряд', `+${T.LINE_PTS[1]}`], 'the card says what a row gives at the first level');
   assert.deepEqual(T.def.rules[1], ['один окрас', `×${T.MURR_X}`]);
+  assert.match(T.def.rules[2].join(' '), /клубок.*уводит/, 'the ball\'s chip says in words what it does, not in emoji only');
   assert.match(T.def.desc, new RegExp(`${T.DURATION} секунд`));
   assert.match(T.def.desc, new RegExp(`×${T.MURR_X}`));
   assert.equal(typeof T.play, 'function');
