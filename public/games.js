@@ -1556,17 +1556,37 @@ function recordRows(rec) {
   return `<ol class="lb rec-lb">${rec.top.map((p, i) => row(p, i + 1)).join('')}${below}</ol>`;
 }
 
-/** An opened game in «🏅 Мои рекорды»: the group's five of all time (a pair: the two of us), my place, and «▶ Играть». */
-export function gamePanel(rec, game, { pairs = false } = {}) {
+/** «🌍 Лучшие во всех чатах» (src/game.js worldRecords): people of every chat and pair, a name and the points; the face is the
+ *  letter only (no photos of strangers), its colour from the name. Me marked; me lower than the ten on a row of my own. */
+function worldRows(w) {
+  const face = (name) => { let h = 0; for (const c of String(name)) h = (h * 31 + c.codePointAt(0)) | 0; return avatar({ name, user_id: h }).replace(/ data-ava="[^"]*"/, ''); };
+  const row = (p, rank, cls = p.me ? 'me' : '') => `<li${cls ? ` class="${cls}"` : ''}><span class="pos">${rank === 1 ? '👑' : rank}</span>${face(p.name)}<span class="name">${p.me ? 'Ты' : esc(p.name)}</span><span class="sc">${p.best}</span></li>`;
+  const below = w.me && w.me.rank > w.top.length ? row({ name: 'Ты', best: w.me.best, me: true }, w.me.rank, 'me below') : '';
+  return `<ol class="lb rec-lb world-lb">${w.top.map((p, i) => row(p, i + 1)).join('')}${below}</ol>`;
+}
+
+/** The title over them: how many people play this game in all the chats. */
+const worldTitle = (w) => `<h4 class="gp-title world-title">🌍 Лучшие во всех чатах <small>${w.players} ${plural(w.players, 'игрок', 'игрока', 'игроков')}</small></h4>`;
+
+/** On the result sheet, under the group's records: the ten of all the chats. */
+export function worldCard(w) {
+  if (!w?.top?.length) return '';
+  return `<div class="rs-records rs-world">${worldTitle(w)}${worldRows(w)}</div>`;
+}
+
+/** An opened game in «🏅 Мои рекорды»: the group's five of all time (a pair: the two of us), my place, the ten of all the
+ *  chats (the owner, 2.01) and «▶ Играть». */
+export function gamePanel(rec, game, { pairs = false, world = null } = {}) {
   const list = rec?.top?.length ? `<h4 class="gp-title">🏆 Рекорды ${pairs ? 'у вас' : 'группы'}</h4>${recordRows(rec)}` : '<p class="gp-empty">Пока никто не играл — будь первым!</p>';
-  return `${list}<button class="btn block gp-play" data-a="play" data-v="${game}">▶ Играть</button>`;
+  const all = world?.top?.length ? `${worldTitle(world)}${worldRows(world)}` : '';
+  return `${list}${all}<button class="btn block gp-play" data-a="play" data-v="${game}">▶ Играть</button>`;
 }
 
 /** A game in «🏅 Мои рекорды»: the row starts it at once, ▶ on its tile, like the tile on «Кошка» (idea 26); its right part,
  *  my best of the week «540 ▾» («—» not played yet), opens the records and «▶ Играть» under them, one game at a time (the owner,
  *  31.12; app.js S.gameOpen). The row keeps who holds the record and, when my points would go to the chat whole (wholeGames),
  *  «· всё в зачёт». A closed panel is inert, out of reach. */
-export function gameItem(game, { rec, best = 0, open = false, pairs = false, whole = false } = {}) {
+export function gameItem(game, { rec, world = null, best = 0, open = false, pairs = false, whole = false } = {}) {
   const def = GAMES[game];
   return `<div class="game-item${open ? ' open' : ''}" data-game="${game}"><div class="gi-line">`
     + `<button class="fair-cat game-row" data-a="play" data-v="${game}" aria-label="Играть: ${def.name}">`
@@ -1574,7 +1594,7 @@ export function gameItem(game, { rec, best = 0, open = false, pairs = false, who
     + `<span class="info"><span class="nm">${def.name}</span>${recordSub(rec)}<span class="go"><span class="game-stat">${STAT_LABEL[def.stat]}</span>${whole ? '<span class="gi-free">· всё в зачёт</span>' : ''}</span></span></button>`
     + `<button class="fair-cat gi-rec" data-a="gameOpen" data-v="${game}" aria-expanded="${open}" aria-label="Рекорды: ${def.name}">`
     + `<span class="pts">${best > 0 ? `<b>${best}</b>` : '<b class="none">—</b>'}</span><span class="chev" aria-hidden="true">▾</span></button></div>`
-    + `<div class="game-panel"${open ? '' : ' inert'}><div class="gp-in"><div class="gp-box">${gamePanel(rec, game, { pairs })}</div></div></div></div>`;
+    + `<div class="game-panel"${open ? '' : ' inert'}><div class="gp-in"><div class="gp-box">${gamePanel(rec, game, { pairs, world })}</div></div></div></div>`;
 }
 
 /** «🎮 Мини-игры» on «Кошка», under the rings (designer, 31.12, idea 16): a tile per game, a tap starts it at once (data-a="play",
@@ -1673,7 +1693,8 @@ export function resultSheet(r, name, { left = 0, pet = {} } = {}) {
     ${chat ? `<p class="rs-chat">${chat}${gap ? `<span class="rs-gap">${gap}</span>` : ''}</p>` : ''}
     <p class="rs-left">${rewardDots(left)}${left > 0 ? `с наградой ещё ${left} из ${REWARDED_GAMES_PER_DAY}` : 'награды завтра'}</p>
     <div class="row rs-btns"><button class="btn" data-x="again">🔁 Ещё раз</button><button class="btn secondary" data-x="share">📣 Похвастаться</button></div>
-    ${recordsCard(r.records, { pairs: isPairs(r), fresh: r.groupRecord })}`;
+    ${recordsCard(r.records, { pairs: isPairs(r), fresh: r.groupRecord })}
+    ${worldCard(r.world)}`;
 }
 
 /** «Похвастаться»: no «я набрал(а)», the same words whoever writes. A pair's title is the two names: it stays at home.

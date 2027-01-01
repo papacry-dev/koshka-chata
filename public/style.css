@@ -186,6 +186,8 @@ input { font: inherit; }
 .gp-in { min-height: 0; overflow: hidden; }
 .gp-box { padding: 2px 0 12px; }
 .gp-title { margin: 0 0 6px; color: #5f6178; font-size: 14px; font-weight: 900; }
+.gp-title small { color: #8d8ea3; font-size: 12px; font-weight: 800; white-space: nowrap; } /* «12 игроков» */
+.rec-lb + .world-title, .gp-empty + .world-title { margin-top: 14px; } /* «🌍 Лучшие во всех чатах» under the group's five */
 .gp-empty { margin: 2px 0 0; padding: 12px 10px; border-radius: 12px; background: #fbf7f2; color: #5f6178; text-align: center; font-size: 15px; font-weight: 800; }
 .gp-play { margin-top: 10px; min-height: 48px; }
 @media (prefers-reduced-motion: reduce) { .game-panel, .gi-rec .chev { transition: none; } }
@@ -423,6 +425,7 @@ input { font: inherit; }
 /* the group's records under the buttons */
 .rs-records { margin: 16px 0 0; }
 .rs-records h4 { margin: 0 0 6px; text-align: center; font-size: 15px; font-weight: 900; }
+.rs-world h4 { color: inherit; }
 .rs-records h4 small { color: #8d8ea3; font-size: 12px; font-weight: 800; white-space: nowrap; } /* «за всё время» */
 .rec-new { margin: 0 0 6px; padding: 4px 10px; border-radius: 12px; background: linear-gradient(#fff6d6, #ffe39a); box-shadow: 0 3px 0 #efc04f; color: #8a6100; text-align: center; font-weight: 900; }
 .rec-lb li { gap: 8px; padding: 2px 10px; min-height: 32px; }
