@@ -73,7 +73,8 @@ void main() {
   }
 
   const PAWS = '<div class="boot-paws" aria-hidden="true">' + '<svg viewBox="-16 -17 32 32"><path d="M-10 6C-10 3 -7 1 -5 -2Q0 -8 5 -2C7 1 10 3 10 6C10 13 4 9 0 9S-10 13 -10 6"/><ellipse cx="-11" cy="-4" rx="3" ry="4.3"/><ellipse cx="-4" cy="-10" rx="3.2" ry="4.6"/><ellipse cx="4" cy="-10" rx="3.2" ry="4.6"/><ellipse cx="11" cy="-4" rx="3" ry="4.3"/></svg>'.repeat(5) + '</div>';
-  /** Show the painting with a caption. mode: 'wait' (paws walk), 'retry' (a button) or nothing. */
+  /** Show the painting with a caption. mode: 'wait' (paws walk), 'retry' (a button), 'close' (a button that closes the app:
+   *  a day-old login, app.js staleLogin; a reload would keep it) or nothing. */
   window.bootScreen = (text, mode) => {
     const box = document.createElement('div');
     box.className = 'boot';
@@ -97,6 +98,12 @@ void main() {
       }
     }
     if (mode === 'retry') retry();
+    if (mode === 'close') {
+      const button = document.createElement('button');
+      button.textContent = 'Закрыть игру';
+      button.onclick = () => { const app = window.Telegram?.WebApp; if (app?.close) app.close(); else location.reload(); };
+      words.append(button);
+    }
     document.getElementById('app').replaceChildren(box);
     box.querySelector('img').decode().then(() => box.isConnected && purr(box)).catch(() => {});
   };

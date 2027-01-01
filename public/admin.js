@@ -213,13 +213,15 @@ function render(s, still) {
   };
 }
 
+// a day-old login (the page stayed open): the server refuses it with «закрой и открой снова»; the page says it and stops asking
+let stale = false;
 async function api(path, body) {
   const tg = window.Telegram?.WebApp;
   const dev = new URLSearchParams(location.search);
   const headers = tg?.initData ? { authorization: `tma ${tg.initData}` } : dev.get('dev') ? { 'x-dev-user': `${Number(dev.get('uid')) || 1}:Dev` } : {};
   const res = await fetch(path, body ? { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify(body) } : { headers });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error);
+  if (!res.ok) { if (data.stale) stale = true; throw new Error(data.error); }
   return data;
 }
 
@@ -229,11 +231,11 @@ async function load(still = false) {
     if (still && (saving || byHand || confirming || sending)) return;
     render(data, still);
   } catch (err) {
-    if (still) return; // the numbers on the screen are a minute old, that is better than an error
-    page.innerHTML = `<p class="wait">Не открылось. ${esc(err.message)}</p>`;
+    if (still && !stale) return; // the numbers on the screen are a minute old, that is better than an error
+    page.innerHTML = `<p class="wait">${stale ? '' : 'Не открылось. '}${esc(err.message)}</p>`;
   }
 }
 
 window.Telegram?.WebApp?.ready();
 load();
-setInterval(() => { if (!document.hidden && !saving && !byHand && !page.querySelector('[aria-expanded=true]')) load(true); }, 60e3);
+setInterval(() => { if (!stale && !document.hidden && !saving && !byHand && !page.querySelector('[aria-expanded=true]')) load(true); }, 60e3);

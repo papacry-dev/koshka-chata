@@ -41,6 +41,7 @@ function fmtLeft(ms) {
   return d ? `${d}д ${h}ч` : h ? `${h}ч ${mm}м` : `${mm} мин`;
 }
 function toast(text) {
+  if (stale) return; // the whole screen already says it (staleLogin)
   const t = document.getElementById('toast');
   t.textContent = g(S.state?.pet?.gender, text);
   t.classList.add('show');
@@ -63,7 +64,19 @@ async function lazy(path) {
   throw new Error('Нет связи с игрой. Попробуй через минуту 🐾');
 }
 
+/** Telegram's login lives a day (src/telegram.js). An app left open longer is refused every request, and a reload keeps the
+ *  same old login: the whole screen says to open the game again, with a button that closes it, and nothing more is asked
+ *  (its poll every 30 s filled the server's log, 1.01; taps were lost under «Открой игру из Telegram»). */
+let stale = '';
+function staleLogin(text) {
+  if (stale) return;
+  stale = text;
+  chrome('#230c1c');
+  window.bootScreen(text, 'close');
+}
+
 async function api(path, body) {
+  if (stale) throw new Error(stale);
   const headers = { 'content-type': 'application/json' };
   if (initData) headers.authorization = `tma ${initData}`;
   else if (DEV) {
@@ -79,7 +92,11 @@ async function api(path, body) {
     throw new TypeError('Нет связи с игрой. Попробуй через минуту 🐾');
   }
   const data = await res.json().catch(() => ({ error: 'Сеть недоступна' }));
-  if (!res.ok) { const e = new Error(data.error || 'Ошибка'); e.status = res.status; throw e; }
+  if (!res.ok) {
+    const e = new Error(data.error || 'Ошибка'); e.status = res.status;
+    if (res.status === 401 && data.stale) staleLogin(e.message);
+    throw e;
+  }
   return data;
 }
 

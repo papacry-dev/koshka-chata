@@ -42,6 +42,13 @@ export function validateInitData(initData, botToken = config.botToken, maxAgeSec
   return out;
 }
 
+/** The words for a login Telegram signed that is only too old (staleInitData). */
+export const STALE_LOGIN = 'Игра открыта больше суток. Закрой её и открой снова 🐾';
+/** A good login, only older than a day: the Mini App stayed open that long (Telegram Desktop keeps it). It is refused like
+ *  any other, but a reload keeps the same old one, so the player is told to open the game again (the 401 of server.js). */
+export const staleInitData = (initData, botToken = config.botToken, maxAgeSec = 24 * 3600) =>
+  !validateInitData(initData, botToken, maxAgeSec) && !!validateInitData(initData, botToken, Infinity)?.user;
+
 // start_param <-> chat id. Group ids are negative; start_param allows only [A-Za-z0-9_-].
 // A tab may follow the id: «g100500-games» opens the home on «Игры» (the play «мяу»; the app reads it, tabOfStart).
 export const encodeChat = (chatId, tab = '') => `g${-chatId}${tab ? `-${tab}` : ''}`;
