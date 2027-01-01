@@ -337,7 +337,7 @@ const routes = {
     if (!pet) fail('Здесь пока нет кошки');
     const kind = String(body.kind || '');
     const card = cardText(kind, {
-      pet, title: game.getChat(c)?.title, chatLink: appLink(c), homeLink: appLink(null),
+      pet, title: game.getChat(c)?.title, chatLink: appLink(c), gamesLink: appLink(c, 'games'), homeLink: appLink(null),
       brag: kind === 'brag' ? game.bragFor(c, user.id, String(body.game || ''), body.score) : null,
     });
     if (!card) fail('Этим не поделиться');

@@ -104,8 +104,12 @@ export async function cardGIF(pet, { pair = false, game = null } = {}) {
  * The line and the button. kind: brag (a game result: { game, score, chatRank, chats, league } from game.bragFor),
  * care (come stroke our cat at the exhibition), fair (start a cat of your own and come to the exhibition). null: unknown.
  */
-export function cardText(kind, { pet, title, brag, chatLink, homeLink }) {
-  if (kind === 'brag') return { caption: bragText(brag, brag.game, title), button: { text: '🎮 Сыграть', url: chatLink } };
+export function cardText(kind, { pet, title, brag, chatLink, gamesLink = chatLink, homeLink }) {
+  // idea 28 (the owner, 1.01): a pair sends its score to friends, who have no place in the pair's home («Это чужой котёнок на
+  // двоих»): the button takes them to their own cats. A group's friends are in the group: the button opens its «Игры»
+  if (kind === 'brag') {
+    return { caption: bragText(brag, brag.game, title), button: brag.league === 'pairs' ? { text: '🎮 Сыграть у себя', url: homeLink } : { text: '🎮 Сыграть', url: gamesLink } };
+  }
   if (kind === 'care') {
     return { caption: g(pet.gender, `🐈 ${pet.name} на выставке! Зайди {его|её} погладить: чем больше нас, тем больше очков`), button: { text: '🤲 Погладить', url: chatLink } };
   }
