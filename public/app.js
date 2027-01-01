@@ -676,7 +676,7 @@ function gameWant(pet) {
 
 /** Sickness and sleep stand by the «мяу»: what the cat needs right now is on top. */
 function statusBanners(pet, lim) {
-  const heal = pet.health < 70 ? `<div class="heal-banner"><span>${pet.health < 35 ? '🤒 {Кот болеет|Кошка болеет}!' : '🤧 {Коту|Кошке} нездоровится.'} Нужны лекарства от разных людей</span><button class="btn small" data-a="act" data-v="heal" ${lim.heal ? '' : 'disabled'}>💊 ${lim.heal}/${LIMITS.heal}</button></div>` : '';
+  const heal = pet.health < 70 ? `<div class="heal-banner"><span>${pet.health < 35 ? '🤒 {Кот болеет|Кошка болеет}!' : '🤧 {Коту|Кошке} нездоровится.'} Нужны лекарства от разных людей</span><button class="btn small" data-a="act" data-v="heal" ${lim.heal ? '' : 'disabled'} aria-label="Дать лекарство: у тебя ещё ${lim.heal} из ${LIMITS.heal} сегодня">${lim.heal ? '💊 Лечить' : '✓ Ты дал(а)'}</button></div>` : '';
   const sleep = pet.sleeping ? `<div class="sleep-banner"><span class="sb-em">😴</span><div><b>Спит ещё ${fmtLeft(pet.sleep_until - Date.now())}</b><div>{Спящего|Спящую} не кормят и не зовут играть. Погладить можно — но может проснуться 😾</div></div></div>` : '';
   return heal + sleep;
 }
@@ -715,6 +715,10 @@ function historyCard() {
     <button class="btn secondary block" style="margin-top:8px" data-a="moveCat">🧳 Отнести в другую группу</button></div>`;
 }
 
+// the line under the rings until one is opened: they became buttons on 1.01 (handlers.need)
+const NEED_TIP = 'needTip';
+const needTip = () => { try { return !localStorage.getItem(NEED_TIP); } catch { return false; } };
+
 /** The cat's tab: the room, then what she needs now, what I can do (care, the mini-games), what comes next, who is around. Who
  *  she is (breed, traits, medals, strength, who she loves) is in her card behind the name plate, not repeated here (idea 16). */
 function petTab() {
@@ -750,8 +754,10 @@ function petTab() {
   <div class="card need-rings">
     ${[['hunger', '🍗', 'Сытость'], ['mood', '😸', 'Настроение'], ['clean', '🚽', 'Лоток'], ['energy', '⚡', 'Энергия'], ['health', '❤️', 'Здоровье']].map(([k, em, l]) => {
       const v = Math.round(pet[k]);
-      return `<div class="need-ring"><span class="ring" style="--fill:${v / 100}turn;--c:${needColor(v)}" aria-hidden="true">${em}</span><b>${v}</b><span class="nl">${l}</span></div>`;
+      // a tap opens how to raise it (handlers.need)
+      return `<button class="need-ring" data-a="need" data-v="${k}" aria-haspopup="dialog" aria-label="${l}: ${v} из 100. Как поднять?"><span class="ring" style="--fill:${v / 100}turn;--c:${needColor(v)}" aria-hidden="true">${em}</span><b>${v}</b><span class="nl">${l}</span></button>`;
     }).join('')}
+    ${needTip() ? '<p class="need-tip">👆 Нажми на кружок — подскажу, как поднять</p>' : ''}
   </div>
   ${catGames(lim.games, purrRule(inPair()), { days: age.days })}
   <button class="btn block" style="margin-bottom:12px" data-a="gallery">🖼️ Галерея {котика|кошечки}</button>
@@ -1351,6 +1357,20 @@ const handlers = {
     }
     doAct(kind);
   },
+  // a ring under the room (Сытость … Здоровье): how to raise that need and the care that does it now (needs.js; the owner, 1.01:
+  // «можно было нажимать и узнавать, как это поправить»). A button in the sheet does what the same tile on the tab does.
+  need: (k) => guarded(async () => {
+    haptic();
+    try { localStorage.setItem(NEED_TIP, '1'); } catch {}
+    $app.querySelector('.need-tip')?.remove();
+    const { needSheet } = await lazy('./needs.js');
+    const { pet, me } = S.state;
+    openSheet(needSheet(k, { pet, lim: me.limits, pair: inPair() }), (el) => {
+      el.querySelectorAll('[data-do]').forEach((b) => {
+        b.onclick = () => { closeSheet(); const [a, v] = b.dataset.do.split(':'); handlers[a]?.(v); };
+      });
+    });
+  }),
   play: (game) => startGame(game),
   // «🎮 Сыграть в мини-игру» on the play «мяу»: «Игры», scrolled to the «мяу» over the list (render)
   wantGames: () => { S.toWant = true; handlers.tab('games'); },

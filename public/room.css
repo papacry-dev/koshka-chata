@@ -305,6 +305,28 @@
 }
 .need-ring b { margin-top: 1.2cqw; font-size: 4.4cqw; font-weight: 900; line-height: 1.1; font-variant-numeric: tabular-nums }
 .need-ring .nl { max-width: 100%; font-size: 2.65cqw; font-weight: 700; color: #8b7a86; white-space: nowrap }
+/* a ring is a button: a tap opens how to raise that need (needs.js) */
+button.need-ring { padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent }
+button.need-ring .ring { transition: transform .12s }
+button.need-ring:active .ring { transform: scale(.92) }
+button.need-ring:focus-visible { outline: 2px solid #f1537d; outline-offset: 2px; border-radius: 12px }
+.need-tip { grid-column: 1 / -1; margin: 2.2cqw 0 0; font-size: 2.9cqw; font-weight: 700; color: #8b7a86 }
+@media (prefers-reduced-motion: reduce) { button.need-ring .ring { transition: none } }
+/* the sheet behind a ring: + what raises it, − what lowers it (the look of «🧬 Характер» in the cat's card), the care that does it */
+.need-sheet .nh-head { display: flex; align-items: center; gap: 12px; margin: 0 2px 12px }
+.need-sheet .nh-ring { display: grid; place-items: center; flex: none; width: 54px; height: 54px; font-size: 25px; line-height: 1; border: 5px solid transparent; border-radius: 50%; background: linear-gradient(#fff, #fff) padding-box, conic-gradient(var(--c) var(--fill), #efe7e1 0) border-box }
+.need-sheet h3 { margin: 0; text-align: left; font-size: 22px; font-weight: 900; line-height: 1.1 }
+.need-sheet .nh-val { margin-top: 2px; font-size: 14px; font-weight: 700; color: #8b7a86 }
+.need-sheet .nh-val b { color: var(--ink); font-size: 17px; font-variant-numeric: tabular-nums }
+.need-sheet .nh-box { padding: 2px 12px; border: 2px solid var(--line); border-radius: 18px }
+.need-sheet .nh-box p { display: flex; gap: 8px; margin: 0; padding: 9px 0; border-top: 1px solid var(--line); font-size: 14px; font-weight: 600; line-height: 1.35; color: #5f6178 }
+.need-sheet .nh-box p:first-child { border-top: 0 }
+.need-sheet .nh-box b { color: var(--ink); font-weight: 800 }
+.need-sheet .nh-box i { flex: none; width: 20px; height: 20px; border-radius: 6px; font-style: normal; font-weight: 900; font-size: 14px; line-height: 20px; text-align: center }
+.need-sheet .plus i { background: #dcf7e8; color: #1a8f55 }
+.need-sheet .minus i { background: #ffe3e3; color: #d6334a }
+.need-sheet .nh-do { display: grid; gap: 8px; margin-top: 12px }
+.need-sheet .nh-note { margin: 0; text-align: center; font-size: 13px; font-weight: 700; color: #8b7a86 }
 /* the «мяу»: time left, who answered, an empty circle per person still needed */
 .want-banner .wb-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px }
 .want-banner .wb-time, .want-banner .wb-who { padding: 3px 9px; border-radius: 99px; font-size: 12px; font-weight: 800; line-height: 16px; white-space: nowrap }
