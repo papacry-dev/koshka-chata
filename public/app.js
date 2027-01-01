@@ -992,7 +992,18 @@ function buyButton(pet, id, it, owned) {
 }
 
 // ------------------------------------------------------------------ data loaders
-async function loadTour() { try { S.tour = await api(`/api/tournament?chat=${S.chat}`); if (S.tab === 'games') render(); } catch (e) { toast(e.message); } }
+// «Игры» keep the tournament they showed while a fresh one comes (idea 27): no «Загрузка турнира...» on every visit, and after a game
+// the page does not shrink and jump to the top. One request at a time; an answer for a chat left meanwhile is dropped.
+let tourLoading = null; // { chat, p }
+function loadTour() {
+  const chat = S.chat;
+  if (tourLoading?.chat === chat) return tourLoading.p;
+  const p = api(`/api/tournament?chat=${chat}`)
+    .then((t) => { if (S.chat !== chat) return; S.tour = t; if (S.tab === 'games') render(); }, (e) => toast(e.message))
+    .finally(() => { if (tourLoading?.p === p) tourLoading = null; });
+  tourLoading = { chat, p };
+  return p;
+}
 /** Faces in the records (the gallery's own photo or Telegram's, /api/avatar): the list, the countdown and the result share them,
  *  one request per person; the list asks first, so the countdown has them at once. */
 const faceOf = faceCache((userId) => api(`/api/avatar?chat=${S.chat}&user=${userId}`).then((r) => r.src));
@@ -1126,7 +1137,7 @@ const handlers = {
     if (!S.me.bot) return toast('Бот не запущен');
     tg?.openTelegramLink ? tg.openTelegramLink(url) : window.open(url);
   },
-  tab: (v) => { S.tab = v; haptic(); if (v === 'games') { S.tour = null; S.league = null; } if (v === 'fair') { S.fair = null; S.pair = null; S.fairLeague = null; } render(); window.scrollTo(0, 0); },
+  tab: (v) => { S.tab = v; haptic(); if (v === 'games') { S.league = null; if (S.tour) loadTour(); } if (v === 'fair') { S.fair = null; S.pair = null; S.fairLeague = null; } render(); window.scrollTo(0, 0); },
   // the weekly top: «👥 Группы · 💞 Пары» (S.pair is the show's vote, not this)
   league: (v) => { if (v === S.league || !['groups', 'pairs'].includes(v)) return; S.league = v; haptic(); render(); },
   upgrades: () => { haptic(); clicker.sheet(); },
@@ -1466,9 +1477,11 @@ async function startGame(game) {
           el.querySelector('[data-x=again]').onclick = () => { closeSheet(); startGame(game); };
           el.querySelector('[data-x=share]').onclick = () => shareCard('brag', { game, score: r.score }, bragText(r, game, S.state.chat?.title));
         });
-        S.tour = null;
         S.state = await api(`/api/state?chat=${S.chat}`);
         render();
+        // the played row stays where it was, in sight (as a fold-out opens); the fresh tournament comes under the sheet
+        if (S.tab === 'games') $app.querySelector(`.game-item[data-game="${game}"]`)?.scrollIntoView({ block: 'nearest' });
+        loadTour();
       } catch (e) { toast(e.message); }
     },
   });

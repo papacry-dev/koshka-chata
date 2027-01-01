@@ -211,7 +211,7 @@ test('result: steps as tiles, the next one dashed, how far it is; no «+0 🪙»
   assert.doesNotMatch(h, /class="got"|class="past"/);
   assert.match(h, /ещё 70 очков — и 🪙 5 за игру/);
   assert.doesNotMatch(h, /\+0 🪙|🪙 \+0|\+0\.53/);
-  assert.match(h, /<span>\+6 опыта<\/span><span>\+0\.5 🐾 ловкости<\/span><span>\+8 😸<\/span>/);
+  assert.match(h, /<span>\+0\.5 🐾 ловкости<\/span><span>\+8 😸<\/span>/); // no «опыт» (idea 29)
   assert.match(h, /Чат: <b>4-е<\/b> из 9 · в турнир идёт рекорд 610/);
   assert.match(h, /<i class="on"><\/i><i class="on"><\/i><i class="on"><\/i><i class="on"><\/i><i><\/i><i><\/i><\/span>с наградой ещё 4 из 6/);
   assert.match(h, /data-x="again">🔁 Ещё раз<\/button><button class="btn secondary" data-x="share">📣 Похвастаться/);
@@ -224,7 +224,7 @@ test('result with a record: the bonus, the reached step filled, the chat moved u
   assert.match(h, /🎉 Новый рекорд <span class="nw">недели · \+10 🪙<\/span>/);
   assert.match(h, /<span class="past"><b>🪙 5<\/b>200\+<\/span><span class="past"><b>🪙 10<\/b>400\+<\/span><span class="got"><b>🪙 20<\/b>600\+<\/span><span class="next"><b>🪙 30<\/b>800\+<\/span>/);
   assert.match(h, /ещё 80 очков — и 🪙 30 за игру/);
-  assert.match(h, /<span class="coin">\+30 🪙<\/span><span>\+21 опыта<\/span><span>\+2\.6 🐾 ловкости<\/span>/);
+  assert.match(h, /<span class="coin">\+30 🪙<\/span><span>\+2\.6 🐾 ловкости<\/span>/);
   assert.match(h, /Чату <b>\+80<\/b> · <b>4-е<\/b> из 9 <span class="up">▲ было 5-е<\/span>/);
   assert.match(h, /награды завтра/);
   // the first game of the week is a record without the bonus

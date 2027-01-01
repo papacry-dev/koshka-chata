@@ -11,7 +11,7 @@ import { petView } from '../src/scene.js';
 // «Похвастаться» and the exhibition's two calls used to send a bare link, and Telegram drew its big preview under it
 // («Кошка чата / Cat»). Now the bot prepares a card like the box of «Позвать»: the cat, one line, one button.
 
-const links = { chatLink: 'https://t.me/cat_bot/pet?startapp=g500', homeLink: 'https://t.me/cat_bot/pet' };
+const links = { chatLink: 'https://t.me/cat_bot/pet?startapp=g500', gamesLink: 'https://t.me/cat_bot/pet?startapp=g500-games', homeLink: 'https://t.me/cat_bot/pet' };
 const tom = { name: 'Барсик', gender: 'm' }, she = { name: 'Мурка', gender: 'f' };
 
 test('the brag card: the score, the game, the chat and its place; a pair keeps its names at home', () => {
@@ -20,9 +20,17 @@ test('the brag card: the score, the game, the chat and its place; a pair keeps i
   assert.equal(c.caption, '💎 252 очка в игре «Котики в ряд» за чат «Офис»! Побьёшь? 😏', 'the last place is no boast');
   assert.equal(cardText('brag', { pet: tom, title: 'Офис', brag: { ...brag, chatRank: 6 }, ...links }).caption,
     '💎 252 очка в игре «Котики в ряд» за чат «Офис»! Мы на 6-м месте из 7. Побьёшь? 😏');
-  assert.deepEqual(c.button, { text: '🎮 Сыграть', url: links.chatLink });
+  // idea 28: the group's friends are in the group, the button opens its «Игры»
+  assert.deepEqual(c.button, { text: '🎮 Сыграть', url: links.gamesLink });
   const pair = cardText('brag', { pet: she, title: 'Аня 💞 Дима', brag: { ...brag, chatRank: 2, chats: 6, league: 'pairs' }, ...links });
   assert.equal(pair.caption, '💎 252 очка в игре «Котики в ряд»! Мы на 2-м месте из 6 пар. Побьёшь? 😏');
+  // a pair's friends have no place in its home («Это чужой котёнок на двоих»): their own cats
+  assert.deepEqual(pair.button, { text: '🎮 Сыграть у себя', url: links.homeLink });
+});
+
+test('the server gives the brag card the home\'s «Игры» and one\'s own cats', () => {
+  const server = readFileSync(new URL('../server.js', import.meta.url), 'utf8');
+  assert.match(server, /chatLink: appLink\(c\), gamesLink: appLink\(c, 'games'\), homeLink: appLink\(null\)/);
 });
 
 test('the exhibition: «Зайди погладить» by the cat\'s gender, «Пригласить» opens the game for a new chat', () => {

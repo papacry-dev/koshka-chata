@@ -1508,7 +1508,7 @@ export function resultSheet(r, name, { left = 0, pet = {} } = {}) {
   const tile = (s, i) => `<span${i === at ? ' class="got"' : i < at ? ' class="past"' : i === at + 1 ? ' class="next"' : ''}><b>🪙 ${s.coins}</b>${s.score}+</span>`;
   const gain = rw && gainText(rw.gain);
   const chips = rw ? [rw.coins > 0 ? `<span class="coin">+${rw.coins} 🪙</span>` : '', rw.purrs ? `<span class="purr">+${Number(rw.purrs).toLocaleString('ru-RU')} мурр${isPairs(r) ? ` · 💞×${PAIR_PURRS}` : ''}</span>` : '',
-    rw.level ? `<span class="purr">⭐ уровень ${rw.level}!</span>` : '', `<span>+${rw.xp} опыта</span>`,
+    rw.level ? `<span class="purr">⭐ уровень ${rw.level}!</span>` : '', // no «опыт»: it shows nowhere and grows nothing (idea 29)
     gain ? `<span>${gain} ${rw.stat === 'strength' ? '💪 силы' : '🐾 ловкости'}</span>` : '', rw.mood ? `<span>+${rw.mood} 😸</span>` : ''].join('') : '';
   const chat = chatLine(r), gap = gapLine(r);
   const egg = pet.status === 'egg';
