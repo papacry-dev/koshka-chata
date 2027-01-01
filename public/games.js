@@ -5,7 +5,7 @@
 
 import { catHeadSVG } from './pet.js';
 import { headPicture, pawPicture } from './cat-live.js';
-import { GAMES, GAME_COIN_STEPS, REWARDED_GAMES_PER_DAY, TRAIT_PERKS, WEEK_PRIZES, WEEK_PRIZE_REST, PAIR_LEAGUE_MEDALS_MIN, PAIR_PURRS, leagueMedals, plural, purrRule } from './shared.js';
+import { GAMES, PLAY_GAMES, GAME_COIN_STEPS, REWARDED_GAMES_PER_DAY, TRAIT_PERKS, WEEK_PRIZES, WEEK_PRIZE_REST, PAIR_LEAGUE_MEDALS_MIN, PAIR_PURRS, leagueMedals, plural, purrRule } from './shared.js';
 import { COLS, ROWS, WHITE, BLAST, newBoard, play, findMoves, adjacent, boardFrom, boardRows } from './match3.js';
 
 // The player's own cat as in her room (cat-live.js): her head in her hat, glasses and collar, calm and happy, and her two front
@@ -1497,7 +1497,7 @@ export function playerRows(players, meId) {
 /** The games (of `games`, those open to the cat) where my points go to the chat whole this week (idea 26): I have not played
  *  it yet and fewer than five of ours have, so whatever I score is added, nobody is pushed out. A pair: every game I have not
  *  played. When it is so for every game (nobody played yet) none is marked: a mark on all of them says nothing. */
-export function wholeGames(t, games = Object.keys(GAMES)) {
+export function wholeGames(t, games = Object.keys(PLAY_GAMES)) {
   const whole = games.filter((k) => !(t.myBest?.[k] > 0) && playedBy(t.players || [], k).length < COUNTED);
   return whole.length < games.length ? whole : [];
 }
@@ -1584,7 +1584,7 @@ export function gameItem(game, { rec, best = 0, open = false, pairs = false, who
 export function catGames(left, rate, { days = Infinity } = {}) {
   const tile = ([k, x]) => `<button class="cg-tile" data-a="play" data-v="${k}" aria-label="${x.name}"><span class="game-tile" aria-hidden="true">${x.emoji}</span><small>${x.short || x.name}</small></button>`;
   return `<div class="card cat-games" id="catGames"><div class="cg-head"><h3>🎮 Мини-игры</h3><span class="cg-rate">${left > 0 ? rate : '🏆 очки в турнир'}</span></div>`
-    + `<div class="cg-tiles">${Object.entries(GAMES).filter(([, x]) => days >= x.day).map(tile).join('')}</div>`
+    + `<div class="cg-tiles">${Object.entries(PLAY_GAMES).filter(([, x]) => days >= x.day).map(tile).join('')}</div>`
     + `<div class="cg-foot">${rewardDots(left)}<span>${left > 0 ? `с наградой ещё ${left} из ${REWARDED_GAMES_PER_DAY}` : 'награды завтра'}</span></div></div>`;
 }
 

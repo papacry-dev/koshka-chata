@@ -84,42 +84,42 @@ test('«Наши игроки»: a record below the five best of its game does n
 test('«всё в зачёт»: a game I have not played this week and fewer than five of ours have; nobody played: no marks', () => {
   const players = [
     person(2, 'Боря', { catch: 700, laser: 300 }), person(3, 'Вика', { catch: 600, laser: 200 }), person(4, 'Гоша', { catch: 500, laser: 100 }),
-    person(5, 'Лена', { catch: 400, laser: 50 }), person(6, 'Миша', { catch: 300 }), person(1, 'Аня', { match3: 900 }),
+    person(5, 'Лена', { catch: 400, laser: 50 }), person(6, 'Миша', { catch: 300 }), person(1, 'Аня'),
   ];
   const t = { players, myBest: players[5] };
-  // catch: five of ours already there, my points would only push the fifth out; laser: four, mine go in whole; match3: played
-  assert.deepEqual(wholeGames(t), ['laser', 'power', 'mice', 'memory']);
-  assert.deepEqual(wholeGames(t, ['match3', 'catch', 'laser']), ['laser'], 'of the games open to the cat only');
-  assert.deepEqual(wholeGames({ ...t, myBest: { ...players[5], laser: 10 } }), ['power', 'mice', 'memory'], 'played once: only the gain goes in');
+  // catch: five of ours already there, my points would only push the fifth out; laser: four, mine go in whole; match3: nobody yet
+  assert.deepEqual(wholeGames(t), ['match3', 'laser'], 'the games that can be played (PLAY_GAMES)');
+  assert.deepEqual(wholeGames(t, ['catch', 'laser']), ['laser'], 'of the games open to the cat only');
+  assert.deepEqual(wholeGames({ ...t, myBest: { ...players[5], laser: 10 } }), ['match3'], 'played once: only the gain goes in');
   // a game played for 0 holds no place: it is still whole
-  assert.deepEqual(wholeGames({ players: [...players, person(7, 'Оля', { power: 0 })], myBest: players[5] }), ['laser', 'power', 'mice', 'memory']);
-  // every game so (nobody played yet, or only I have not and few others have): a mark on all six says nothing
+  assert.deepEqual(wholeGames({ players: [...players, person(7, 'Оля', { match3: 0 })], myBest: players[5] }), ['match3', 'laser']);
+  // every game so (nobody played yet, or only I have not and few others have): a mark on all of them says nothing
   assert.deepEqual(wholeGames({ players: [], myBest: zero }), []);
   assert.deepEqual(wholeGames({ players: [person(2, 'Боря', { catch: 100 })], myBest: zero }), []);
   assert.deepEqual(wholeGames({ players: [], myBest: zero }, ['catch', 'laser']), []);
 });
 
-test('the tournament card: «▶ 🐈 Прыжок · всё в зачёт», the whole game of the biggest par; not for the leader, not without marks', () => {
+test('the tournament card: «▶ 💎 В ряд · всё в зачёт», the whole game of the biggest par; not for the leader, not without marks', () => {
   const third = { mine: { rank: 3, gapUp: 151 } };
-  assert.equal(tourGo(third, ['laser', 'power', 'mice']),
-    '<button class="btn secondary block tour-go" data-a="play" data-v="power"><span aria-hidden="true">▶</span><span class="tg-name">🐈 Прыжок</span><span class="tg-free">· всё в зачёт</span></button>');
-  assert.equal(GAMES.power.par, GAMES.memory.par);
-  assert.match(tourGo(third, ['power', 'memory']), /data-v="power"/, 'the same par: the first of the list');
-  assert.match(tourGo(third, ['catch', 'match3']), /data-v="match3"[^]*💎 В ряд/);
-  assert.equal(tourGo({ mine: { rank: 1, gapUp: 0 } }, ['power']), '', 'the leader');
+  assert.equal(tourGo(third, ['laser', 'match3', 'catch']),
+    '<button class="btn secondary block tour-go" data-a="play" data-v="match3"><span aria-hidden="true">▶</span><span class="tg-name">💎 В ряд</span><span class="tg-free">· всё в зачёт</span></button>');
+  assert.equal(GAMES.catch.par, GAMES.laser.par);
+  assert.match(tourGo(third, ['catch', 'laser']), /data-v="catch"/, 'the same par: the first of the list');
+  assert.match(tourGo(third, ['laser', 'catch']), /data-v="laser"[^]*🔴 Лазер/);
+  assert.equal(tourGo({ mine: { rank: 1, gapUp: 0 } }, ['laser']), '', 'the leader');
   assert.equal(tourGo(third, []), '', 'no marks');
-  assert.equal(tourGo({ mine: null }, ['power']), '', 'not in the tournament');
-  noBraces(tourGo(third, ['power']));
+  assert.equal(tourGo({ mine: null }, ['laser']), '', 'not in the tournament');
+  noBraces(tourGo(third, ['laser']));
 });
 
 test('the rule of five on the screen is the server\'s: the five best of each game count', () => {
   const src = fs.readFileSync(new URL('../src/game.js', import.meta.url), 'utf8');
   const ranking = src.slice(src.indexOf('weekRanking(week'), src.indexOf('bragFor('));
   assert.match(ranking, /WHERE g\.rn <= 5 GROUP BY g\.chat_id/);
-  const six = [1, 2, 3, 4, 5, 6].map((i) => person(i, `Игрок ${i}`, { mice: 100 * i }));
+  const six = [1, 2, 3, 4, 5, 6].map((i) => person(i, `Игрок ${i}`, { laser: 100 * i }));
   const me = person(1, 'Аня', { catch: 100 });
-  assert.deepEqual(wholeGames({ players: six.slice(1), myBest: me }, ['mice', 'catch']), [], 'five others: mine would not go in whole');
-  assert.deepEqual(wholeGames({ players: six.slice(2), myBest: me }, ['mice', 'catch']), ['mice'], 'four others: it would');
+  assert.deepEqual(wholeGames({ players: six.slice(1), myBest: me }, ['laser', 'catch']), [], 'five others: mine would not go in whole');
+  assert.deepEqual(wholeGames({ players: six.slice(2), myBest: me }, ['laser', 'catch']), ['laser'], 'four others: it would');
   assert.equal(playerRows(six, 1).match(/class="out"/g).length, 1, 'the sixth is out');
 });
 
@@ -301,10 +301,10 @@ test('a finished game says how far the next place is, as the tournament card cou
   assert.equal(game.tournament(-1, 1).mine.gapUp, a.chatGap, 'the same number as «Ещё 201 очко, и вы 2-е»');
   const b = play(-1, 1, 'laser', 250);
   assert.deepEqual([b.chatRank, b.chatGap, b.chatLead], [2, 351, 0]);
-  const c = play(-1, 2, 'power', 700);
+  const c = play(-1, 2, 'laser', 700);
   assert.deepEqual([c.chatRank, c.chatGap, c.chatLead], [1, 0, 350], '1250 − 900');
   ins.run(weekKey(), -2, 3, 'laser', 350);
-  const d = play(-1, 3, 'mice', 0);
+  const d = play(-1, 3, 'catch', 0);
   assert.deepEqual([d.chatRank, d.chatGap, d.chatLead], [2, 1, 0], 'level, and the other one stands higher: one point more passes it');
   // the result reads them under the chat line, next to «🔁 Ещё раз»
   assert.equal(gapLine(a), 'ещё 201 — и 2-е');

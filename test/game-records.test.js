@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { openDb } from '../src/db.js';
 import { Game } from '../src/game.js';
 import { config, weekKey, DAY } from '../src/config.js';
-import { GAMES, g } from '../public/shared.js';
+import { GAMES, PLAY_GAMES, g } from '../public/shared.js';
 import { recordLine, recordSub, recordsCard, resultSheet, faceCache, fillAvatars } from '../public/games.js';
 
 const weeksAgo = (n) => weekKey(Date.now() - n * 7 * DAY);
@@ -41,17 +41,17 @@ test('a record is the best of all the weeks, not only of this one', () => {
   assert.deepEqual(r.top, [{ user_id: 1, name: 'Аня', best: 500 }, { user_id: 2, name: 'Боря', best: 400 }]);
   assert.deepEqual(r.me, { rank: 2, user_id: 2, name: 'Боря', best: 400 });
   assert.deepEqual(game.gameRecords(-1, 2).laser, { top: [], me: null }, 'nobody played it yet');
-  assert.deepEqual(Object.keys(game.gameRecords(-1, 2)).sort(), Object.keys(GAMES).sort());
+  assert.deepEqual(Object.keys(game.gameRecords(-1, 2)).sort(), Object.keys(PLAY_GAMES).sort(), 'no board for a retired game');
 });
 
 test('the first five, and my place when I am lower', () => {
   const { game, score } = home();
-  [900, 800, 700, 600, 500, 400, 300].forEach((pts, i) => score(-1, i + 1, 'mice', pts, weeksAgo(i % 3)));
-  const r = game.gameRecords(-1, 7).mice;
+  [900, 800, 700, 600, 500, 400, 300].forEach((pts, i) => score(-1, i + 1, 'match3', pts, weeksAgo(i % 3)));
+  const r = game.gameRecords(-1, 7).match3;
   assert.deepEqual(r.top.map((p) => [p.name, p.best]), [['Аня', 900], ['Боря', 800], ['Вика', 700], ['Гоша', 600], ['Даша', 500]]);
   assert.deepEqual(r.me, { rank: 7, user_id: 7, name: 'Жора', best: 300 });
-  assert.equal(game.gameRecords(-1, 3).mice.me.rank, 3, 'in the five: my place too');
-  assert.equal(game.gameRecords(-1, 99).mice.me, null, 'never played: no place');
+  assert.equal(game.gameRecords(-1, 3).match3.me.rank, 3, 'in the five: my place too');
+  assert.equal(game.gameRecords(-1, 99).match3.me, null, 'never played: no place');
 });
 
 test('another chat does not count; zero is no record', () => {
@@ -66,11 +66,11 @@ test('another chat does not count; zero is no record', () => {
 
 test('the same score: who reached it in an earlier week stands higher', () => {
   const { game, score } = home();
-  score(-1, 2, 'power', 300);
-  score(-1, 5, 'power', 300, weeksAgo(2));
-  score(-1, 5, 'power', 100);
-  score(-1, 4, 'power', 300);
-  assert.deepEqual(game.gameRecords(-1, 1).power.top.map((p) => p.user_id), [5, 2, 4]);
+  score(-1, 2, 'laser', 300);
+  score(-1, 5, 'laser', 300, weeksAgo(2));
+  score(-1, 5, 'laser', 100);
+  score(-1, 4, 'laser', 300);
+  assert.deepEqual(game.gameRecords(-1, 1).laser.top.map((p) => p.user_id), [5, 2, 4]);
 });
 
 test('a pair «на двоих»: only its two people', () => {
@@ -90,7 +90,7 @@ test('the tournament, a started and a finished game carry the records; a new rec
   const { game, score, play } = home();
   score(-1, 2, 'catch', 400, weeksAgo(2));
   const t = game.tournament(-1, 1);
-  assert.deepEqual(Object.keys(t.records).sort(), Object.keys(GAMES).sort());
+  assert.deepEqual(Object.keys(t.records).sort(), Object.keys(PLAY_GAMES).sort());
   assert.deepEqual(t.records.catch.top, [{ user_id: 2, name: 'Боря', best: 400 }]);
   assert.equal(t.records.catch.me, null);
   assert.deepEqual(game.startGame(-1, 1, 'catch').records.top, [{ user_id: 2, name: 'Боря', best: 400 }], 'the countdown has it');
@@ -105,7 +105,7 @@ test('the tournament, a started and a finished game carry the records; a new rec
   assert.equal(play(-1, 1, 'catch', 500).groupRecord, true, 'beating one\'s own record of the group is a new one too');
   assert.equal(play(-1, 2, 'catch', 100).records.me.best, 400, 'a worse game keeps the old best');
   assert.equal(play(-1, 4, 'laser', 50).groupRecord, true, 'the first record of a game');
-  assert.equal(play(-1, 5, 'mice', 0).groupRecord, false, 'zero is no record');
+  assert.equal(play(-1, 5, 'laser', 0).groupRecord, false, 'zero is no record');
   assert.equal(play(-2, 6, 'catch', 499).groupRecord, true, 'another chat has records of its own');
 });
 

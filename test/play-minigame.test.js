@@ -9,7 +9,7 @@ import { createIO } from '../src/bot.js';
 import { encodeChat, decodeChat } from '../src/telegram.js';
 import { stickerButtons } from '../src/life.js';
 import * as voice from '../src/voice.js';
-import { GAMES, WANTS, WANT_COINS, TRAITS, g } from '../public/shared.js';
+import { GAMES, PLAY_GAMES, WANTS, WANT_COINS, TRAITS, g } from '../public/shared.js';
 import { resultSheet, wantLine } from '../public/games.js';
 import { chatOfStart, tabOfStart, startHints, earlyChat } from '../public/boot-chat.js';
 
@@ -53,7 +53,7 @@ function play(game, chat, user, name, score, secs) {
   game.db.prepare('UPDATE game_sessions SET started_at = ? WHERE sid = ?').run(Date.now() - secs * 1000, sid);
   return game.finishGame(user, sid, score);
 }
-const enough = (name) => (GAMES[name].minSec || 10) + 1; // «Прыжок на шкаф» has no minimum time, its points are capped by perSec
+const enough = (name) => (GAMES[name].minSec || 10) + 1; // a game without minSec (the retired «Прыжок на шкаф») is capped by perSec
 
 test('the toy in the room and the button in the chat no longer answer the play «мяу»', () => {
   const { game, mk } = setup();
@@ -71,7 +71,7 @@ test('the toy in the room and the button in the chat no longer answer the play �
 test('a finished mini-game answers it, whichever game: the «мяу» rewards, the message edited', () => {
   const { game, edits, mk } = setup();
   mk();
-  for (const name of Object.keys(GAMES)) {
+  for (const name of Object.keys(PLAY_GAMES)) {
     const w = fresh(game, -1);
     const coins = game.getPet(-1).coins;
     const r = play(game, -1, 2, name, 120, enough(name));
@@ -89,25 +89,21 @@ test('a finished mini-game answers it, whichever game: the «мяу» rewards, t
   assert.equal(play(game, -1, 1, 'catch', 300, 31).want, undefined);
 });
 
-test('a quit at once does not answer: shorter than minSec, or no points in «Прыжок на шкаф»', () => {
+test('a quit at once does not answer: shorter than minSec', () => {
   const { game, mk } = setup();
   mk();
   const w = fresh(game, -1);
   let r = play(game, -1, 2, 'catch', 500, 3);
   assert.equal(r.score, 0, 'the anti-cheat as before');
   assert.deepEqual(r.want, { waits: true }, 'the sheet says the cat still waits');
-  r = play(game, -1, 2, 'memory', 400, GAMES.memory.minSec - 3);
+  r = play(game, -1, 2, 'laser', 400, GAMES.laser.minSec - 3);
   assert.deepEqual(r.want, { waits: true });
   assert.equal(game.openWant(-1).id, w.id);
   assert.deepEqual(game.openWant(-1).responders, []);
   r = play(game, -1, 2, 'catch', 0, GAMES.catch.minSec + 1);
   assert.equal(r.want.done, true, 'zero points, but the whole game was played');
 
-  fresh(game, -1);
-  r = play(game, -1, 1, 'power', 0, 20);
-  assert.deepEqual(r.want, { waits: true }, 'three misses, not one jump');
-  r = play(game, -1, 1, 'power', 35, 20);
-  assert.equal(r.want.done, true);
+  // «Прыжок на шкаф» (no minSec: played means points > 0) is retired, a new game of it does not start (test/retired-games.test.js)
 
   // the «мяу» time is out (the minute tick has not closed it yet): the game is just a game
   const late = fresh(game, -1);
@@ -119,12 +115,12 @@ test('other «мяу» are as they were: a game does not answer them, care and b
   const { game, mk } = setup();
   mk();
   fresh(game, -1, 'food');
-  assert.equal(play(game, -1, 2, 'mice', 300, 31).want, undefined);
+  assert.equal(play(game, -1, 2, 'match3', 300, GAMES.match3.minSec + 1).want, undefined);
   assert.equal(game.openWant(-1).kind, 'food');
   assert.equal(game.act(-1, 2, 'feed').want.done, true, 'feeding in the app answers it');
 
   const c = fresh(game, -1, 'cuddle');
-  play(game, -1, 1, 'mice', 300, 31);
+  play(game, -1, 1, 'catch', 300, 31);
   assert.deepEqual(game.openWant(-1).responders, []);
   assert.equal(game.respondWant(-1, 1, c.id).done, false);
   assert.equal(game.respondWant(-1, 2, c.id).done, false);

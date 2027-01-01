@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { GAMES, REWARDED_GAMES_PER_DAY, PAIR_PURRS, purrRule, g } from '../public/shared.js';
+import { GAMES, PLAY_GAMES, REWARDED_GAMES_PER_DAY, PAIR_PURRS, purrRule, g } from '../public/shared.js';
 import { catGames } from '../public/games.js';
 
 const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
@@ -18,9 +18,9 @@ test('the block: a tile per game in the order of «Игры», the short name un
   assert.match(h, /^<div class="card cat-games" id="catGames">/, 'other screens scroll to #catGames');
   assert.match(h, /<h3>🎮 Мини-игры<\/h3>/);
   const all = tiles(h);
-  assert.deepEqual(all.map((x) => x.k), Object.keys(GAMES));
-  assert.deepEqual(all.map((x) => x.short), ['В ряд', 'Рыбки', 'Лазер', 'Прыжок', 'Мыши', 'Память'], 'the names the owner took');
-  assert.deepEqual(all.map((x) => x.name), Object.values(GAMES).map((x) => x.name), 'the full name for a screen reader');
+  assert.deepEqual(all.map((x) => x.k), Object.keys(PLAY_GAMES), 'the retired games get no tile (test/retired-games.test.js)');
+  assert.deepEqual(all.map((x) => x.short), ['В ряд', 'Рыбки', 'Лазер'], 'the names the owner took');
+  assert.deepEqual(all.map((x) => x.name), Object.values(PLAY_GAMES).map((x) => x.name), 'the full name for a screen reader');
   for (const { k } of all) assert.match(h, new RegExp(`data-v="${k}" aria-label="[^"]+"><span class="game-tile" aria-hidden="true">${GAMES[k].emoji}</span>`));
 });
 
@@ -57,16 +57,16 @@ test('rewards over for today: the points still go to the tournament, the dots ar
     assert.equal(h.match(/<i class="on">/g), null);
     assert.equal(h.match(/<i[ >]/g).length, REWARDED_GAMES_PER_DAY);
     assert.match(h, /<span>награды завтра<\/span>/);
-    assert.equal(tiles(h).length, Object.keys(GAMES).length, 'every game can still be played');
+    assert.equal(tiles(h).length, Object.keys(PLAY_GAMES).length, 'every game can still be played');
   }
 });
 
 test('a game the cat is too young for gets no tile (all are open from the first day now, GAMES.day 0)', (t) => {
-  const was = GAMES.memory.day;
-  t.after(() => { GAMES.memory.day = was; });
-  GAMES.memory.day = 10;
-  assert.deepEqual(tiles(catGames(6, purrRule(false), { days: 9 })).map((x) => x.k), Object.keys(GAMES).filter((k) => k !== 'memory'));
-  assert.equal(tiles(catGames(6, purrRule(false), { days: 10 })).length, Object.keys(GAMES).length);
+  const was = GAMES.laser.day;
+  t.after(() => { GAMES.laser.day = was; });
+  GAMES.laser.day = 10;
+  assert.deepEqual(tiles(catGames(6, purrRule(false), { days: 9 })).map((x) => x.k), Object.keys(PLAY_GAMES).filter((k) => k !== 'laser'));
+  assert.equal(tiles(catGames(6, purrRule(false), { days: 10 })).length, Object.keys(PLAY_GAMES).length);
 });
 
 test('«Кошка»: the block right under the rings; my games left, the rule of a pair from the home', () => {
