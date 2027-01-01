@@ -28,6 +28,8 @@ const itemOf = (id) => (Object.hasOwn(ITEMS, id) ? ITEMS[id] : v3Item(id));
 /** A feed row about a wardrobe thing the client's ITEMS does not know gets its name, as the bot's message has it: «👓 Кругозор»
  *  (the model, no colour; the designer's idea 34). Old shop things keep the client's emoji. */
 const FEED_THINGS = new Set(['buy', 'stars', 'play']);
+const WORLD_TOP = 10; // «🌍 Лучшие во всех чатах»: how many people a game shows
+const WORLD_TTL = 5 * 60e3; // the board of all chats is rebuilt after a game ends, else at most this often
 const feedRow = (f) => {
   if (!FEED_THINGS.has(f.kind) || Object.hasOwn(ITEMS, f.detail)) return f;
   const item = v3Item(f.detail);
@@ -939,11 +941,44 @@ export class Game {
         gamesLeft: Math.max(0, REWARDED_GAMES_PER_DAY - this.usedToday(chatId, userId, 'game')),
         // the result sheet: the group's records with this game in them; above everyone's best of all time is a new one
         records: this.gameRecords(chatId, userId, [s.game])[s.game], groupRecord: score > groupBest,
+        world: (this._world = null, this.worldRecords(userId, [s.game])[s.game]), // everyone's, with this game in it
       };
     });
     // the cat's play «мяу» waits for a game: this one answers it. After the game's own transaction, as act() does with care
     const want = this.gameAnswersWant(home, userId, { played, rewarded: !!res.rewards });
     return want ? { ...res, want } : res;
+  }
+
+  /**
+   * Records of every chat and pair together (the owner, 2.01: «вне зависимости от чата… именно игрока, не кошечку»): a person's
+   * best in a game over all their homes and weeks, the first ten and the viewer's own place. Only the name and the points go
+   * out: no user ids or photos of people from other chats. The board is built once and kept until a game ends (finishGame).
+   * { [game]: { top: [{ name, best, me? }], me: { rank, best } | null, players } }
+   */
+  worldRecords(userId, games = Object.keys(PLAY_GAMES)) {
+    const board = this.worldBoard();
+    return Object.fromEntries(games.map((k) => {
+      const all = board[k] || [];
+      const at = all.findIndex((p) => p.user_id === userId);
+      return [k, {
+        top: all.slice(0, WORLD_TOP).map((p) => (p.user_id === userId ? { name: p.name, best: p.best, me: true } : { name: p.name, best: p.best })),
+        me: at >= 0 ? { rank: at + 1, best: all[at].best } : null,
+        players: all.length,
+      }];
+    }));
+  }
+
+  worldBoard() {
+    if (this._world && Date.now() - this._world.at < WORLD_TTL) return this._world.by;
+    const rows = this.db.prepare(`SELECT s.game, s.user_id, s.best,
+        (SELECT m.name FROM members m WHERE m.user_id = s.user_id ORDER BY m.last_seen DESC LIMIT 1) AS name FROM (
+        SELECT game, user_id, best, week, ROW_NUMBER() OVER (PARTITION BY game, user_id ORDER BY best DESC, week) AS rn
+        FROM game_scores WHERE best > 0) s
+      WHERE s.rn = 1 ORDER BY s.game, s.best DESC, s.week, s.user_id`).all();
+    const by = {};
+    for (const r of rows) (by[r.game] ||= []).push({ user_id: r.user_id, name: r.name || 'Игрок', best: r.best });
+    this._world = { at: Date.now(), by };
+    return by;
   }
 
   /**
@@ -1034,6 +1069,7 @@ export class Game {
       players: Object.values(byUser).sort((a, b) => Object.keys(GAMES).reduce((acc, k) => acc + b[k] - a[k], 0)),
       myBest: byUser[userId] || Object.fromEntries(Object.keys(GAMES).map((k) => [k, 0])),
       records: this.gameRecords(chatId, userId), // «👑 Аня 1240» under each game: the group's records of all time
+      world: this.worldRecords(userId), // «🌍 Лучшие во всех чатах»: people of every chat and pair
       lastWeek,
     };
   }
