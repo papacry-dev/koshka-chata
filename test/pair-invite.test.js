@@ -15,8 +15,9 @@ test('every state the server gives carries the links (the pair\'s invite, the ho
 });
 
 test('«💌 Позвать половинку» opens Telegram\'s chat picker, also when the state had no invite yet', () => {
-  const body = app.slice(app.indexOf('  sharePair: async () => {'), app.indexOf('  copyPair:'));
-  assert.match(body, /if \(!S\.state\.inviteLink && tg\) S\.state = await api\(`\/api\/state\?chat=\$\{S\.chat\}`\)/, 'asks for the link once more');
+  // 1.01: the tap no longer waits for the server (the picker opens only right after a tap, test/pair-invite-fast.test.js)
+  const body = app.slice(app.indexOf('  sharePair: () => {'), app.indexOf('  copyPair:'));
+  assert.match(body, /if \(!link\) \{\s*\/\/[^\n]*\n\s*if \(tg\) api\(`\/api\/state\?chat=\$\{S\.chat\}`\)\.then\(\(st\) => \{ S\.state = st; render\(\); \}\)/, 'asks for the link once more, for the next tap');
   assert.match(body, /tg\.shareMessage\(id/, 'Telegram 8.0+: the card through the chat picker');
   assert.match(body, /if \(tg\?\.openTelegramLink\) tg\.openTelegramLink\(url\)/, 'older apps: t.me/share/url, the chat picker too');
   assert.doesNotMatch(body, /openTelegramLink && S\.state\.inviteLink/, 'no window.open inside Telegram');
