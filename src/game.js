@@ -25,6 +25,14 @@ import { log } from './log.js';
 
 /** Old shop items, then the V3 wardrobe (its ids never clash with ITEMS). */
 const itemOf = (id) => (Object.hasOwn(ITEMS, id) ? ITEMS[id] : v3Item(id));
+/** A feed row about a wardrobe thing the client's ITEMS does not know gets its name, as the bot's message has it: «👓 Кругозор»
+ *  (the model, no colour; the designer's idea 34). Old shop things keep the client's emoji. */
+const FEED_THINGS = new Set(['buy', 'stars', 'play']);
+const feedRow = (f) => {
+  if (!FEED_THINGS.has(f.kind) || Object.hasOwn(ITEMS, f.detail)) return f;
+  const item = v3Item(f.detail);
+  return item ? { ...f, label: `${item.emoji} ${item.name.split(' · ')[0]}` } : f;
+};
 
 export { GameError };
 const BOX_CARD_HOURS = 2; // the opened box stays in the group with «🧶 Поиграть» (the owner, 27.12)
@@ -1309,7 +1317,7 @@ export class Game {
     const pet = this.getPet(chatId);
     const feed = this.db.prepare(`SELECT a.kind, a.detail, a.created_at, a.user_id, m.name FROM actions a
       LEFT JOIN members m ON m.chat_id = a.chat_id AND m.user_id = a.user_id
-      WHERE a.chat_id = ? ORDER BY a.id DESC LIMIT 15`).all(chatId);
+      WHERE a.chat_id = ? ORDER BY a.id DESC LIMIT 15`).all(chatId).map(feedRow);
     const memorial = this.db.prepare(`SELECT name, look, created_at, gone_at, stage FROM pets WHERE chat_id = ? AND status = 'gone' ORDER BY id DESC LIMIT 5`)
       .all(chatId).map((p) => ({ ...p, look: JSON.parse(p.look) }));
     const now = Date.now();
