@@ -246,6 +246,7 @@ const stateFor = (c, user) => ({ ...game.state(c, user.id), link: getBotUsername
 const routes = {
   'GET /api/me': async ({ user, startParam, q }) => ({
     user: { id: user.id, name: user.first_name },
+    admin: isAdmin(user.id), // the author (ADMIN_IDS): «🧪 Лаборатория» in «Игры» (public/lab.js)
     startChat: decodeChat(startParam),
     goPair: startParam === 'newpair',
     invite: (() => { const code = /^p([\w-]{4,20})$/.exec(startParam || '')?.[1] || (config.dev ? q.invite : null); return code ? game.invitePreview(code, user.id) && { code, ...game.invitePreview(code, user.id) } : null; })(),

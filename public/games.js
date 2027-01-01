@@ -93,11 +93,11 @@ export function comboVoice(n) {
  * beaten, 2 the big one with «вау» for a record of the group (the countdown's records, src/game.js gameRecords; nobody has
  * played here yet: mine is the first). No points, no fanfare: -1. Records unknown: no record is claimed.
  */
-export function fanfareTier(score, game, records) {
+export function fanfareTier(score, game, records, par = GAMES[game]?.par) {
   if (!(score > 0)) return -1;
   const top = records ? records.top?.[0]?.best || 0 : Infinity;
   if (score > top) return 2;
-  return score >= (GAMES[game]?.par ?? Infinity) || score > (records?.me?.best || Infinity) ? 1 : 0;
+  return score >= (par ?? Infinity) || score > (records?.me?.best || Infinity) ? 1 : 0;
 }
 
 export function runGame(name, opts) {
@@ -128,6 +128,7 @@ export function runGame(name, opts) {
   // the game's sounds (public/sfx.js knows the 🔊 switch), imported here: node tests import this file too. They load as the game
   // opens; one not in yet is skipped, not played late.
   let sfx = null;
+  if (opts.lab) GAME_SFX[name] = opts.lab.sfx || []; // a game of «🧪 Лаборатория» loads its sounds the same way (its id is its own)
   const sfxReady = import('./sfx.js').then((m) => { sfx = m; return m.preload([...GAME_SFX.shell, ...(GAME_SFX[name] || [])]); }).catch(() => {});
   const sound = (id, o) => { try { sfx?.play(id, { wait: false, ...o })?.catch?.(() => {}); } catch {} };
   /** A hit of a streak (comboVoice): `id` at the streak's note with its layers. o.chord 'self': the chord is of the hit's own
@@ -151,7 +152,7 @@ export function runGame(name, opts) {
   const fanfare = (score, delay = 0) => {
     if (fanfared) return;
     fanfared = true;
-    const tier = fanfareTier(score, name, opts.records);
+    const tier = fanfareTier(score, name, opts.records, opts.lab?.def?.par);
     if (tier < 0) return;
     sound(tier ? 'fanfare2' : 'fanfare', { vol: 0.85, delay, max: 1 });
     if (tier === 2) { sound('sparkle', { delay: delay + 0.45, vol: 0.7 }); sound('wow', { delay: delay + 0.55, vol: 0.75, max: 1 }); }
@@ -171,11 +172,13 @@ export function runGame(name, opts) {
   // countdown then start; the rules card stays for the whole 3-2-1, over it who holds the group's record (opts.records)
   let n = 3;
   center.classList.add('intro');
-  center.innerHTML = `<div class="countdown">${n}</div>${recordLine(opts.records)}${rulesCard(GAMES[name])}`;
+  center.innerHTML = `<div class="countdown">${n}</div>${recordLine(opts.records)}${rulesCard(opts.lab?.def || GAMES[name])}`;
   if (opts.avatar) fillAvatars(center, opts.avatar);
   const draw0 = { match3: match3Game, catch: catchGame, power: powerGame, laser: laserGame, mice: miceGame, memory: memoryGame }[name] || catchGame;
   const face = opts.pet ? makeFace(opts.pet) : null;
-  const game = draw0({ ctx, get W() { return W; }, get H() { return H; }, color: opts.color, face, hudL, hudR, finish, isStopped: () => stopped, canvas, sound, combo, clock, fanfare });
+  // a game of «🧪 Лаборатория» (public/lab.js) brings its own play(g), rules and sounds
+  const play = opts.lab?.play || draw0;
+  const game = play({ ctx, get W() { return W; }, get H() { return H; }, color: opts.color, face, hudL, hudR, finish, isStopped: () => stopped, canvas, sound, combo, clock, fanfare, kit });
   // the 3-2-1 waits for the cat's picture and the sounds, a moment at most each (faceReady, preload)
   Promise.all([faceReady(face), sfxReady]).then(() => {
     if (stopped) return;
@@ -1681,3 +1684,6 @@ export function bragText(r, name, title) {
   const place = r.chatRank > 0 && !last ? ` Мы на ${r.chatRank}-м месте ${ofLeague(r.chats, pairs)}.` : '';
   return `${def.emoji} ${r.score} ${points(r.score)} в игре «${def.name}»${title && !pairs ? ` за чат «${title}»` : ''}!${place} Побьёшь? 😏`;
 }
+
+/** What a game of «🧪 Лаборатория» (public/lab/<id>.js) draws with: the same pieces the games here use (g.kit). */
+export const kit = { drawFace, peekCat, roundRect, drawFloaters, sparkle, shade, floorBand, pawPrint, bakeM3, M3_FURS };
