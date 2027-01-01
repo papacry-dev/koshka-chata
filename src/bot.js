@@ -495,10 +495,14 @@ export async function verifyMembership(game, chatId, user) {
       return false;
     }
     // why a home did not open: «chat not found», «bot is not a member»
-    log.warn('member_check', { err: err.message });
-    // Telegram did not answer (no network, too many requests, its own trouble): someone the game knows in this home is let in,
-    // not told «Ты не участник» (1.01)
-    if (!err.code || err.code === 429 || err.code >= 500) return game.isMember(chatId, user.id) ? 'member' : false;
+    const known = game.isMember(chatId, user.id);
+    log.warn('member_check', { err: err.message, supergroup: String(chatId).startsWith('-100'), known });
+    // Telegram did not answer (no network, too many requests, its own trouble), or could not look the person up in this chat
+    // (PARTICIPANT_ID_INVALID and the like: its server does not know them at the moment; someone who left comes as status
+    // «left», above): someone the game knows in this home is let in, not told «Ты не участник» (1.01: a player's two cats
+    // both «не открывается» with PARTICIPANT_ID_INVALID)
+    const unknown = /PARTICIPANT_ID_INVALID|USER_ID_INVALID|user not found/i.test(err.message);
+    if (!err.code || err.code === 429 || err.code >= 500 || unknown) return known ? 'member' : false;
     return false;
   }
 }
