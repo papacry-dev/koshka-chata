@@ -5,7 +5,7 @@ import { openDb } from './src/db.js';
 import { Game, GameError } from './src/game.js';
 import { fail } from './src/util.js';
 import { validateInitData, decodeChat, getBotUsername, appLink, inviteLink, boxLink } from './src/telegram.js';
-import { createIO, startBot, verifyMembership, checkGroupAdmin, isAdminStatus } from './src/bot.js';
+import { createIO, startBot, verifyMembership, memberOf, checkGroupAdmin, isAdminStatus } from './src/bot.js';
 import { tg } from './src/telegram.js';
 import { log, captureConsole } from './src/log.js';
 import { createTelemetry } from './src/telemetry.js';
@@ -128,9 +128,11 @@ function rateLimited(userId) {
 
 const verified = new Map(); // `${chat}:${user}` -> expires
 async function requireChat(chatIdRaw, user) {
-  const chatId = Number(chatIdRaw);
+  let chatId = Number(chatIdRaw);
   if (!Number.isSafeInteger(chatId) || chatId >= 0) throw new GameError('Не выбран чат');
-  const key = `${chatId}:${user.id}`;
+  // a group that became a supergroup: its old buttons name the old id, the home answers under the new one (app.js loadState)
+  chatId = game.movedTo(chatId) ?? chatId;
+  let key = `${chatId}:${user.id}`;
   if ((verified.get(key) || 0) > Date.now()) return chatId;
   let ok = false;
   if (game.isPair(chatId)) {
@@ -142,9 +144,10 @@ async function requireChat(chatIdRaw, user) {
     // DEV without a bot: everyone may try the admin's settings, unless POST /api/dev/admin took them away
     if (!game.admins.has(key)) game.rememberGroupAdmin(chatId, user.id, true);
   } else {
-    const status = await verifyMembership(game, chatId, user);
-    ok = !!status;
-    game.rememberGroupAdmin(chatId, user.id, isAdminStatus(status)); // the chip «how often the cat writes» (state.freq)
+    const r = await memberOf(game, chatId, user);
+    if (r.chatId !== chatId) { chatId = r.chatId; key = `${chatId}:${user.id}`; }
+    ok = !!r.status;
+    game.rememberGroupAdmin(chatId, user.id, isAdminStatus(r.status)); // the chip «how often the cat writes» (state.freq)
   }
   if (!ok) throw new GameError('Ты не участник этого чата (или бота там нет)');
   game.touchMember(chatId, user);

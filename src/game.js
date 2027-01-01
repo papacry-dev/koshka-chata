@@ -132,6 +132,7 @@ export class Game {
   getChat(chatId) { return this.db.prepare('SELECT * FROM chats WHERE chat_id = ?').get(chatId); }
   /** Group upgraded to supergroup: Telegram gives it a new id. */
   migrateChat(oldId, newId) {
+    this.noteMove(oldId, newId);
     tx(this.db, () => {
       if (this.getChat(newId)) this.db.prepare('DELETE FROM chats WHERE chat_id = ?').run(newId);
       for (const t of ['chats', 'members', 'pets', 'actions', 'game_sessions', 'game_scores', 'week_results', 'fair_entries', 'fair_results', 'wants', 'purchases', 'clicker_users', 'gifts']) {
@@ -141,6 +142,11 @@ export class Game {
       this.db.prepare('DELETE FROM posts WHERE chat_id = ?').run(oldId);
     });
   }
+
+  /** Old buttons in a group that became a supergroup still name its old id (the pinned post, a «мяу»): where the home is now.
+   *  Kept while the server runs; after a restart Telegram tells again (verifyMembership). */
+  noteMove(oldId, newId) { (this.moves ||= new Map()).set(oldId, newId); }
+  movedTo(chatId) { return this.moves?.get(chatId); }
 
   setBotActive(chatId, active) { this.db.prepare('UPDATE chats SET bot_active = ? WHERE chat_id = ?').run(active ? 1 : 0, chatId); }
 

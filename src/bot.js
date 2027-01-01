@@ -486,10 +486,31 @@ export async function verifyMembership(game, chatId, user) {
     }
     return m.status;
   } catch (err) {
-    // why a home did not open: «chat not found», «bot is not a member», «group chat was upgraded to a supergroup chat»
+    // the group became a supergroup (an admin changed a setting): the home moves there if the bot missed the news, an old button
+    // is sent on (memberOf). The cat stays where it is if the new id already has one
+    const to = err.parameters?.migrate_to_chat_id;
+    if (to) {
+      if (game.getChat(chatId) && !game.getPet(to)) game.migrateChat(chatId, to); else game.noteMove(chatId, to);
+      log.info('member_check', { moved: true });
+      return false;
+    }
+    // why a home did not open: «chat not found», «bot is not a member»
     log.warn('member_check', { err: err.message });
+    // Telegram did not answer (no network, too many requests, its own trouble): someone the game knows in this home is let in,
+    // not told «Ты не участник» (1.01)
+    if (!err.code || err.code === 429 || err.code >= 500) return game.isMember(chatId, user.id) ? 'member' : false;
     return false;
   }
+}
+
+/** verifyMembership for a home opened by id: an id known to have moved is asked under its new one, and so is an old id Telegram
+ *  says moved. Returns { chatId, status }: the id the home lives under, the status or false. */
+export async function memberOf(game, chatId, user) {
+  let id = game.movedTo(chatId) ?? chatId;
+  let status = await verifyMembership(game, id, user);
+  const to = !status && game.movedTo(id);
+  if (to) { id = to; status = await verifyMembership(game, id, user); }
+  return { chatId: id, status };
 }
 
 /** Is the person an admin of the group right now? Asks Telegram every time. DEV without a bot: everyone is. */
