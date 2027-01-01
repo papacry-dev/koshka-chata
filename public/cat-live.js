@@ -715,7 +715,8 @@ function draw(cat, weight, motion, set) {
 
 /**
  * Where the head is in a pose, in the units of catSVG's viewBox (x to the right, y down, the paws at 0):
- * the centre of the face and its radius. The room puts hearts, notes and drops around it.
+ * the centre of the face, its radius and the tilt in degrees (the hat, glasses and collar turn with it).
+ * The room puts hearts, notes and drops around it; the fitting room comes close to a thing on it.
  */
 export function headAnchor(pet, state = poseFor(pet)) {
   const cat = model(pet);
@@ -723,9 +724,9 @@ export function headAnchor(pet, state = poseFor(pet)) {
   draw(cat, weights(POSES.includes(state) ? state : 'idle'), {}, (key, name, value) => {
     if (key === 'head' && name === 'transform') head = value;
   });
-  const [x, y, , s] = head.match(/-?\d+(?:\.\d+)?/g).map(Number);
+  const [x, y, a, s] = head.match(/-?\d+(?:\.\d+)?/g).map(Number);
   const k = gearScale(cat);
-  return { x: number(x * k), y: number(y * k), r: number(100 * s * k) };
+  return { x: number(x * k), y: number(y * k), r: number(100 * s * k), a: number(a) };
 }
 
 // Pass a distinct prefix for each simultaneous instance (e.g. the preview grid).

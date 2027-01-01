@@ -2,12 +2,12 @@
    the game passes in (`actions`): this module itself never calls payment, inventory or bot APIs.
    Messages («Куплено», payment errors) go to the game's toast, `actions.toast`.
    What does not need the DOM (tabs, a card's word, poses, trying on, the bottom) is in ./fitting.js. */
-import { mountCat, catSVG } from '../cat-live.js';
+import { mountCat, catSVG, headAnchor, EMOTIONS } from '../cat-live.js';
 import { visibleGear, thumbnail } from './render.js';
 import { choices } from './preview-data.js';
 import { LOOKS } from './looks.js';
 import { ITEMS, rewardLevel } from '../shared.js';
-import { fittingTabs, cardTag, nextPose, poseName, rewardNote, tryOn, bottomOf, basketTotals, buyAllLabel, ATELIER_CHOICES } from './fitting.js';
+import { SECTIONS, fittingTabs, tabOf, openTab, cardTag, nextPose, poseName, rewardNote, tryOn, swapOf, zoomView, bottomOf, basketTotals, buyAllLabel, ATELIER_CHOICES } from './fitting.js';
 
 // Price pictures instead of «мон.» and a black «★»: a gold coin and a Telegram-style gold star.
 const COIN='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="17" r="14" fill="#c8811c"/><circle cx="16" cy="15" r="14" fill="#ffc83a"/><circle cx="16" cy="15" r="10.5" fill="#ffdc6a" stroke="#e39b22" stroke-width="2"/><path d="M11 12.5c0-2 2.3-3.4 5-3.4s5 1.4 5 3.4" fill="none" stroke="#fff3b8" stroke-width="2.2" stroke-linecap="round"/><path d="M16 10.5v9" stroke="#d48a1d" stroke-width="2.6" stroke-linecap="round"/></svg>');
@@ -45,6 +45,8 @@ export function mountWardrobePreview(target,own,close,actions={}){
   '.coins{background:#fff3c4;color:#8a6100;padding:6px 12px;border-radius:99px;font-weight:800;font-size:15px;white-space:nowrap;box-shadow:0 2px 0 #f2d77c}'+
   '.look{width:100%;margin:6px 0 0;flex:0 0 auto}'+
   '.hero{flex:0 0 auto;height:clamp(110px,22vh,180px);position:relative;text-align:center;background:linear-gradient(160deg,#fff6e1,#ffeef5);border-radius:18px;margin:6px 0;overflow:hidden}.hero svg{height:100%;width:100%}.hero img{position:absolute;left:63%;bottom:6%;height:31%}'+
+  // close to a hat, glasses, a collar or a pendant (idea 31): the stage with the cat is scaled, a tap shows the whole cat and back
+  '.stage{position:absolute;inset:0;transform-origin:0 0;transition:transform .35s ease}.hero.zoom{cursor:zoom-in}.hero.zoom.near{cursor:zoom-out}@media (prefers-reduced-motion:reduce){.stage{transition:none}}'+
   // the pose: one small chip in the corner, the finger gets 48 px (::before), the cat is not covered
   '.pose{position:absolute;right:8px;top:8px;min-height:36px;padding:4px 10px;border-radius:18px;font-size:12px;background:#ffffffd9;box-shadow:0 2px 0 #e5d8c8}.pose::before{content:"";position:absolute;inset:-6px}'+
   '.only{position:absolute;left:8px;bottom:8px;padding:3px 8px;border-radius:10px;background:#ffffffc7;color:#8d8fa3;font-size:11px;font-weight:800;pointer-events:none}'+
@@ -52,16 +54,19 @@ export function mountWardrobePreview(target,own,close,actions={}){
   '.tab{flex:0 0 auto;position:relative;min-height:46px;min-width:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:2px 8px;font-size:11px;color:#6b6d82;box-shadow:0 3px 0 #efe3d4;white-space:nowrap;line-height:1.15}'+
   '.tab .em{font-size:19px;line-height:1.1}.tab[aria-pressed=true]{color:#c2185b;box-shadow:0 3px 0 #ffc2d8}'+
   '.tab i{position:absolute;top:3px;right:4px;width:8px;height:8px;border-radius:50%;background:#ff4d8d}'+
-  '.tab small{position:absolute;top:2px;right:2px;font-size:9px;font-weight:800;color:#fff;background:#b9bccb;border-radius:6px;padding:0 4px;line-height:13px}'+
+  '.tab small{position:absolute;left:50%;top:calc(100% - 4px);transform:translateX(-50%);font-size:9px;font-weight:800;color:#fff;background:#b9bccb;border-radius:6px;padding:0 5px;line-height:10px;box-shadow:0 0 0 1.5px #fff}'+
   // three cards in a row at 320 px; a card grows with its name (two lines at most), the word under it always stays inside;
   // rows take the tallest card and the name never shrinks, else the second word is cut (PR #45)
   '.grid{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(86px,1fr));grid-auto-rows:max-content;align-content:start;gap:6px;overflow-y:auto;padding:2px 2px 8px;overscroll-behavior:contain}'+
   '.card{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:2px;min-height:98px;height:auto;padding:5px 4px 7px;font-size:12px;border-radius:16px;overflow:hidden}.card img{width:64px;height:46px;object-fit:contain;flex:none}.card>b{flex:none;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.15;padding-top:2px;text-align:center;hyphens:auto;overflow-wrap:normal}.card>span{margin-top:auto}'+
   '.tag{font-size:12px;font-weight:900;padding:1px 8px;border-radius:9px;white-space:nowrap}.tag.gift{color:#b02a5b;background:#fff0d6;padding:1px 5px}.tag.on{color:#c2185b;background:#ffe3ee}.tag.my{color:#1f8a57;background:#e7f8ef}.tag.cart{color:#8a5a00;background:#fff3c4}.tag.soon{color:#9a9cb0;background:#f3f1ee}'+
   '.empty{grid-column:1/-1;text-align:center;color:#8d8fa3;font-size:12px;margin-top:12px}'+
+  '.sub{grid-column:1/-1;margin:2px 2px -2px;font-size:12px;font-weight:900;color:#6b6d82}'+
+  '.card.set{min-height:0;padding:4px 4px 7px}.card.set>img{width:100%;height:86px;object-fit:cover;object-position:50% 30%;border-radius:12px;background:linear-gradient(160deg,#fff6e1,#ffeef5)}'+
   // the bottom panel: the picked thing (its colours, the name once, one row of buttons) or the basket
   '.deal{flex:0 0 auto;margin-top:6px;background:#fff;border:2px solid #f0e6da;border-radius:18px;padding:8px 10px;box-shadow:0 -6px 16px rgba(120,70,30,.08);font-size:13px}'+
   '.deal>b{display:block;font-size:15px;font-weight:900;line-height:1.25}.deal .was{color:#8d8fa3;font-size:12px;font-weight:700;margin-top:2px}.deal .lack{color:#bc2459;font-size:12px;font-weight:800;margin-top:2px}'+
+  '.deal .swap{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:6px;color:#8d8fa3;font-size:12px;font-weight:800}.swap img,.swap .old{width:34px;height:30px;padding:2px;border-radius:9px;background:#f6f1ea;opacity:.75}.swap img{object-fit:contain}.swap .old{display:inline-flex;align-items:center;justify-content:center;font-size:17px}@media (max-width:340px){.swap img,.swap .old{width:30px;height:28px}}'+
   '.deal .row{display:flex;gap:6px;margin-top:8px}.deal .row button{min-height:44px;padding:6px;font-size:14px;line-height:1.15;text-wrap:balance}.deal .row>:first-child{flex:1 1 auto}'+
   '.deal .row .buy{flex:1 1 auto;font-size:15px}.deal .row .tryall{flex:none;width:min-content}.deal .row .add{flex:0 0 52px;position:relative;padding:6px;font-size:15px}.deal .row .x{flex:0 0 44px;padding:0;margin-left:auto;font-size:16px}'+
   '.deal .head{display:flex;align-items:center;gap:8px}.deal .head b{flex:1;min-width:0;font-size:15px;font-weight:900}.deal .head .x{flex:0 0 44px;min-height:44px;padding:0;font-size:16px}.deal .buy .sum{white-space:nowrap}'+
@@ -70,13 +75,15 @@ export function mountWardrobePreview(target,own,close,actions={}){
   '.cartlist{list-style:none;margin:6px 0 0;padding:0;max-height:22vh;overflow-y:auto}.cartlist li{display:flex;align-items:center;gap:6px;padding:3px 0;border-bottom:1px dashed #f0e6da}.cartlist li span:first-child{flex:1}.cartlist button{padding:2px 8px;box-shadow:none}'+
   '.cartbar{flex:0 0 auto;display:flex;align-items:center;gap:8px;margin-top:6px;padding:6px 6px 6px 12px;border-radius:16px;background:#fff3c4;font-weight:800}.cartbar .sum{flex:1;display:flex;gap:8px;align-items:center}.cartbar button{min-height:44px}'+
   '.price{display:inline-flex;align-items:center;gap:3px;vertical-align:middle;font-weight:800}.price img{width:1.15em;height:1.15em;display:block}.card .price{font-size:12px;color:#62526d}';
- let eq={...pet.equipped},under=null,section='winter',picked=null,toy=null,pose='idle'; // opens on the New Year sets
+ let eq={...pet.equipped},under=null,section=SECTIONS[0].id,picked=null,toy=null,pose='idle'; // opens on the sets, the New Year first
+ let near=true; // a small thing picked: the picture comes close to it; a tap on the picture shows the whole cat and back
  const top=add('div','','top'),quit=add('button','Готово','close'),coins=add('span','','coins');
  top.append(add('b','Примерка'),coins,quit);
- const hero=add('div','','hero'),actor=add('div'),poseChip=add('button','','pose');
+ const hero=add('div','','hero'),stage=add('div','','stage'),actor=add('div'),poseChip=add('button','','pose'),only=add('div','👁 видно только вам','only');
  actor.style.cssText='position:absolute;inset:0;touch-action:pan-y';
  poseChip.title='Сменить позу';
- hero.append(actor,poseChip,add('div','👁 видно только вам','only'));
+ stage.append(actor); // the cat and a toy by her paws: the stage comes close to a small thing, the chips stay where they are
+ hero.append(stage,poseChip,only);
  const tabs=add('div','','tabs'),grid=add('div','','grid'),deal=add('div','','deal'),cartbar=add('div','','cartbar'),look=add('select','','look');
  tabs.setAttribute('aria-label','Разделы');
  deal.setAttribute('aria-live','polite');deal.hidden=true;cartbar.hidden=true;
@@ -113,6 +120,8 @@ export function mountWardrobePreview(target,own,close,actions={}){
  const live=mountCat(actor,{...shown(),sleeping:false,emotion:null,equipped:eq},{prefix:'try'+serial,onStroke(){},onError(){say('Поза недоступна. Попробуйте ещё раз.')}});
  const pause=()=>live.pause(document.hidden)
  document.addEventListener('visibilitychange',pause)
+ const resized=typeof ResizeObserver==='function'?new ResizeObserver(()=>frame()):null; // the frame is counted in px
+ resized?.observe(hero);
  let stopped=false;
  let surprisedUntil=0,surpriseTimer; // a thing has just gone on: wide eyes for a moment
  function dispose(){
@@ -120,6 +129,7 @@ export function mountWardrobePreview(target,own,close,actions={}){
   stopped=true
   clearTimeout(surpriseTimer)
   document.removeEventListener('visibilitychange',pause)
+  resized?.disconnect()
   live.destroy()
   root.replaceChildren()
  }
@@ -131,14 +141,26 @@ export function mountWardrobePreview(target,own,close,actions={}){
    const emotion=pose!=='sleep'&&Date.now()<surprisedUntil?'surprised':null;
    live.update({...shown(),sleeping:pose==='sleep',emotion:null,equipped:eq},pose,emotion)
    poseChip.textContent='🐾 '+poseName(pose);
+   frame(EMOTIONS[emotion]?.base||pose);
  }
  poseChip.onclick=()=>{pose=nextPose(pose);move()}; // through all 8 poses
+ // Close to a hat, glasses, a collar or a pendant, the face in the frame (fitting.js zoomView); the whole cat for the rest.
+ let drawn='idle';
+ function frame(state=drawn){
+   if(stopped)return;
+   drawn=state;
+   const chip={left:only.offsetLeft,top:only.offsetTop,right:only.offsetLeft+only.offsetWidth,bottom:only.offsetTop+only.offsetHeight};
+   const z=picked?zoomView(picked.slot,headAnchor({...shown(),equipped:eq},state),{width:hero.clientWidth,height:hero.clientHeight,avoid:chip}):null;
+   hero.classList.toggle('zoom',!!z);hero.classList.toggle('near',!!z&&near);
+   stage.style.transform=z&&near?'translate('+z.x+'px,'+z.y+'px) scale('+z.k+')':'';
+ }
+ hero.onclick=e=>{if(!hero.classList.contains('zoom')||e.target.closest('.pose'))return;near=!near;frame()};
  function paint(){
    move()
-   hero.querySelector(':scope>img')?.remove()
-   if(toy){const t=image(toy);t.loading='eager';t.alt=toy.name;hero.append(t)}
+   stage.querySelector(':scope>img')?.remove()
+   if(toy){const t=image(toy);t.loading='eager';t.alt=toy.name;stage.append(t)}
    coins.textContent='🪙 '+pet.coins;
-   for(const b of grid.children)b.setAttribute('aria-pressed',String(b.dataset.id?b.dataset.id===picked?.id:b.dataset.model===picked?.model));
+   for(const b of grid.querySelectorAll('.card'))b.setAttribute('aria-pressed',String(b.dataset.id?b.dataset.id===picked?.id:b.dataset.model===picked?.model));
    offer();
  }
  // What the buyer sees before confirming: the try-on on the cat, price, currency, what it hides or replaces.
@@ -214,18 +236,16 @@ export function mountWardrobePreview(target,own,close,actions={}){
      b.setAttribute('aria-pressed',String(v.id===x.id));b.append(image(v));
      b.onclick=()=>choose(v);colors.append(b);
    }
-   const worn=pet.equipped?.[x.slot]===x.id;
+   const worn=pet.equipped?.[x.slot]===x.id,swap=swapOf(x,pet.equipped||{});
    // another colour of the same thing is named in full, another thing by its model: «вместо «Ромашковый луг»»
    const nameOf=id=>{const c=byId(id);return c?(c.model===x.model?c.name:c.name.split(' · ')[0]):ITEMS[id]?.name||'другая вещь'};
-   const replaced=pet.equipped?.[x.slot]&&!worn?nameOf(pet.equipped[x.slot]):null;
-   const hidden=Object.keys(pet.equipped||{}).filter(k=>visibleGear({...pet.equipped,[x.slot]:x.id})[k]===undefined&&k!==x.slot)
-     .map(k=>nameOf(pet.equipped[k]));
    const blocked=visibleGear({...pet.equipped,[x.slot]:x.id})[x.slot]!==x.id;
    const art=x.atelier||thumbnail(x.id);
    if(x.atelier)deal.append(add('b',x.name),add('div',x.parts.join(' · '),'was')); // one set, no colours: what is in it
    else deal.append(colors,add('b',x.name));
-   if(replaced)deal.append(add('div','вместо «'+replaced+'»','was'));
-   if(hidden.length)deal.append(add('div','Скроет под костюмом: '+hidden.join(', '),'was'));
+   // a costume or a set: one row «вместо [👕] · скроет [🎩][👓][🎒]» with the cat's own things; another thing: «вместо «…»»
+   if(x.atelier||x.section==='costumes'){if(swap.instead||swap.hides.length)deal.append(swapRow(swap,nameOf))}
+   else if(swap.instead)deal.append(add('div','вместо «'+nameOf(swap.instead)+'»','was'));
    if(owned){
      const b=add('button',worn?'Снять':'Надеть',worn?'':'buy');
      b.disabled=!worn&&blocked;
@@ -251,6 +271,19 @@ export function mountWardrobePreview(target,own,close,actions={}){
    }
    row.append(undo);deal.append(row);
  }
+ // a thing of the cat as a small picture: a V3 thing or a set as the fitting room draws it, a thing of the old shop by its emoji
+ function mini(id,name){
+   const c=byId(id);
+   if(c){const i=image(c);i.alt=i.title=name;return i}
+   const o=add('span',ITEMS[id]?.emoji||'🎁','old');o.title=name;o.setAttribute('role','img');o.setAttribute('aria-label',name);return o;
+ }
+ function swapRow({instead,hides},nameOf){
+   const row=add('div','','swap');
+   if(instead)row.append('вместо',mini(instead,nameOf(instead)));
+   if(instead&&hides.length)row.append(add('span','·','dot'));
+   if(hides.length)row.append('скроет',...hides.map(id=>mini(id,nameOf(id))));
+   return row;
+ }
  async function run(fn,done,wornNow=false){
    try{
      const next=await fn();
@@ -262,16 +295,17 @@ export function mountWardrobePreview(target,own,close,actions={}){
    }catch(e){if(!stopped){say(e?.message||'Не получилось');offer()}}
  }
  function choose(x){
-   const next=tryOn({eq,under,toy,picked,showCart},x);
+   const next=tryOn({eq,under,toy,picked,showCart},x,preset?{}:pet.equipped||{}); // the panel names what a costume hides: no toast
    ({eq,under,toy,picked,showCart}=next);
    say(next.note);paint();
  }
  // The cards of the open tab: a section shows a card per model (the colour picked, worn, in the basket or bought first);
- // «Моё» shows every bought thing of every section.
+ // «Моё» shows every bought thing of every section; «✨ Наборы» its groups in order, the New Year first.
  function cards(){
    if(section==='mine')return data.filter(has).map(x=>({x,ids:[x.id],one:true}));
-   const on=Object.values(pet.equipped||{}),families=new Map();
-   for(const x of data)if(x.section===section){if(!families.has(x.model))families.set(x.model,[]);families.get(x.model).push(x)}
+   const on=Object.values(pet.equipped||{}),families=new Map(),groups=SECTIONS.find(s=>s.id===section)?.groups||[];
+   const rank=x=>groups.findIndex(g=>g.id===x.section);
+   for(const x of data.filter(x=>tabOf(x.section)===section).sort((a,b)=>rank(a)-rank(b))){if(!families.has(x.model))families.set(x.model,[]);families.get(x.model).push(x)}
    return [...families.values()].map(options=>({ids:options.map(r=>r.id),
      x:options.find(r=>r.id===picked?.id)||options.find(r=>on.includes(r.id))||options.find(r=>cart.includes(r.id))||options.find(has)||options[0]}));
  }
@@ -296,11 +330,14 @@ export function mountWardrobePreview(target,own,close,actions={}){
  }
  function list(){ // the grid keeps its scroll: after «Купить» the card is where it was, now «на ней»
    const tabList=fittingTabs(data,{has,equipped:pet.equipped}),y=grid.scrollTop;
-   if(!tabList.some(t=>t.id===section))section='winter';
+   section=openTab(section,tabList);
    grid.replaceChildren();
-   const gender=pet.gender,on=Object.values(pet.equipped||{});
+   const gender=pet.gender,on=Object.values(pet.equipped||{}),groups=SECTIONS.find(s=>s.id===section)?.groups;
+   let group=null;
    for(const {x,ids,one} of cards()){
-     const b=add('button','','card');
+     // «✨ Наборы»: a caption over each group, the cat in the set drawn big
+     if(groups&&x.section!==group){group=x.section;const g=groups.find(g=>g.id===group);if(g)grid.append(add('div',g.emoji+' '+g.name,'sub'))}
+     const b=add('button','',groups&&x.atelier?'card set':'card');
      b.dataset.model=x.model;if(one)b.dataset.id=x.id;
      const tag=cardTag(ids,{on,cart,gender,mine:id=>has(byId(id)),toy:x.slot==='toy',gift:!!x.gift});
      b.append(image(x),add('b',x.name.split(' · ')[0]),tag?add('span',tag.text,'tag '+tag.kind):priceOf(x));

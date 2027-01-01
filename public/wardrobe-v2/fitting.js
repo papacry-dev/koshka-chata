@@ -12,10 +12,13 @@ export const ATELIER_CHOICES = atelierItems.map((x) => ({
 }));
 
 /** The catalogue's sections as a row of tabs, like the shop's: an emoji and a short word (ids as in preview-data.js).
- *  The New Year sets come first: the fitting room opens on them. */
+ *  The sets come first, the fitting room opens on them: one tab with a group per section of atelier.js, the New Year
+ *  first (designer round 10, idea 31: two tabs took the width of five). */
 export const SECTIONS = [
-  { id: 'winter', emoji: '🎄', name: 'Новый год' },
-  { id: 'jewels', emoji: '💎', name: 'Драгоценная коллекция' },
+  { id: 'sets', emoji: '✨', name: 'Наборы', groups: [
+    { id: 'winter', emoji: '🎄', name: 'Новый год' },
+    { id: 'jewels', emoji: '💎', name: 'Драгоценная коллекция' },
+  ] },
   { id: 'hats', emoji: '🎩', name: 'Шапки' },
   { id: 'clothes', emoji: '👕', name: 'Одежда' },
   { id: 'costumes', emoji: '🎭', name: 'Костюмы' },
@@ -27,11 +30,21 @@ export const SECTIONS = [
   { id: 'toys', emoji: '🧸', name: 'Игрушки', soon: true }, // not sold yet
 ];
 
+const groupTab = new Map(SECTIONS.flatMap((s) => (s.groups || []).map((g) => [g.id, s.id])));
+/** The tab of a section, or of a tab's key from before idea 31 («winter», «jewels»): both are groups of «✨ Наборы» now. */
+export const tabOf = (key) => groupTab.get(key) ?? key;
+
+/** The tab to open for a key (a section, an old tab's key, or nothing): the sets when there is no such tab. */
+export function openTab(key, tabs) {
+  const id = tabOf(key);
+  return tabs.some((t) => t.id === id) ? id : SECTIONS[0].id;
+}
+
 /** «✓ Моё N» first when something is bought (every section at once), then the sections; a dot where a thing is on the cat. */
 export function fittingTabs(catalog, { has, equipped = {} }) {
   const mine = catalog.filter(has).length;
   const sectionOf = new Map(catalog.map((x) => [x.id, x.section]));
-  const worn = new Set(Object.values(equipped).map((id) => sectionOf.get(id)));
+  const worn = new Set(Object.values(equipped).map((id) => tabOf(sectionOf.get(id))));
   return [
     ...(mine ? [{ id: 'mine', emoji: '✓', name: 'Моё', count: mine }] : []),
     ...SECTIONS.map((s) => ({ ...s, dot: worn.has(s.id) })),
@@ -58,15 +71,30 @@ export const poseName = (pose) => (FIT_POSES[poseAt(pose)] || FIT_POSES[0])[1];
 export const rewardNote = (level, gender) => g(gender, `🏆 Награда за ${level}-й уровень тапов, не продаётся. Тапайте {кота|кошку} всем чатом!`);
 
 const hiddenSlots = (eq) => { const shown = visibleGear(eq); return Object.keys(eq).filter((slot) => !shown[slot]); };
+// a costume or an atelier set goes over the whole cat: it may hide the other things
+const suit = (id) => String(id || '').startsWith('costumes_') || !!atelierItem(id);
+const SLOT_ORDER = ['head', 'face', 'neck', 'chest', 'back', 'leash'];
+
+/** What the panel of x says about the things the cat really wears (`worn`, slot → id): the one x takes the place of,
+ *  and, for a costume or a set, the ones it hides, from the head down. shop.js draws them as small pictures. */
+export function swapOf(x, worn = {}) {
+  const instead = x.slot !== 'toy' && worn[x.slot] && worn[x.slot] !== x.id ? worn[x.slot] : null;
+  if (!suit(x.id)) return { instead, hides: [] }; // a hat or a collar hides nothing itself
+  const shown = visibleGear({ ...worn, [x.slot]: x.id });
+  const order = (slot) => (SLOT_ORDER.includes(slot) ? SLOT_ORDER.indexOf(slot) : SLOT_ORDER.length);
+  const hides = Object.keys(worn).filter((slot) => slot !== x.slot && shown[slot] === undefined)
+    .sort((a, b) => order(a) - order(b)).map((slot) => worn[slot]);
+  return { instead, hides };
+}
 
 /** Trying a thing on, nothing bought. view: { eq, under, toy, picked, showCart }; under is the shirt a tried costume
  *  hides, it comes back when the costume comes off. Picking closes the open basket, so the thing's panel shows.
+ *  worn: what the cat really wears; when the panel already names the things a costume hides (swapOf), the toast is quiet.
  *  Returns a new view and `note`, a word for the toast ('' if none). */
-export function tryOn(view, x) {
+export function tryOn(view, x, worn = {}) {
   if (x.slot === 'toy') return { ...view, toy: x, picked: x, showCart: false, note: '' };
   let { eq, under } = view, note = '';
   // a costume or an atelier set goes over the shirt: the shirt is remembered and comes back when it comes off
-  const suit = (id) => String(id || '').startsWith('costumes_') || !!atelierItem(id);
   if (x.slot === 'body' && (x.section === 'costumes' || x.atelier) && !suit(eq.body)) under = eq.body ?? null;
   if (x.slot === 'body' && x.section === 'clothes') under = null;
   const next = { ...eq, [x.slot]: x.id };
@@ -76,8 +104,49 @@ export function tryOn(view, x) {
     note = 'Костюм снят на время примерки.';
   }
   const before = hiddenSlots(eq);
-  if (hiddenSlots(next).some((slot) => !before.includes(slot))) note = 'Костюм временно закрывает часть аксессуаров.';
+  if (hiddenSlots(next).some((slot) => !before.includes(slot)) && !swapOf(x, worn).hides.length) note = 'Костюм временно закрывает часть аксессуаров.';
   return { ...view, eq: next, under, picked: x, showCart: false, note };
+}
+
+/** Idea 31: on the whole cat a small thing is hard to see (a collar was 48×24 px), so the picture comes close to it.
+ *  Boxes in the head's own units (cat-live.js headAnchor: the centre of the face at 0 0, its radius 100; rotated with the
+ *  head): where wardrobe-v2/render.js `piece` draws each slot's thing, and the face from the eyes to the mouth, which stays
+ *  in the frame. `max`: how close the picture comes at most. Clothes, costumes, sets, bags and leashes: the whole cat. */
+export const FACE = [-90, -42, 90, 60];
+export const ZOOM = {
+  head: { box: [-62, -148, 62, -60], max: 1.5 }, // a hat
+  face: { box: [-106, -52, 106, 62], max: 1.8 }, // glasses
+  neck: { box: [-50, 58, 50, 106], max: 1.9 }, // a collar
+  chest: { box: [-26, 80, 26, 138], max: 1.9 }, // a pendant
+};
+const ROOM = 0.9; // the face and the thing together take at most this much of the frame
+const GAP = 2; // px: the face from the edge, the thing from the chip
+
+/** How the picture comes close to the thing on `slot`: { k, x, y } for `transform: translate(x px, y px) scale(k)` about
+ *  the picture's top left corner, or null for the whole cat. head: headAnchor() of the cat as drawn now; width, height:
+ *  the size of the picture, where catSVG's viewBox (-200 -340 400 370) is drawn to fit, centred; avoid: the box of the chip
+ *  «👁 видно только вам» in px of the picture, the thing does not go under it. */
+export function zoomView(slot, head, { width, height, avoid } = {}) {
+  const zoom = ZOOM[slot];
+  if (!zoom || !head || !(width > 0) || !(height > 0)) return null;
+  const u = Math.min(width / 400, height / 370), h = (head.r / 100) * u, a = ((head.a || 0) * Math.PI) / 180;
+  const cx = width / 2 + head.x * u, cy = height / 2 + (head.y + 155) * u;
+  const bounds = (...boxes) => { // boxes in the head's units → their bounds in px of the whole picture
+    const points = boxes.flatMap(([x0, y0, x1, y1]) => [[x0, y0], [x1, y0], [x0, y1], [x1, y1]])
+      .map(([x, y]) => [cx + (x * Math.cos(a) - y * Math.sin(a)) * h, cy + (x * Math.sin(a) + y * Math.cos(a)) * h]);
+    const xs = points.map((p) => p[0]), ys = points.map((p) => p[1]);
+    return { l: Math.min(...xs), r: Math.max(...xs), t: Math.min(...ys), b: Math.max(...ys) };
+  };
+  const all = bounds(zoom.box, FACE), thing = bounds(zoom.box), two = (n) => Math.floor(100 * n + 1e-9) / 100;
+  let k = two(Math.min(zoom.max, (ROOM * width) / (all.r - all.l), (ROOM * height) / (all.b - all.t)));
+  let x = width / 2 - (k * (all.l + all.r)) / 2, y = height / 2 - (k * (all.t + all.b)) / 2;
+  // a collar or a pendant low in the frame: up above the chip while the face stays in; if there is no room, a little less close
+  const under = avoid && x + k * thing.r > avoid.left && x + k * thing.l < avoid.right && y + k * thing.t < avoid.bottom ? y + k * thing.b - (avoid.top - GAP) : 0;
+  if (under > 0 && under <= y + k * all.t - GAP) y -= under;
+  else if (under > 0) { k = two((avoid.top - 2 * GAP) / (thing.b - all.t)); x = width / 2 - (k * (all.l + all.r)) / 2; y = GAP - k * all.t; }
+  if (k < 1.1) return null; // no closer than the whole cat: nothing to show
+  const round = (n) => Math.round(10 * n) / 10;
+  return { k, x: round(x), y: round(y) };
 }
 
 /** The bottom of the fitting room: `panel` is the open basket ('cart'), the picked thing ('item') or null;
