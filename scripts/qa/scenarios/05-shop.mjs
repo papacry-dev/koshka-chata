@@ -1,5 +1,5 @@
 // The shop and the fitting room: coins and DEV Stars purchases, not enough coins, put on / take off, the fitting room's
-// sections (the New Year and the jewels of the atelier), trying on, buying there, a costume covering other places.
+// sections («✨ Наборы»: the New Year and the jewels of the atelier), trying on, buying there, a costume covering other places.
 import { adopt, coins, sql } from '../lib/seed.mjs';
 
 /** The fitting room's shadow root: its section buttons and its things. */
@@ -73,7 +73,9 @@ export default {
         await p.audit(`${label}: примерочная`, { gender });
         const tabs = await p.ev(() => [...document.querySelector('[data-wd-preview]').shadowRoot.querySelectorAll('.tabs button')].map((b) => b.textContent.trim()));
         t.note(`${label}: разделы примерочной: ${tabs.join(' · ')}`);
-        t.check(tabs.some((x) => /Новый год/.test(x)) && tabs.some((x) => /Драгоценн/.test(x)), `разделы «Новый год» и «Драгоценная коллекция»: ${tabs.join(' · ')}`, p);
+        t.check(/Наборы/.test(tabs.find((x) => !/Моё/.test(x)) || ''), `примерочная открывается на «✨ Наборы»: ${tabs.join(' · ')}`, p);
+        const groups = await p.ev(() => [...document.querySelector('[data-wd-preview]').shadowRoot.querySelectorAll('.grid > .sub')].map((b) => b.textContent.trim()));
+        t.check(/Новый год/.test(groups[0] || '') && /Драгоценн/.test(groups[1] || ''), `в «Наборах» «Новый год», ниже «Драгоценная коллекция»: ${groups.join(' · ')}`, p);
         for (const name of tabs.slice(0, 12).map((x) => x.replace(/^[^А-Яа-яЁё]+/, '').replace(/скоро$/, ''))) {
           await p.tap('.tabs button', name, { within: ROOM });
           await t.sleep(250);
@@ -82,7 +84,7 @@ export default {
         }
         await p.audit(`${label}: примерочная, разделы пройдены`, { gender });
         // the New Year: try the first set on, then buy it
-        await p.tap('.tabs button', 'Новый год', { within: ROOM });
+        await p.tap('.tabs button', 'Наборы', { within: ROOM });
         await t.sleep(300);
         const first = await p.ev(() => { const b = document.querySelector('[data-wd-preview]').shadowRoot.querySelector('.grid > button'); return b && (b.dataset.id || b.dataset.model); });
         await p.tap('.grid > button', null, { within: ROOM });
