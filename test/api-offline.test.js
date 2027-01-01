@@ -7,11 +7,11 @@ import { readFileSync } from 'node:fs';
 // api() now says it in the game's words; the error stays a TypeError, so the loading screen still tells «Нет связи с кошкой».
 const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
 
-/** app.js's own api(), with fetch replaced. */
+/** app.js's own api(), with fetch replaced (a day-old login and its screen: test/stale-login.test.js). */
 function apiWith(fetchImpl) {
   const start = app.indexOf('async function api(');
   const src = app.slice(start, app.indexOf('\n}\n', start) + 2);
-  return new Function('fetch', 'initData', 'DEV', 'qs', `${src}\nreturn api;`)(fetchImpl, '', true, new URLSearchParams('uid=1&name=A'));
+  return new Function('fetch', 'initData', 'DEV', 'qs', `let stale = ''; const staleLogin = () => {};\n${src}\nreturn api;`)(fetchImpl, '', true, new URLSearchParams('uid=1&name=A'));
 }
 
 test('no answer at all: the game\'s words instead of «Failed to fetch» / «Load failed»', async () => {

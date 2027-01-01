@@ -10,7 +10,7 @@
       font: 800 24px/1.3 ui-rounded, "SF Pro Rounded", -apple-system, system-ui, "Segoe UI", Roboto, sans-serif }
     .boot img, .boot canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 42% }
     .boot::after { content: ""; position: absolute; inset: 62% 0 0; background: linear-gradient(transparent, #230c1cd9 55%) }
-    .boot-text { position: absolute; z-index: 1; left: 24px; right: 24px; top: 78%; display: flex; flex-direction: column; align-items: center; text-shadow: 0 2px 14px #000a }
+    .boot-text { position: absolute; z-index: 1; left: 24px; right: 24px; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); min-height: calc(22% - 24px - env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; align-items: center; text-shadow: 0 2px 14px #000a }
     .boot-paws { display: flex; gap: 13px; margin-top: 18px }
     .boot-paws svg { width: 21px; height: 21px; fill: #ffc27d; opacity: .22; animation: boot-paw 2s infinite }
     .boot-paws svg:nth-child(odd) { translate: 0 6px }
