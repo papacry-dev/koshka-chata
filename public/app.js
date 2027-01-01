@@ -109,6 +109,35 @@ async function shareCard(kind, extra, text, link) {
   share(text, link);
 }
 
+// Telegram opens its chat picker (shareMessage) only right after a tap, and the card behind it (the twitching box) takes the server a
+// while to draw: 14 s on a first «💌 Позвать половинку» (the owner, 1.01: «не нажимается»). So the card is made while its button is
+// on screen (render → prepareShares), and a tap shares it at once; not ready yet, the tap opens Telegram's picker with the link.
+const PREP_TTL = 20 * 60e3; // the picture behind the card waits on the server for an hour (keepPic)
+const prepared = new Map(); // `${route} ${chat}` -> { id, at } or { wait } while the server draws
+function prepareShare(route) {
+  if (!tg?.shareMessage || !tg.isVersionAtLeast?.('8.0')) return;
+  const key = `${route} ${S.chat}`, have = prepared.get(key);
+  if (have && (have.wait || Date.now() - have.at < PREP_TTL)) return;
+  const wait = api(route, { chat: S.chat })
+    .then((r) => { if (r?.id) prepared.set(key, { id: r.id, at: Date.now() }); else prepared.delete(key); })
+    .catch(() => prepared.delete(key));
+  prepared.set(key, { wait });
+}
+/** The card made for this home, used once: the next tap gets a fresh one. */
+function takePrepared(route) {
+  const key = `${route} ${S.chat}`, have = prepared.get(key);
+  if (!have?.id) return null;
+  prepared.delete(key);
+  if (Date.now() - have.at >= PREP_TTL) return null;
+  prepareShare(route);
+  return have.id;
+}
+/** The box's call buttons on screen get their card ready. */
+function prepareShares() {
+  if ($app.querySelector('[data-a=sharePair]')) prepareShare('/api/pair/share');
+  if ($app.querySelector('[data-a=shareEgg]')) prepareShare('/api/box/share');
+}
+
 // A still picture of a cat outside its room. The box with a kitten is still drawn by pet.js.
 let pics = 0;
 function catPic(pet, { size = 200, ...opts } = {}) {
@@ -324,6 +353,7 @@ function render(reaction, playedItem) {
   }
   fitTopbar();
   bind();
+  prepareShares();
   clicker.sync();
   maybeGift();
   // faces as they are seen: who holds each game's record (before «👑 Аня 1240») and the opened game's five; a closed one waits
@@ -1138,19 +1168,17 @@ const handlers = {
     }
     hapticN('success'); toast('💞 Теперь у вас общий котёнок!');
   }),
-  sharePair: async () => {
-    // the invite rides with every state; one that came without it (an older server) asks once more
-    if (!S.state.inviteLink && tg) S.state = await api(`/api/state?chat=${S.chat}`).catch(() => S.state);
-    // Telegram 8.0+: the chat picker sends a card with a button that opens the game right in the private chat
-    if (tg?.shareMessage && tg.isVersionAtLeast?.('8.0') && S.state.inviteLink) {
-      try {
-        const { id } = await api('/api/pair/share', { chat: S.chat });
-        return tg.shareMessage(id, (sent) => { if (sent) { hapticN('success'); toast('💌 Приглашение отправлено'); } });
-      } catch (e) { console.warn('shareMessage failed, falling back', e); }
-    }
+  sharePair: () => {
+    // Telegram 8.0+: the card made while the button was on screen (prepareShare), its button opens the game in the private chat
+    const id = takePrepared('/api/pair/share');
+    if (id) return tg.shareMessage(id, (sent) => { if (sent) { hapticN('success'); toast('💌 Приглашение отправлено'); } });
     const link = pairLink();
-    if (!link) { toast('Ссылка появится, когда бот запущен'); return; }
-    // older apps, or the card failed: Telegram's own chat picker with the invite link
+    if (!link) {
+      // the invite rides with every state; one that came without it (an older server) asks once more, for the next tap
+      if (tg) api(`/api/state?chat=${S.chat}`).then((st) => { S.state = st; render(); }).catch(() => {});
+      toast('Ссылка появится, когда бот запущен'); return;
+    }
+    // older apps, or the card is not ready yet: Telegram's own chat picker with the invite link, at once
     const url = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent('💞 Давай вместе растить котёнка? Он будет мяукать нам обоим 🐾')}`;
     if (tg?.openTelegramLink) tg.openTelegramLink(url); else window.open(url, '_blank');
   },
@@ -1286,16 +1314,11 @@ const handlers = {
     r.hatched ? catSfx.hatch() : catSfx.warm();
     toast(r.hatched ? homeWords().adopted : `🤲 Мрр! ${r.warmers}/${r.need}`);
   }),
-  // Telegram 8.0+: the box that twitches with one line and a button; older apps get the text with the link
-  shareEgg: async () => {
+  // Telegram 8.0+: the box that twitches with one line and a button, made while it was on screen (prepareShare); else the text with the link
+  shareEgg: () => {
     const pair = S.state.chat?.kind === 'pair', name = S.state.pet.name;
-    if (tg?.shareMessage && tg.isVersionAtLeast?.('8.0')) {
-      try {
-        const r = await api('/api/box/share', { chat: S.chat });
-        if (r.dev) { toast('(тест) Коробка готова, бот без токена её не отправил'); return; }
-        return tg.shareMessage(r.id, (sent) => { if (sent) { hapticN('success'); toast('📣 Отправлено'); } });
-      } catch (e) { console.warn('box share failed, falling back', e); }
-    }
+    const id = takePrepared('/api/box/share');
+    if (id) return tg.shareMessage(id, (sent) => { if (sent) { hapticN('success'); toast('📣 Отправлено'); } });
     // a pair's link is the invite: the home itself would show the half «Это чужой котёнок на двоих»
     share(pair ? `💞 Котёнок «${name}» ждёт нас двоих — загляни в коробку 🐾` : `🥺 К нашему чату прибился котёнок «${name}»! Зайди приласкать — нужно, чтобы он решился остаться 🐈`,
       pair ? S.state.inviteLink : S.state.link);

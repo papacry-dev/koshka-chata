@@ -4,6 +4,7 @@
 import { petSVG } from '../public/pet.js';
 import { renderRGBA } from './picture.js';
 import { encodeGIF } from './gif.js';
+import { log } from './log.js';
 
 export const SIZE = 320;
 export const FRAMES = 20;
@@ -45,6 +46,7 @@ const cache = new Map(); // `${pair}:${look}` -> GIF: the same box looks the sam
 export async function boxGIF(look, { pair = false } = {}) {
   const key = `${pair ? 1 : 0}:${JSON.stringify(look || {})}`;
   if (cache.has(key)) return cache.get(key);
+  const started = Date.now();
   const frames = [];
   for (let i = 0; i < FRAMES; i++) {
     const img = await renderRGBA(boxFrameSVG(look, i, { pair }));
@@ -52,6 +54,8 @@ export async function boxGIF(look, { pair = false } = {}) {
     frames.push(img.pixels);
   }
   const gif = encodeGIF(frames, SIZE, SIZE, DELAY);
+  // how long a new box takes to draw (1.01: 14 s on the server, the whole game waited; «Позвать половинку» stayed silent)
+  log.info('box_gif', { ms: Date.now() - started, kb: Math.round(gif.length / 1024), pair });
   if (cache.size > 40) cache.delete(cache.keys().next().value);
   cache.set(key, gif);
   return gif;
