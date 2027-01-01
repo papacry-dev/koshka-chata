@@ -127,7 +127,7 @@ export const TRAITS = {
   aloof:   { name: 'Независим{ый|ая}', emoji: '😼', desc: 'Просит редко, за отклик благодар{ен|на} вдвойне, но каждое третье поглаживание — отворачивается' },
   chatty:  { name: '{Болтун|Болтушка}', emoji: '💬', desc: 'Отвечает на «мяу» и «кис-кис». За отклик на «мяу» +3 🪙' },
   naughty: { name: 'Хулиган{|ка}', emoji: '😈', desc: 'Шалит, если скучно. В каждой третьей шалости находит монеты или игрушку' },
-  neat:    { name: 'Чистюля', emoji: '🧼', desc: 'Не терпит грязный лоток. За уборку +5 🪙 и опыт' },
+  neat:    { name: 'Чистюля', emoji: '🧼', desc: 'Не терпит грязный лоток. За уборку +5 🪙' },
 };
 // Плюс к минусу черты: чем черта мешает, тем и платит.
 // 31.12 the owner evened out two traits: «Независимый» turns away from every third stroke, «Болтун» earns for an answered «мяу».
@@ -143,7 +143,7 @@ export const TRAIT_EFFECTS = {
   aloof:   { plus: 'За ласку благодар{ен|на} вдвое, а без ответа обижается вдвое меньше', minus: `Каждое ${P.aloofTurnEvery}-е поглаживание — отворачивается; просит на 15% реже` },
   chatty:  { plus: `+${P.chattyCoins} 🪙 за каждый отклик на «мяу», отвечает в чате на «мяу» и «кис-кис»`, minus: 'Просит на 10% чаще' },
   naughty: { plus: `Каждая ${P.naughtyEvery}-я шалость — находка: ${P.naughtyCoins[0]}⁠–⁠${P.naughtyCoins[1]} 🪙 или мышка`, minus: 'Шалит вдвое чаще, ремонт стоит 5⁠–⁠15 🪙' },
-  neat:    { plus: `+${P.neatCoins} 🪙 и опыт за каждую уборку лотка`, minus: 'Грязный лоток быстро портит настроение, чаще просит убрать' },
+  neat:    { plus: `+${P.neatCoins} 🪙 за каждую уборку лотка`, minus: 'Грязный лоток быстро портит настроение, чаще просит убрать' },
 };
 
 // ---------- Редкость и магазин ----------
@@ -167,7 +167,7 @@ export const ITEMS = {
   chicken:  { kind: 'food', rarity: 'uncommon', name: 'Куриная грудка', emoji: '🍗', hunger: 35, mood: 8, health: 3, pack: 3, price: { coins: 25 }, desc: 'Белок на здоровье' },
   pate:     { kind: 'food', rarity: 'rare', name: 'Паштет из кролика', emoji: '🐇', hunger: 35, mood: 15, health: 6, pack: 5, price: { stars: 3 }, desc: 'Угощение для гурманов' },
   shrimp:   { kind: 'food', rarity: 'rare', name: 'Королевские креветки', emoji: '🍤', hunger: 25, mood: 22, pack: 5, price: { stars: 6 }, desc: 'Мурчит от восторга' },
-  salmon:   { day: 5, kind: 'food', rarity: 'epic', name: 'Стейк лосося', emoji: '🐟', hunger: 45, mood: 28, health: 12, xp: 20, pack: 5, price: { stars: 15 }, desc: 'Рыбный ужин: опыт и крепкое здоровье' },
+  salmon:   { day: 5, kind: 'food', rarity: 'epic', name: 'Стейк лосося', emoji: '🐟', hunger: 45, mood: 28, health: 12, xp: 20, pack: 5, price: { stars: 15 }, desc: 'Рыбный ужин для крепкого здоровья' },
   catnip:   { day: 10, kind: 'food', rarity: 'epic', name: 'Кошачья мята', emoji: '🌿', hunger: 0, mood: 40, energy: 20, pack: 3, price: { stars: 9 }, desc: 'Кайф и тыгыдык на весь день. Котята к ней равнодушны' },
   tuna:     { day: 15, kind: 'food', rarity: 'legendary', name: 'Тунец блюфин', emoji: '🍣', hunger: 50, mood: 45, health: 20, xp: 50, feast: true, pack: 3, price: { stars: 39 }, desc: 'Праздник: сутки {кот|кошка} почти не грустит и не голодает' },
   // Игрушки
@@ -218,7 +218,6 @@ export function itemEffects(it) {
     if (it.mood) out.push(`😸 +${it.mood}`);
     if (it.health) out.push(`❤️ +${it.health}`);
     if (it.energy) out.push(`⚡ +${it.energy}`);
-    if (it.xp) out.push(`+${it.xp} опыта`);
     if (it.feast) out.push('🎉 сутки праздник');
   } else if (it.kind === 'toy') {
     out.push(`😸 +${it.mood}`);
