@@ -1,5 +1,7 @@
 // «🏅 Мои рекорды» opens like an accordion (the owner, 31.12): «нажимает на игру — там список топ-5 и твоё место, и кнопка
 // «играть»; в другую игру заходишь — предыдущая закрывается». The rows as pure HTML; which one is open lives in app.js (S.gameOpen).
+// Since idea 26 (designer 01.01, the owner: «делай, вливай») the row itself starts the game, like the tile on «Кошка», and the
+// records open from its right part, «860 ▾»; the panel and its «▶ Играть» stay as they were.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { g } from '../public/shared.js';
@@ -43,23 +45,41 @@ test('a pair «на двоих»: «Рекорды у вас», no group', () =>
   assert.match(h, /<li class="me"><span class="pos">2<\/span>/);
 });
 
-test('a row opens (it starts no game): the face and «👑 Имя очки» stay, my week on the right, ▾; closed, its panel is inert', () => {
+test('a row starts its game in one tap, ▶ on its tile; the face and «👑 Имя очки» stay; «540 ▾» on the right opens the records; closed, the panel is inert', () => {
   const closed = gameItem('catch', { rec: five, best: 540 });
-  assert.match(closed, /^<div class="game-item" data-game="catch"><button class="fair-cat game-row" data-a="gameOpen" data-v="catch" aria-expanded="false">/);
-  assert.doesNotMatch(closed.split('<div class="game-panel"')[0], /data-a="play"|Играть/, 'the row itself does not start the game');
+  const [line] = closed.split('<div class="game-panel"');
+  assert.match(closed, /^<div class="game-item" data-game="catch"><div class="gi-line"><button class="fair-cat game-row" data-a="play" data-v="catch" aria-label="Играть: Рыбный дождь">/);
+  assert.match(closed, /<span class="game-tile" aria-hidden="true">🐟<i class="gt-play">▶<\/i><\/span>/, '▶ on the tile: a tap plays');
   assert.match(closed, /<span class="nm">Рыбный дождь<\/span><span class="game-crown"><span class="ava" data-ava="2"[^>]*>А<\/span>👑 <span class="who">Аня<\/span> 1240<\/span>/);
-  assert.match(closed, /<span class="go"><span class="game-stat">🐾 ловкость<\/span><\/span>/);
-  assert.match(closed, /<span class="pts"><b>540<\/b><\/span><span class="chev" aria-hidden="true">▾<\/span><\/button>/);
+  assert.match(closed, /<span class="go"><span class="game-stat">🐾 ловкость<\/span><\/span><\/span><\/button>/);
+  assert.match(closed, /<\/button><button class="fair-cat gi-rec" data-a="gameOpen" data-v="catch" aria-expanded="false" aria-label="Рекорды: Рыбный дождь"><span class="pts"><b>540<\/b><\/span><span class="chev" aria-hidden="true">▾<\/span><\/button><\/div><div class="game-panel" inert>/);
+  // two buttons side by side, one action each: the row plays and does not open, «540 ▾» opens and does not play
+  assert.equal(line.match(/<button/g).length, 2);
+  assert.equal(line.match(/data-a="play"/g).length, 1);
+  assert.equal(line.match(/data-a="gameOpen"/g).length, 1);
   assert.match(closed, /<div class="game-panel" inert><div class="gp-in"><div class="gp-box"><h4 class="gp-title">/);
   const open = gameItem('catch', { rec: five, best: 540, open: true });
   assert.match(open, /^<div class="game-item open" data-game="catch">/);
-  assert.match(open, /aria-expanded="true"/);
+  assert.match(open, /data-a="gameOpen" data-v="catch" aria-expanded="true"/);
   assert.match(open, /<div class="game-panel"><div class="gp-in">/);
-  assert.match(open, /data-a="play" data-v="catch">▶ Играть<\/button><\/div><\/div><\/div><\/div>$/);
+  assert.match(open, /data-a="play" data-v="catch">▶ Играть<\/button><\/div><\/div><\/div><\/div>$/, '«▶ Играть» stays in the opened panel');
   const empty = gameItem('mice', { rec: { top: [], me: null } });
   assert.doesNotMatch(empty, /game-crown/, 'nobody played: no crown under the name');
-  assert.match(empty, /<span class="pts"><b>0<\/b><\/span>/);
   assert.match(empty, /Пока никто не играл — будь первым!/);
   assert.match(gameItem('memory', { rec: five, pairs: true }), /Рекорды у вас/);
   for (const s of ['m', 'f'].map((sex) => g(sex, open))) assert.doesNotMatch(s, /[{}|]/, 'nothing for the gender forms to eat');
+});
+
+test('my week on the right: a game not played this week reads «—», not «0»', () => {
+  assert.match(gameItem('mice', { rec: { top: [], me: null } }), /<span class="pts"><b class="none">—<\/b><\/span><span class="chev"/);
+  assert.match(gameItem('mice', { rec: five, best: 0 }), /<b class="none">—<\/b>/);
+  assert.doesNotMatch(gameItem('mice', { rec: five, best: 0 }), /<b>0<\/b>/);
+  assert.match(gameItem('mice', { rec: five, best: 1 }), /<span class="pts"><b>1<\/b><\/span>/);
+});
+
+test('«· всё в зачёт» in green under the name where my points go to the chat whole; elsewhere nothing', () => {
+  const whole = gameItem('power', { rec: five, whole: true });
+  assert.match(whole, /<span class="go"><span class="game-stat">💪 сила<\/span><span class="gi-free">· всё в зачёт<\/span><\/span>/);
+  assert.doesNotMatch(gameItem('power', { rec: five }), /gi-free|в зачёт/);
+  for (const s of ['m', 'f'].map((sex) => g(sex, whole))) assert.doesNotMatch(s, /[{}|]/);
 });

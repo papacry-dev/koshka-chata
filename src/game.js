@@ -924,6 +924,9 @@ export class Game {
       return {
         score, best, newRecord, rewards, league, chatRank: myRank, chats: after.length,
         chatWas: wasIdx + 1 || null, chatGain: (after[myRank - 1]?.score || 0) - (before[wasIdx]?.score || 0),
+        // «ещё 41 — и 2-е» under it, counted as the tournament card's gapUp; the leader's «отрыв 710» over the 2nd
+        chatGap: myRank > 1 ? after[myRank - 2].score - after[myRank - 1].score + 1 : 0,
+        chatLead: myRank === 1 && after[1] ? after[0].score - after[1].score : 0,
         gamesLeft: Math.max(0, REWARDED_GAMES_PER_DAY - this.usedToday(chatId, userId, 'game')),
         // the result sheet: the group's records with this game in them; above everyone's best of all time is a new one
         records: this.gameRecords(chatId, userId, [s.game])[s.game], groupRecord: score > groupBest,

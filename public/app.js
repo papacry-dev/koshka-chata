@@ -1,6 +1,6 @@
 import { petSVG } from './pet.js';
 import { catSVG, poseFor, emotionFor } from './cat-live.js';
-import { runGame, STAT_LABEL, leftTime, tourStatus, rewardsLine, playerRows, resultSheet, bragText, leagueTabs, leaguePrizes, gameItem, faceCache, fillAvatars, fairStatus, fairPrizes, catGames } from './games.js';
+import { runGame, STAT_LABEL, leftTime, tourStatus, rewardsLine, playerRows, resultSheet, bragText, leagueTabs, leaguePrizes, gameItem, faceCache, fillAvatars, fairStatus, fairPrizes, catGames, wholeGames, tourGo } from './games.js';
 import { createClicker, clickHud, clickRow } from './clicker.js';
 import { catSfx, sound } from './sfx.js';
 import {
@@ -779,6 +779,7 @@ function petTab() {
 
 // «Игры» in the form of «Выставка»: the tournament card with the cat's face, records in one card (a row per game, like the
 // show's categories), games for later in one strip (like the shop), the top with its prizes, the chat's players.
+// Idea 26: a row plays in one tap; «· всё в зачёт» where my points go to the chat whole, and the card's button to the best of them.
 function gamesTab() {
   const t = S.tour;
   if (!t) { loadTour(); return `<div class="card center muted">Загрузка турнира...</div>`; }
@@ -786,6 +787,7 @@ function gamesTab() {
   const open = Object.entries(GAMES).filter(([, x]) => days >= x.day);
   const later = Object.entries(GAMES).filter(([, x]) => days < x.day);
   const mine = open.reduce((a, [k]) => a + (t.myBest[k] || 0), 0);
+  const whole = wholeGames(t, open.map(([k]) => k));
   // two leagues: groups and pairs «на двоих»; the own one is open at first, the toggle shows the other
   const own = t.league || 'groups', shown = ['groups', 'pairs'].includes(S.league) ? S.league : own;
   const lg = t.leagues?.[shown] || { top: t.top, total: t.totalChats };
@@ -794,28 +796,30 @@ function gamesTab() {
     <div class="row between"><h2>Турнир недели</h2><span class="fair-live tour-left">⏳ ${leftTime(t.endsAt - Date.now())}</span></div>
     <div class="fair-now"><div class="fair-pic">${catFace(pet)}</div><div>${tourStatus(t)}</div></div>
     ${t.overtaken ? `<div class="tour-over">😾 Вас обогнали: впереди ${esc(t.overtaken.by)} · было ${t.overtaken.from}-е</div>` : ''}
+    ${tourGo(t, whole)}
   </div>
   ${gameWant(pet)}
   <div class="card fair-score my-games">
-    <div class="row between"><h3>🏅 Мои рекорды</h3><div class="fair-sum"><b>${mine}</b></div></div>
+    <div class="row between"><h3>🏅 Мои рекорды</h3><div class="fair-sum mg-sum"><b>${mine}</b><small>за неделю</small></div></div>
     <div class="games-bonus">${rewardsLine(S.state.me.limits.games, inPair())}</div>
-    ${open.map(([k]) => gameItem(k, { rec: t.records?.[k], best: t.myBest[k] || 0, open: S.gameOpen === k, pairs: own === 'pairs' })).join('')}
+    ${open.map(([k]) => gameItem(k, { rec: t.records?.[k], best: t.myBest[k] || 0, open: S.gameOpen === k, pairs: own === 'pairs', whole: whole.includes(k) })).join('')}
   </div>
   ${later.length ? `<div class="card shop-later"><b>🌱 Подрастёт — откроется</b><div>${later.map(([k, x]) => `<button data-a="soonGame" data-v="${k}"><span>${x.emoji}</span>${x.day - days} дн</button>`).join('')}</div></div>` : ''}
   <div class="card"><h3>🌍 Топ кошек недели</h3>${leagueTabs(shown)}
-    <ul class="lb lb-cats">${lg.top.length ? lg.top.map(topRow).join('') : `<li class="muted">${shown === own ? 'Никто ещё не играл — станьте первыми!' : 'Пока никто не играл'}</li>`}</ul>
+    <ul class="lb lb-cats">${lg.top.length ? lg.top.map((r) => topRow(r, shown === 'pairs')).join('') : `<li class="muted">${shown === own ? 'Никто ещё не играл — станьте первыми!' : 'Пока никто не играл'}</li>`}</ul>
     ${leaguePrizes(shown, lg.total)}</div>
   <div class="card tour-players"><div class="tour-players-head"><h3>👥 Наши игроки</h3><span class="muted">${own === 'pairs' ? 'в зачёт рекорды обоих' : 'в зачёт 5 лучших в каждой игре'}</span></div>
     <ul class="lb">${playerRows(t.players, S.me.user.id)}</ul></div>
   ${t.lastWeek ? `<p class="muted center">Прошлая неделя: ${t.lastWeek.rank}-е место · ${t.lastWeek.score} ${pointsWord(t.lastWeek.score)}</p>` : ''}`;
 }
 
-/** One row of the weekly top: the cat plays for its chat; only my own chat shows its title. */
-function topRow(r) {
+/** One row of the weekly top: the cat plays for its chat; only my own chat shows its title. A group's row says how many
+ *  played; a pair's does not: «👥2» on every row says nothing (idea 26). */
+function topRow(r, pairs = false) {
   const [name, tag] = r.cat.split(' · ');
   const pic = r.pet ? catPic({ ...r.pet, mood: 80, sleeping: false }, { size: 30, animate: false }) : '🐾';
   return `<li class="${r.chat_id === S.chat ? 'me' : ''}"><span class="pos">${['🥇', '🥈', '🥉'][r.rank - 1] || r.rank}</span><span class="lb-pic">${pic}</span>`
-    + `<span class="name">${esc(name)}${tag || r.house || r.title ? `<span class="lb-sub">${esc([tag, r.house ? `из дома «${r.house}»` : r.title].filter(Boolean).join(' · '))}</span>` : ''}</span><span class="muted">👥${r.players}</span><span class="sc">${r.score}</span></li>`;
+    + `<span class="name">${esc(name)}${tag || r.house || r.title ? `<span class="lb-sub">${esc([tag, r.house ? `из дома «${r.house}»` : r.title].filter(Boolean).join(' · '))}</span>` : ''}</span>${pairs ? '' : `<span class="muted">👥${r.players}</span>`}<span class="sc">${r.score}</span></li>`;
 }
 
 const MEDAL_ICON = { cup: '🏆', week2: '🥈', week3: '🥉', gold: '🥇', silver: '🥈', bronze: '🥉', beauty: '✨', fitness: '🐾', joy: '😸', friendship: '💞', people: '❤️' };
@@ -1376,15 +1380,18 @@ const handlers = {
   play: (game) => startGame(game),
   // «🎮 Сыграть в мини-игру» on the play «мяу»: «Игры», scrolled to the «мяу» over the list (render)
   wantGames: () => { S.toWant = true; handlers.tab('games'); },
-  // «🏅 Мои рекорды»: a game opens its records and «▶ Играть» under its row, the one open before closes; a second tap closes it.
-  // In place, without render(), so the panel slides; S.gameOpen keeps it open through every redraw.
+  // «🏅 Мои рекорды»: «540 ▾» at the right of a game (its row itself plays, idea 26) opens its records and «▶ Играть» under the
+  // row, the one open before closes; a second tap closes it. In place, without render(), so the panel slides; S.gameOpen keeps
+  // it open through every redraw.
   gameOpen: (game) => {
     haptic();
-    S.gameOpen = S.gameOpen === game ? null : game;
+    // against the one open on the screen: a game started from its row has already set S.gameOpen for after it (startGame)
+    const shown = $app.querySelector('.game-item.open')?.dataset.game || null;
+    S.gameOpen = shown === game ? null : game;
     for (const item of $app.querySelectorAll('.game-item')) {
       const on = item.dataset.game === S.gameOpen, panel = item.querySelector('.game-panel');
       item.classList.toggle('open', on);
-      item.querySelector('.game-row').setAttribute('aria-expanded', on);
+      item.querySelector('.gi-rec').setAttribute('aria-expanded', on);
       panel.inert = !on;
       if (!on) continue;
       fillAvatars(panel, faceOf);
