@@ -5,7 +5,7 @@
 // в игре»), its box waits in the game all the same. In the game a box waits for whoever comes first; opening it gives the things to
 // the cat like bought ones (not put on). Whoever comes later sees once what was inside and who opened it, gets nothing twice.
 import { tx } from './db.js';
-import { HOUR } from './config.js';
+import { HOUR, dayKey } from './config.js';
 import { fail } from './util.js';
 import { v3Item } from './wardrobe-v3.js';
 
@@ -16,6 +16,9 @@ export const GIFTS = {
     items: { f: ['winter_maiden', 'winter_fir'], m: ['winter_frost'] },
     text: '🎁 Для {вашего кота|вашей кошечки} пришёл подарок!', // the owner's words
     button: '🎁 Открыть подарок',
+    // the owner, 1.01: «до конца января мы раздаём эти подарки… для новых пар до конца января это в подарок перепадает, а
+    // потом уже нету»: a home that gets its living cat after «Разослать» finds the box in the game through this day
+    newHomesUntil: '2027-01-31',
   },
 };
 export const GIFT_NOW = 'ny2027'; // the campaign the author's page offers
@@ -97,9 +100,25 @@ export function installGifts(Game, { postHours }) {
       for (const row of this.db.prepare(`SELECT sent_at, messages FROM gifts WHERE messages != '[]'`).all()) this.releaseGiftPosts(row, now);
     },
 
+    /** A home that got its living cat after the campaign went out (a new pair or group, or a box that hatched since) gets the
+     *  same box, waiting in the game with no message in the chat (the designer's idea 35, variant А), through the campaign's
+     *  `newHomesUntil` in game time. Before «Разослать» nothing: the mailing itself finds the home. True if it gave one. */
+    giftLate(pet, now = Date.now(), campaign = GIFT_NOW) {
+      const c = GIFTS[campaign];
+      if (!c?.newHomesUntil || !pet || pet.status !== 'alive' || dayKey(now) > c.newHomesUntil) return false;
+      if (!this.kvGet(`gift_sent:${campaign}`)) return false;
+      const waits = this.db.prepare(`SELECT 1 FROM chats c WHERE c.chat_id = ? AND c.bot_active = 1
+        AND NOT EXISTS (SELECT 1 FROM gifts g WHERE g.campaign = ? AND (g.chat_id = c.chat_id OR g.pet_id = ?))`).get(pet.chat_id, campaign, pet.id);
+      if (!waits) return false;
+      this.db.prepare('INSERT OR IGNORE INTO gifts (campaign, chat_id, pet_id, items, sent_at, quiet) VALUES (?, ?, ?, ?, ?, 1)')
+        .run(campaign, pet.chat_id, pet.id, JSON.stringify(itemsFor(campaign, pet.gender)), now);
+      return true;
+    },
+
     /** The newest gift of this cat that this person has not seen yet, for the game's overlay; null if none. */
     giftView(pet, userId, now = Date.now()) {
       if (!pet || pet.status !== 'alive') return null;
+      this.giftLate(pet, now);
       const row = this.db.prepare(`SELECT g.*, EXISTS (SELECT 1 FROM gift_seen s WHERE s.campaign = g.campaign AND s.pet_id = g.pet_id AND s.user_id = ?) AS seen
         FROM gifts g WHERE g.pet_id = ? ORDER BY g.sent_at DESC LIMIT 1`).get(userId, pet.id);
       if (!row || row.seen || !GIFTS[row.campaign]) return null;
