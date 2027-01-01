@@ -358,8 +358,34 @@ function render(reaction, playedItem) {
   prepareShares();
   clicker.sync();
   maybeGift();
+  syncMuseum();
   // faces as they are seen: who holds each game's record (before «👑 Аня 1240») and the opened game's five; a closed one waits
   if (S.tab === 'games' && S.tour) for (const el of $app.querySelectorAll('.game-crown, .game-item.open .game-panel')) fillAvatars(el, faceOf);
+}
+
+/** Under the gallery's hall (it covers the screen above the tab bar); seen only if the hall could not open. */
+function galleryTab() {
+  return `<div class="card gallery-wait"><p class="muted">🖼️ Галерея {котика|кошечки} не открылась</p><button class="btn block" data-a="gallery">Открыть ещё раз</button></div>`;
+}
+
+/** The gallery is a tab (the owner, 1.01): its hall (public/gallery.js) opens with the tab over the screen, the tab bar stays
+ *  on top; another tab or another home closes it, and its own «back» (Telegram's button) returns to the tab before. */
+let museum = null, beforeGallery = 'pet';
+function syncMuseum() {
+  const want = !!S.chat && S.tab === 'gallery' && S.state?.pet?.status === 'alive';
+  if (museum && (!want || museum.chat !== S.chat)) { const m = museum; museum = null; m.close(); }
+  if (want && !museum) openMuseum();
+}
+function openMuseum() {
+  const m = museum = { chat: S.chat, close: () => {} };
+  lazy('./gallery.js').then(({ openGallery }) => {
+    if (museum !== m) return; // the tab was left while the hall loaded
+    return openGallery({
+      api, chat: S.chat, me: S.me.user.id, pair: S.state.chat?.kind === 'pair', pet: petData(S.state.pet), toast, haptic, share, homeLink: S.state.homeLink, tg,
+      tab: true, handle: m,
+      onClose: () => { if (museum !== m) return; museum = null; if (S.tab === 'gallery') { S.tab = beforeGallery; render(); } },
+    });
+  }).catch((e) => { if (museum === m) museum = null; toast(e.message); });
 }
 
 /** A box from the author waits in this home (state.gift, src/gifts.js): the overlay of public/gift.js, once per visit.
@@ -587,8 +613,9 @@ function eggScreen() {
 }
 
 function mainScreen() {
-  const body = { pet: petTab, games: gamesTab, fair: fairTab, shop: shopTab }[S.tab]();
-  const tabs = [['pet', '🐈', '{Кот|Кошка}'], ['games', '🎮', 'Игры'], ['fair', '🏆', 'Выставка'], ['shop', '🛍️', 'Магазин']];
+  const body = { pet: petTab, games: gamesTab, gallery: galleryTab, fair: fairTab, shop: shopTab }[S.tab]();
+  // the gallery is a main tab too (the owner, 1.01: «перенесём в середину между играми и выставкой»)
+  const tabs = [['pet', '🐈', '{Кот|Кошка}'], ['games', '🎮', 'Игры'], ['gallery', '🖼️', 'Галерея'], ['fair', '🏆', 'Выставка'], ['shop', '🛍️', 'Магазин']];
   return `<div class="screen${S.tab === 'pet' ? ' live-screen' : ''}">
     <div class="topbar">${backBtn(S.state.me?.canNameHouse && !S.state.chat?.house ? '<i class="house-dot" title="Можно назвать дом"></i>' : '')}<div class="row" style="gap:6px;align-items:center">${freqChip()}<button class="wish-btn" data-a="wish" aria-label="Идея">💡<span class="wish-word"> Идея</span></button><button class="sound-btn" data-a="toggleSound" title="Звук">${sound.on ? '🔊' : '🔇'}</button><div class="coins">🪙 ${S.state.pet.coins}</div></div></div>
     ${body}
@@ -764,7 +791,6 @@ function petTab() {
     ${needTip() ? '<p class="need-tip">👆 Нажми на кружок — подскажу, как поднять</p>' : ''}
   </div>
   ${catGames(lim.games, purrRule(inPair()), { days: age.days })}
-  <button class="btn block" style="margin-bottom:12px" data-a="gallery">🖼️ Галерея {котика|кошечки}</button>
   ${pairInviteCard()}
   <div class="card grow-card">
     <div class="grow-row"><span class="grow-day">📅 День роста через ${fmtLeft(age.nextGrowAt - Date.now())}</span>${pet.offended ? '<span class="badge">😾 обидел{ся|ась}</span>' : ''}${pet.boosts.feast ? '<span class="badge">🎉 праздник</span>' : ''}</div>
@@ -1139,7 +1165,7 @@ const handlers = {
     if (!S.me.bot) return toast('Бот не запущен');
     tg?.openTelegramLink ? tg.openTelegramLink(url) : window.open(url);
   },
-  tab: (v) => { S.tab = v; haptic(); if (v === 'games') { S.league = null; if (S.tour) loadTour(); } if (v === 'fair') { S.fair = null; S.pair = null; S.fairLeague = null; } render(); window.scrollTo(0, 0); },
+  tab: (v) => { if (v === 'gallery' && S.tab !== 'gallery') beforeGallery = S.tab; S.tab = v; haptic(); if (v === 'games') { S.league = null; if (S.tour) loadTour(); } if (v === 'fair') { S.fair = null; S.pair = null; S.fairLeague = null; } render(); window.scrollTo(0, 0); },
   // the weekly top: «👥 Группы · 💞 Пары» (S.pair is the show's vote, not this)
   league: (v) => { if (v === S.league || !['groups', 'pairs'].includes(v)) return; S.league = v; haptic(); render(); },
   upgrades: () => { haptic(); clicker.sheet(); },
@@ -1157,7 +1183,7 @@ const handlers = {
     const [view, card] = await Promise.all([lazy('./cat-card.js'), api(`/api/pet/card?chat=${S.chat}`)]);
     if (S.tab === 'pet' && S.state?.pet?.status === 'alive') showCard(view, card);
   }),
-  gallery: () => { haptic(); lazy('./gallery.js').then(({ openGallery }) => openGallery({ api, chat: S.chat, me: S.me.user.id, pair: S.state.chat?.kind === 'pair', pet: petData(S.state.pet), toast, haptic, share, homeLink: S.state.homeLink, tg })).catch((e) => toast(e.message)); },
+  gallery: () => handlers.tab('gallery'), // a tab now; the button under it opens the hall again if it failed
   // Tapping earns purrs (clicker.js), never coins or needs.
   poke: (_v, _el, event) => {
     const now = Date.now(), pet = S.state.pet;

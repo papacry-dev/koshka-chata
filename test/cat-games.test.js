@@ -69,9 +69,10 @@ test('a game the cat is too young for gets no tile (all are open from the first 
   assert.equal(tiles(catGames(6, purrRule(false), { days: 10 })).length, Object.keys(GAMES).length);
 });
 
-test('«Кошка»: the block right under the rings, before the gallery; my games left, the rule of a pair from the home', () => {
+test('«Кошка»: the block right under the rings; my games left, the rule of a pair from the home', () => {
   const rings = petTab.indexOf('class="card need-rings"'), block = petTab.indexOf('${catGames('), gallery = petTab.indexOf('data-a="gallery"');
-  assert.ok(rings > 0 && rings < block && block < gallery, 'rings → games → gallery');
+  assert.ok(rings > 0 && rings < block, 'rings → games');
+  assert.equal(gallery, -1, 'the gallery is a tab of its own now (test/gallery-tab.test.js), not a button here');
   assert.match(petTab, /\$\{catGames\(lim\.games, purrRule\(inPair\(\)\), \{ days: age\.days \}\)\}/);
   assert.match(app, /const inPair = \(\) => S\.state\?\.chat\?\.kind === 'pair';/);
   assert.match(app, /^\s+play: \(game\) => startGame\(game\),$/m, 'data-a="play" starts the game, as under the kitten in the box');
