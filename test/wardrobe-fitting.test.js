@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { choices } from '../public/wardrobe-v2/preview-data.js';
-import { POSES } from '../public/cat-live.js';
-import { CLICK_REWARDS, rewardLevel } from '../public/shared.js';
-import { SECTIONS, FIT_POSES, nextPose, poseName, fittingTabs, cardTag, rewardNote, tryOn, bottomOf, basketTotals, buyAllLabel, ATELIER_CHOICES } from '../public/wardrobe-v2/fitting.js';
+import { POSES, headAnchor } from '../public/cat-live.js';
+import { BREEDS, CLICK_REWARDS, rewardLevel } from '../public/shared.js';
+import { SECTIONS, FIT_POSES, nextPose, poseName, fittingTabs, tabOf, openTab, cardTag, rewardNote, tryOn, swapOf, zoomView, ZOOM, FACE, bottomOf, basketTotals, buyAllLabel, ATELIER_CHOICES } from '../public/wardrobe-v2/fitting.js';
 
 // The fitting room of «Гардероб» as the designer drew it (round 4, idea 1): sections as a row of tabs,
 // «✓ Моё» with every bought thing, a word instead of the price on a card, one pose chip for all 8 poses,
@@ -13,15 +13,36 @@ const item = (id) => choices.find((x) => x.id === id);
 const owner = (ids, toys = {}) => (x) => (x.slot === 'toy' ? toys[x.id] === -1 || toys[x.id] > 0 : ids.includes(x.id));
 const view = (more = {}) => ({ eq: {}, under: null, toy: null, picked: null, showCart: false, ...more });
 
-test('tabs: every section in a row, an emoji and a short word, the toys «скоро»; the New Year sets first', () => {
+test('tabs: every section in a row, an emoji and a short word, the toys «скоро»; the sets first', () => {
   const catalog = [...ATELIER_CHOICES, ...choices];
   const tabs = fittingTabs(catalog, { has: () => false, equipped: {} });
   assert.deepEqual(tabs.map((t) => `${t.emoji} ${t.name}`),
-    ['🎄 Новый год', '💎 Драгоценная коллекция', '🎩 Шапки', '👕 Одежда', '🎭 Костюмы', '👓 Очки', '🎀 Ошейники', '💍 Подвески', '🎒 На спину', '🦮 Поводки', '🧸 Игрушки']);
-  assert.deepEqual(new Set(tabs.map((t) => t.id)), new Set(catalog.map((x) => x.section)), 'a tab for every section of the catalogue');
+    ['✨ Наборы', '🎩 Шапки', '👕 Одежда', '🎭 Костюмы', '👓 Очки', '🎀 Ошейники', '💍 Подвески', '🎒 На спину', '🦮 Поводки', '🧸 Игрушки']);
+  assert.deepEqual(new Set(tabs.map((t) => t.id)), new Set(catalog.map((x) => tabOf(x.section))), 'a tab for every section of the catalogue');
   assert.deepEqual(tabs.filter((t) => t.soon).map((t) => t.id), ['toys']);
   assert.ok(tabs.every((t) => !t.dot && !t.count), 'nothing bought, nothing on: no «Моё», no dots');
-  assert.equal(SECTIONS.length, 11);
+  assert.equal(SECTIONS.length, 10);
+});
+
+// Idea 31 (designer round 10): «🎄 Новый год» and «💎 Драгоценная коллекция» are one tab «✨ Наборы» with two groups in it.
+test('«✨ Наборы»: the New Year first, then the jewels; the old keys of both sections lead to it', () => {
+  const sets = SECTIONS.find((s) => s.id === 'sets');
+  assert.equal(SECTIONS[0], sets, 'the fitting room opens on the sets');
+  assert.deepEqual(sets.groups.map((g) => [g.id, `${g.emoji} ${g.name}`]), [['winter', '🎄 Новый год'], ['jewels', '💎 Драгоценная коллекция']]);
+  assert.deepEqual([...new Set(ATELIER_CHOICES.map((x) => x.section))], ['winter', 'jewels'], 'every set is in one of the groups, New Year sets first');
+  for (const key of ['winter', 'jewels', 'sets']) assert.equal(tabOf(key), 'sets', key);
+  assert.equal(tabOf('hats'), 'hats');
+  const tabs = fittingTabs([...ATELIER_CHOICES, ...choices], { has: () => false, equipped: {} });
+  assert.equal(openTab(undefined, tabs), 'sets');
+  assert.equal(openTab('winter', tabs), 'sets', 'a remembered «Новый год» opens the sets');
+  assert.equal(openTab('jewels', tabs), 'sets');
+  assert.equal(openTab('collars', tabs), 'collars');
+  assert.equal(openTab('mine', tabs), 'sets', '«Моё» is gone when nothing is bought');
+  // a set on the cat puts the dot on «✨ Наборы»
+  for (const body of ['winter_fir', 'jewel_moon']) {
+    const worn = fittingTabs(ATELIER_CHOICES, { has: () => true, equipped: { body } });
+    assert.deepEqual(worn.filter((t) => t.dot).map((t) => t.id), ['sets'], body);
+  }
 });
 
 test('atelier sets: one card each, Stars or «🎁 Подарок»; trying one on keeps the shirt under it', () => {
@@ -46,7 +67,7 @@ test('«✓ Моё N» comes first with the bought things of every section; a do
   const equipped = { head: 'hats_02_01', body: 'clothes_02_03', back: 'backs_05_02', neck: 'bow' }; // the bow is from the old shop
   const tabs = fittingTabs(choices, { has: owner(bought), equipped });
   assert.deepEqual(tabs[0], { id: 'mine', emoji: '✓', name: 'Моё', count: 5 });
-  assert.equal(tabs.length, 12);
+  assert.equal(tabs.length, 11);
   assert.deepEqual(tabs.filter((t) => t.dot).map((t) => t.id), ['hats', 'clothes', 'backs']);
   assert.ok(!tabs[0].dot, '«Моё» has the number, not the dot');
   // a toy the cat has is hers too; a thing of the other gender is not in this catalogue and not counted
@@ -111,6 +132,68 @@ test('trying on: a costume says once that it hides things, a toy goes by the paw
   assert.equal(toy.toy.id, 'toy_05');
   assert.equal(toy.picked.id, 'toy_05');
   assert.deepEqual(toy.eq, { head: 'hats_02_01' });
+});
+
+// Idea 31: the panel of a set or a costume shows «вместо [👕] · скроет [🎩][👓][🎒]» with the pictures of the cat's own things,
+// so the toast does not say it a second time.
+test('a set or a costume: what it takes the place of and what it hides, in one row; no toast when the panel says it', () => {
+  const worn = { back: 'backs_05_02', body: 'clothes_02_03', face: 'glasses_01_01', head: 'hats_02_01' };
+  const set = ATELIER_CHOICES.find((x) => x.id === 'winter_cookie');
+  assert.deepEqual(swapOf(set, worn), { instead: 'clothes_02_03', hides: ['hats_02_01', 'glasses_01_01', 'backs_05_02'] }, 'the hidden things from the head down');
+  assert.equal(tryOn(view({ eq: worn }), set, worn).note, '', 'the panel names the hidden things: no toast');
+  assert.equal(tryOn(view({ eq: worn }), set).note, 'Костюм временно закрывает часть аксессуаров.', 'a thing only tried on is hidden: the toast says it');
+  const costume = item('costumes_01_01'); // covers the head and the back
+  assert.deepEqual(swapOf(costume, worn), { instead: 'clothes_02_03', hides: ['hats_02_01', 'backs_05_02'] });
+  assert.equal(tryOn(view({ eq: worn }), costume, worn).note, '');
+  assert.deepEqual(swapOf(set, { body: 'clothes_02_03' }), { instead: 'clothes_02_03', hides: [] });
+  assert.deepEqual(swapOf(set, { body: 'winter_cookie' }), { instead: null, hides: [] }, 'the set she wears');
+  // a thing that is not a costume hides nothing itself: under a costume only «вместо»
+  assert.deepEqual(swapOf(item('hats_05_01'), { body: 'costumes_01_01', head: 'hats_02_01', back: 'backs_05_02' }), { instead: 'hats_02_01', hides: [] });
+  assert.deepEqual(swapOf(item('toy_05'), worn), { instead: null, hides: [] });
+});
+
+// Idea 31: the picture comes close to a hat, glasses, a collar or a pendant; the face stays in the frame. Heroes of the fitting room:
+// 393 px wide phone (361×180) and 320 px (288×125), with the chip «👁 видно только вам» in the bottom left corner.
+const HEROES = [{ width: 361, height: 180, avoid: { left: 8, top: 152, right: 155, bottom: 172 } }, { width: 288, height: 125, avoid: { left: 8, top: 97, right: 155, bottom: 117 } }];
+const onScreen = (z, [x, y]) => [z.x + z.k * x, z.y + z.k * y];
+/** A box in the head's units as px of the picture (the way zoomView reads headAnchor: catSVG's viewBox drawn to fit). */
+const boxPx = (head, [x0, y0, x1, y1], { width, height }) => {
+  const u = Math.min(width / 400, height / 370), h = (head.r / 100) * u, a = ((head.a || 0) * Math.PI) / 180;
+  const at = (x, y) => [width / 2 + head.x * u + (x * Math.cos(a) - y * Math.sin(a)) * h, height / 2 + (head.y + 155) * u + (x * Math.sin(a) + y * Math.cos(a)) * h];
+  return [at(x0, y0), at(x1, y0), at(x0, y1), at(x1, y1)];
+};
+
+test('the picture comes close: ×1,5 to a hat, ×1,8 to glasses, up to ×1,9 to a collar or a pendant; the rest shows the whole cat', () => {
+  assert.deepEqual(Object.fromEntries(Object.entries(ZOOM).map(([slot, z]) => [slot, z.max])), { head: 1.5, face: 1.8, neck: 1.9, chest: 1.9 });
+  const cat = { breed: 'bengal', stage: 3, equipped: {} };
+  for (const { width, height } of HEROES) {
+    const hero = { width, height };
+    const k = (slot) => zoomView(slot, headAnchor(cat, 'idle'), hero)?.k;
+    assert.deepEqual([k('head'), k('face'), k('neck')], [1.5, 1.8, 1.9], `${hero.width}: a grown cat`);
+    assert.ok(k('chest') >= 1.8, `${hero.width}: a pendant ×${k('chest')}`);
+    for (const slot of ['body', 'back', 'leash', 'toy']) assert.equal(zoomView(slot, headAnchor(cat, 'idle'), hero), null, `${slot}: the whole cat`);
+  }
+  assert.equal(zoomView('neck', headAnchor(cat, 'idle'), { width: 0, height: 0 }), null, 'not laid out yet: the whole cat');
+  const play = headAnchor(cat, 'play');
+  assert.ok(play.a > 5, `playing, the head tilts (${play.a}°), and the collar with it: the frame below counts the tilt`);
+});
+
+test('close up, the face and the thing stay in the frame, the thing above the chip, for every breed, age and pose', () => {
+  for (const breed of Object.keys(BREEDS)) for (const stage of [1, 2, 3, 4]) for (const [pose] of FIT_POSES) for (const hero of HEROES) {
+    const head = headAnchor({ breed, stage, equipped: {} }, pose);
+    for (const [slot, { box, max }] of Object.entries(ZOOM)) {
+      const z = zoomView(slot, head, hero), at = `${breed} ${stage} ${pose} ${hero.width} ${slot}`;
+      assert.ok(z && z.k > 1 && z.k <= max, `${at}: ×${z?.k}`);
+      for (const part of [box, FACE]) for (const p of boxPx(head, part, hero)) {
+        const [x, y] = onScreen(z, p);
+        assert.ok(x >= -0.5 && x <= hero.width + 0.5 && y >= -0.5 && y <= hero.height + 0.5, `${at}: ${part} at ${x.toFixed(1)},${y.toFixed(1)}`);
+      }
+      // the thing is not under the chip «видно только вам»
+      const thing = boxPx(head, box, hero).map((p) => onScreen(z, p)), { avoid } = hero;
+      const [l, r, t, b] = [Math.min(...thing.map((p) => p[0])), Math.max(...thing.map((p) => p[0])), Math.min(...thing.map((p) => p[1])), Math.max(...thing.map((p) => p[1]))];
+      assert.ok(!(r > avoid.left && l < avoid.right && b > avoid.top + 0.5 && t < avoid.bottom), `${at}: under the chip, ${l.toFixed(0)}–${r.toFixed(0)} × ${t.toFixed(0)}–${b.toFixed(0)}`);
+    }
+  }
 });
 
 test('the bottom: the picked thing in a panel, the basket bar only when nothing is picked', () => {
