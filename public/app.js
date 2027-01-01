@@ -165,9 +165,12 @@ function poke() {
 }
 
 let clearWardrobePreview;
+let onSheetClose; // what a sheet leaves running stops with it (the microphone of «💡 Идея»)
 function openSheet(html, bind) {
   clearWardrobePreview?.();
   clearWardrobePreview = undefined;
+  onSheetClose?.();
+  onSheetClose = undefined;
   const sheet = document.getElementById('sheet');
   sheet.querySelector('.sheet-body').classList.remove('tall');
   sheet.querySelector('.sheet-body').innerHTML = g(S.state?.pet?.gender, html);
@@ -178,10 +181,56 @@ function openSheet(html, bind) {
 function closeSheet() {
   clearWardrobePreview?.();
   clearWardrobePreview = undefined;
+  onSheetClose?.();
+  onSheetClose = undefined;
   document.getElementById('sheet').classList.add('hidden');
 }
 
 const petData = (p) => ({ ...p, sleeping: p.sleeping, want: p.want?.kind || null });
+
+const fmtSec = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+/** A screenshot or a photo for a wish: at most 1600 px on its long side, a JPEG of a few hundred KB (src/wishes.js takes 2.5 MB). */
+async function shrinkPicture(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const im = new Image();
+    im.src = url;
+    await im.decode();
+    const k = Math.min(1, 1600 / Math.max(im.naturalWidth, im.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+    c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+    for (const q of [0.82, 0.7, 0.55]) { const d = c.toDataURL('image/jpeg', q); if (d.length < 3.2e6) return d; }
+    throw new Error('Картинка слишком большая');
+  } catch (e) { throw new Error(e.message === 'Картинка слишком большая' ? e.message : 'Не получилось открыть картинку'); }
+  finally { URL.revokeObjectURL(url); }
+}
+/** A voice of a minute at most for a wish, recorded in the app: the recorder, or null where the app gives no microphone (then
+ *  the chat with the bot). done({ data, sec, url }) once stopped, null for a slip of a second; tick(seconds) while it records. */
+async function startVoice(done, tick) {
+  const type = ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/ogg;codecs=opus', 'audio/webm;codecs=opus', 'audio/webm'].find((t) => window.MediaRecorder?.isTypeSupported?.(t));
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { return null; }
+  let rec;
+  try { rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined); } catch { stream.getTracks().forEach((t) => t.stop()); return null; }
+  const chunks = [], t0 = Date.now();
+  const iv = setInterval(() => { const s = Math.floor((Date.now() - t0) / 1000); tick(s); if (s >= 60 && rec.state === 'recording') rec.stop(); }, 250);
+  rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+  rec.onstop = () => {
+    clearInterval(iv);
+    stream.getTracks().forEach((t) => t.stop());
+    const blob = new Blob(chunks, { type: (rec.mimeType || type || 'audio/webm').split(';')[0] });
+    const sec = Math.max(1, Math.round((Date.now() - t0) / 1000));
+    if (blob.size < 800) return done(null);
+    const r = new FileReader();
+    r.onload = () => done({ data: r.result, sec, url: URL.createObjectURL(blob) });
+    r.onerror = () => done(null);
+    r.readAsDataURL(blob);
+  };
+  rec.start(250);
+  tick(0);
+  return rec;
+}
 const needColor = (v) => (v > 60 ? 'var(--green)' : v > 30 ? 'var(--yellow)' : 'var(--red)');
 
 // ------------------------------------------------------------------ boot
@@ -1331,18 +1380,50 @@ const handlers = {
       el.querySelector('[data-x=ok]').onclick = () => guarded(async () => { S.state = await api('/api/restyle', { chat: S.chat, name: inp.value }); closeSheet(); render(); toast(`Теперь {его|её} зовут ${S.state.pet.name} 💕`); });
     });
   },
+  // a wish: words, up to 3 screenshots or photos and a voice of a minute (the owner, 1.01); the author gets them in the bot's chat
   wish: () => {
     haptic();
-    openSheet(`<h3>💡 Чего не хватает игре?</h3><textarea class="name-input wish-input" id="wish" rows="3" maxlength="1000" placeholder="Например: хочу лежанку у окна"></textarea>
+    const att = S.wishAtt ||= { photos: [], voice: null }; // like the words, what is attached waits if the sheet closes
+    openSheet(`<h3>💡 Чего не хватает игре?</h3><textarea class="name-input wish-input" id="wish" rows="3" maxlength="1000" placeholder="Идея или что сломалось: например, хочу лежанку у окна"></textarea>
+      <div class="wish-att"></div>
+      <div class="wish-tools"><label class="btn secondary wish-tool">📷 Скриншот<input type="file" accept="image/*" multiple hidden></label><button class="btn secondary wish-tool" data-x="voice">🎤 Голосом</button></div>
       <button class="btn block" style="margin-top:12px" data-x="ok">Отправить</button>
       <p class="muted center" style="margin:10px 0 0">Прочтёт автор игры, твоего имени он не увидит.<br>Стереть свои пожелания: /feedback delete боту</p>`, (el) => {
-      const inp = el.querySelector('#wish');
+      const inp = el.querySelector('#wish'), box = el.querySelector('.wish-att'), pick = el.querySelector('input[type=file]'), mic = el.querySelector('[data-x=voice]');
       inp.value = S.wish || ''; // a tap past the sheet must not lose the words
       inp.oninput = () => { S.wish = inp.value; };
-      setTimeout(() => inp.focus(), 50);
+      const draw = () => {
+        box.innerHTML = att.photos.map((p, i) => `<span class="wish-pic"><img src="${p}" alt=""><button data-rm="${i}" aria-label="Убрать">✕</button></span>`).join('')
+          + (att.voice ? `<span class="wish-voice"><button data-play aria-label="Послушать">▶</button>🎤 ${fmtSec(att.voice.sec)}<button data-rm="v" aria-label="Убрать">✕</button></span>` : '');
+        box.querySelectorAll('[data-rm]').forEach((b) => { b.onclick = () => { if (b.dataset.rm === 'v') att.voice = null; else att.photos.splice(Number(b.dataset.rm), 1); draw(); }; });
+        const play = box.querySelector('[data-play]');
+        if (play) play.onclick = () => new Audio(att.voice.url).play().catch(() => {});
+        pick.closest('label').classList.toggle('off', att.photos.length >= 3);
+      };
+      draw();
+      pick.onchange = () => guarded(async () => {
+        const files = [...pick.files].slice(0, 3 - att.photos.length);
+        pick.value = '';
+        for (const f of files) att.photos.push(await shrinkPicture(f));
+        draw();
+      });
+      let rec = null;
+      onSheetClose = () => rec?.stop(); // the microphone never stays on behind a closed sheet
+      mic.onclick = async () => {
+        if (rec) { rec.stop(); return; }
+        rec = await startVoice((voice) => { rec = null; mic.classList.remove('rec'); mic.textContent = '🎤 Голосом'; if (voice) { att.voice = voice; draw(); } },
+          (sec) => { mic.textContent = `⏹ Стоп · ${fmtSec(sec)}`; });
+        if (rec) { haptic(); mic.classList.add('rec'); }
+        else { // the app gives no microphone here: Telegram's own voice message, in the chat with the bot
+          toast('🎤 Запиши голосовое в чате с ботом — передам автору');
+          const link = S.me?.bot && `https://t.me/${S.me.bot}?start=wish`;
+          if (link) { try { tg?.openTelegramLink ? tg.openTelegramLink(link) : window.open(link, '_blank'); } catch {} }
+        }
+      };
       el.querySelector('[data-x=ok]').onclick = () => guarded(async () => {
-        await api('/api/wish', { chat: S.chat, text: inp.value });
-        S.wish = ''; closeSheet(); hapticN('success'); toast('😻 Мрр, запомнил{|а}!');
+        if (rec) { toast('Сначала останови запись ⏹'); return; }
+        await api('/api/wish', { chat: S.chat, text: inp.value, photos: att.photos, voice: att.voice?.data });
+        S.wish = ''; S.wishAtt = null; closeSheet(); hapticN('success'); toast('😻 Мрр, запомнил{|а}!');
       });
     });
   },

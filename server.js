@@ -15,7 +15,7 @@ import { statsRoute, statsToken, forgetStats } from './src/stats.js';
 import { createClientErrors, CLIENT_ERROR_LIMIT } from './src/client-error.js';
 import { askFeedback } from './src/feedback.js';
 import { sendLetters } from './src/broadcast.js';
-import { addWish, sortWishes, tellAdmins } from './src/wishes.js';
+import { addWish, sortWishes, tellAdmins, wishMedia, sendWishMedia } from './src/wishes.js';
 import { purrStats } from './src/clicker.js';
 import { avatar } from './src/avatar.js';
 import { serveStatic } from './src/static.js';
@@ -93,10 +93,11 @@ async function readSmall(req, limit) {
   return size > limit ? null : Buffer.concat(chunks).toString('utf8');
 }
 
-async function readBody(req) {
+const WISH_BODY = 6e6; // a wish with 3 pictures and a voice of a minute, in base64 (src/wishes.js WISH_MEDIA)
+async function readBody(req, limit = 64e3) {
   let size = 0;
   const chunks = [];
-  for await (const c of req) { size += c.length; if (size > 64e3) throw new GameError('Слишком большой запрос'); chunks.push(c); }
+  for await (const c of req) { size += c.length; if (size > limit) throw new GameError('Слишком большой запрос'); chunks.push(c); }
   if (!chunks.length) return {};
   try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new GameError('Плохой JSON'); }
 }
@@ -271,7 +272,14 @@ const routes = {
     game.sendGift(GIFT_NOW);
     return { ...adminStats(db), gift: game.giftCampaign() };
   },
-  'POST /api/wish': async ({ user, body }) => { addWish(db, { user: user.id, chat: await requireChat(body.chat, user), text: body.text }); return { ok: true }; },
+  // a wish: words, up to 3 pictures and a voice (src/wishes.js); the pictures and the voice go to the author in the bot's chat
+  'POST /api/wish': async ({ user, body }) => {
+    const chat = await requireChat(body.chat, user);
+    const media = wishMedia(body);
+    const id = addWish(db, { user: user.id, chat, text: body.text, media });
+    if (config.botToken && (media.photos.length || media.voice)) sendWishMedia(id, String(body.text ?? '').trim(), media).catch((e) => log.warn('wish_media_failed', { err: e.message }));
+    return { ok: true };
+  },
   // «🗑 Удалить» in «Твои котики»: a group home one cannot get into leaves this person's list (game.hideHome). Telegram is
   // asked again rather than the 30-minute cache of requireChat; with the bot gone there is nothing to ask.
   'POST /api/chats/forget': async ({ user, body }) => {
@@ -541,7 +549,7 @@ const server = http.createServer(async (req, res) => {
       const a = auth(req);
       if (!a) return send(res, 401, { error: 'Открой игру из Telegram' });
       if (rateLimited(a.user.id)) return send(res, 429, { error: 'Слишком быстро 🙂' });
-      const body = req.method === 'POST' ? await readBody(req) : {};
+      const body = req.method === 'POST' ? await readBody(req, url.pathname === '/api/wish' ? WISH_BODY : 64e3) : {};
       const result = await route({ ...a, body, q: Object.fromEntries(url.searchParams) });
       if (url.pathname === '/api/me') telemetry.open(a.user.id, decodeChat(a.startParam));
       return send(res, 200, result);
