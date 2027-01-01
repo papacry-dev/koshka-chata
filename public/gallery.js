@@ -33,20 +33,24 @@ export async function openGallery(ctx) {
   const pet = ctx.pet;
   const say = (t) => g(pet.gender, t);
   const shell = document.createElement('div');
-  shell.className = 'museum';
+  shell.className = ctx.tab ? 'museum museum--tab' : 'museum'; // a tab: the hall above the tab bar (app.js syncMuseum)
   shell.innerHTML = '<div class="museum-fit"></div>';
   shell.style.setProperty('--hall', `url("${BASE}gallery-hall.webp")`);
   document.body.append(shell);
   document.body.classList.add('museum-open');
+  if (ctx.tab) document.body.classList.add('museum-tab');
   const fit = shell.firstElementChild;
   let museum = null, period = 'all', gone = false, ownPhoto = false;
   const close = () => {
+    if (gone) return;
     gone = true;
     museum?.destroy();
     shell.remove();
-    document.body.classList.remove('museum-open');
+    document.body.classList.remove('museum-open', 'museum-tab');
     try { ctx.tg?.BackButton?.offClick?.(onBack); ctx.tg?.BackButton?.hide?.(); } catch {}
+    ctx.onClose?.();
   };
+  if (ctx.handle) ctx.handle.close = close; // the tab bar closes the hall when another tab is chosen
   const onBack = () => (museum?.isOpen() ? museum.close() : close());
   try { ctx.tg?.BackButton?.onClick(onBack); ctx.tg?.BackButton?.show(); } catch {}
 

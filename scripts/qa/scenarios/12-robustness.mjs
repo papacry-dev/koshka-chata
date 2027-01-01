@@ -30,17 +30,17 @@ export default {
       const tour = await p.waitToast(/./, 4e3).catch(() => null);
       t.note(`без сервера вкладка «Игры» → «${tour}»`);
       await p.shot('games-offline');
-      await p.tap('[data-a=tab][data-v=pet]');
-      await p.tap('[data-a=gallery]');
+      await p.tap('[data-a=tab][data-v=gallery]');
       const gal = await p.waitToast(/./, 4e3).catch(() => null);
       t.note(`без сервера «Галерея» → «${gal}»`);
       await t.server.start();
       await t.sleep(300);
       t.allow();
       await p.toasts();
+      await p.tap('[data-a=tab][data-v=pet]'); // the gallery that failed offline went back to the tab before it
       await p.tap('[data-a=act][data-v=pet]');
       await p.waitToast(/./, 4e3).catch(() => null);
-      await p.tap('[data-a=gallery]');
+      await p.tap('[data-a=tab][data-v=gallery]');
       const opened = await p.waitFor('.museum', { timeout: 5e3 }).catch(() => false);
       const after = await p.toasts();
       if (after.some((x) => /dynamically imported module|Failed to fetch/.test(x))) t.known(`после перезапуска «Галерея» не открывается до перезагрузки: «${after.join(' | ')}» (чинится в ветке lazy-import-retry)`);

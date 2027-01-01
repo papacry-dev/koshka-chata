@@ -775,6 +775,10 @@ body.museum-open { overflow: hidden; }
 .museum { position: fixed; inset: 0; z-index: 85; display: grid; place-items: center; overflow: hidden; background: #260e11; }
 .museum::before { content: ""; position: absolute; inset: -8%; background: center / cover var(--hall); filter: blur(36px) brightness(.36); }
 /* Full width on phones: the hall stretches sideways up to 0.62 (width/height); a narrower screen keeps 9:20 and the blur fills above and below. */
+/* the gallery as a tab (the owner, 1.01): the hall ends above the tab bar, and the bar stays on top of it */
+body.museum-tab .tabbar { z-index: 90; }
+.museum.museum--tab { bottom: calc(var(--tabbar) + env(safe-area-inset-bottom)); }
+.museum--tab .museum-fit { --h: min(calc(100vh - var(--tabbar) - env(safe-area-inset-bottom)), 222.2vw); --h: min(calc(100dvh - var(--tabbar) - env(safe-area-inset-bottom)), 222.2vw); }
 .museum-fit { --h: min(100vh, 222.2vw); --h: min(100dvh, 222.2vw); position: relative; height: var(--h); width: min(100vw, calc(var(--h) * .62)); overflow: hidden; box-shadow: 0 0 65px #170506aa; }
 /* «Всё время / Неделя» under the title: text 12 px or more, each half 90 px wide and 44+ px to tap (24–27 px of it seen); grows with the hall */
 .museum-seg { position: absolute; left: 50%; top: 15.55%; transform: translate(-50%, -50%); width: max(186px, 24cqh); height: max(24px, 3.5%); display: flex; gap: 2px; padding: 2px; border-radius: 99px;
