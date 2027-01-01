@@ -627,6 +627,20 @@
    "loop": false,
    "ok": true,
    "mono": true
+  },
+  {
+   "name": "toot",
+   "file": "toot.webm",
+   "files": [
+    "toot.webm",
+    "toot.mp3"
+   ],
+   "sound": "recipe/toy_train_toot (kettle/whistle -3 + kettle/whistle +1, twice)",
+   "dur_s": 0.838,
+   "lufs_max": -16.0,
+   "loop": false,
+   "ok": true,
+   "mono": true
   }
  ]
 }

@@ -6,4 +6,5 @@
 export const LAB_GAMES = [
   { id: 'tetris', load: () => import('./lab/tetris.js') }, // «Котопад»: кошачий тетрис
   { id: 'blocks', load: () => import('./lab/blocks.js') }, // «Котики на пледе»: блок-пазл 8×8
+  { id: 'snake', load: () => import('./lab/snake.js') }, // «Кошачий паровозик»: змейка из котят, 4 комнаты
 ];
