@@ -5,4 +5,5 @@
 // play(g) → { preview(), start() } (g as for the games in games.js, with g.kit to draw with). test/game-lab.test.js checks each.
 export const LAB_GAMES = [
   { id: 'tetris', load: () => import('./lab/tetris.js') }, // «Котопад»: кошачий тетрис
+  { id: 'blocks', load: () => import('./lab/blocks.js') }, // «Котики на пледе»: блок-пазл 8×8
 ];

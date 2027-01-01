@@ -613,6 +613,20 @@
    "ok": true,
    "mono": true,
    "pitch": "C3"
+  },
+  {
+   "name": "pled",
+   "file": "pled.webm",
+   "files": [
+    "pled.webm",
+    "pled.mp3"
+   ],
+   "sound": "recipe/plop (thump/soft +4 + tap/soft +7 + swipe/cloth)",
+   "dur_s": 0.259,
+   "lufs_max": -18.0,
+   "loop": false,
+   "ok": true,
+   "mono": true
   }
  ]
 }
