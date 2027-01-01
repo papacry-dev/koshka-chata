@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import { ITEMS, SHOP_TABS, itemEffects } from '../public/shared.js';
 
 // The shop row says what a thing does in numbers of the «Кошка» screen, taken from ITEMS (no numbers of its own).
-test('food: 🍗 satiety, 😸 mood, ❤️ health, ⚡ energy, experience, the feast', () => {
+test('food: 🍗 satiety, 😸 mood, ❤️ health, ⚡ energy, the feast (no «опыт»: it grows nothing, idea 29)', () => {
   assert.deepEqual(itemEffects({ kind: 'food', hunger: 30, mood: 6 }), ['🍗 +30', '😸 +6']);
   assert.deepEqual(itemEffects({ kind: 'food', hunger: 0, mood: 40, energy: 20 }), ['😸 +40', '⚡ +20']);
-  assert.deepEqual(itemEffects({ kind: 'food', hunger: 45, mood: 28, health: 12, xp: 20 }), ['🍗 +45', '😸 +28', '❤️ +12', '+20 опыта']);
-  const { hunger, mood, health, xp } = ITEMS.tuna;
-  assert.deepEqual(itemEffects(ITEMS.tuna), [`🍗 +${hunger}`, `😸 +${mood}`, `❤️ +${health}`, `+${xp} опыта`, '🎉 сутки праздник']);
+  assert.deepEqual(itemEffects({ kind: 'food', hunger: 45, mood: 28, health: 12, xp: 20 }), ['🍗 +45', '😸 +28', '❤️ +12']);
+  const { hunger, mood, health } = ITEMS.tuna;
+  assert.deepEqual(itemEffects(ITEMS.tuna), [`🍗 +${hunger}`, `😸 +${mood}`, `❤️ +${health}`, '🎉 сутки праздник']);
   assert.deepEqual(itemEffects(ITEMS.kibble), [`🍗 +${ITEMS.kibble.hunger}`]);
 });
 
