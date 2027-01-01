@@ -4,7 +4,7 @@ import { runGame, STAT_LABEL, leftTime, tourStatus, rewardsLine, playerRows, res
 import { createClicker, clickHud, clickRow } from './clicker.js';
 import { catSfx, sound } from './sfx.js';
 import {
-  LOOK, LOOK_LABELS, randomLook, randomName, randomGender, g, MOVE, ITEMS, SHOP_TABS, RARITY, WANTS, LIMITS, STAGES, HABITS, habitName, GAMES, GROW_DAYS, breedInfo, FAIR_CATEGORIES, FAIR_WEIGHTS, fairCategoryName, plural, itemEffects, CLICK_REWARD_COINS,
+  LOOK, LOOK_LABELS, randomLook, randomName, randomGender, g, MOVE, ITEMS, SHOP_TABS, RARITY, WANTS, LIMITS, STAGES, HABITS, habitName, GAMES, PLAY_GAMES, GROW_DAYS, breedInfo, FAIR_CATEGORIES, FAIR_WEIGHTS, fairCategoryName, plural, itemEffects, CLICK_REWARD_COINS,
   homeRow, warmRule, WAIT_GAMES, purrRule,
 } from './shared.js';
 import { V3_TOYS } from './wardrobe-v2/toys.js';
@@ -861,8 +861,8 @@ function gamesTab() {
   const t = S.tour;
   if (!t) { loadTour(); return `<div class="card center muted">Загрузка турнира...</div>`; }
   const pet = S.state.pet, days = pet.age.days;
-  const open = Object.entries(GAMES).filter(([, x]) => days >= x.day);
-  const later = Object.entries(GAMES).filter(([, x]) => days < x.day);
+  const open = Object.entries(PLAY_GAMES).filter(([, x]) => days >= x.day);
+  const later = Object.entries(PLAY_GAMES).filter(([, x]) => days < x.day);
   const mine = open.reduce((a, [k]) => a + (t.myBest[k] || 0), 0);
   const whole = wholeGames(t, open.map(([k]) => k));
   // two leagues: groups and pairs «на двоих»; the own one is open at first, the toggle shows the other

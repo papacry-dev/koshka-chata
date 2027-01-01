@@ -4,7 +4,7 @@ import {
   config, HOUR, DAY, dayKey, localHour, WANTS_PER_DAY, FREQ_MODES, POTTY_DIRT, monthKey, weekKey, prevWeekKey, prevMonthKey, weekEndsAt, monthEndsAt,
 } from './config.js';
 import {
-  ITEMS, TRAITS, LIMITS, REWARDED_GAMES_PER_DAY, CARE_KINDS, CARE_PURRS, BRANCHES, GAMES, FAIR_WEIGHTS, WEEK_PRIZES, WEEK_PRIZE_REST, leagueMedals,
+  ITEMS, TRAITS, LIMITS, REWARDED_GAMES_PER_DAY, CARE_KINDS, CARE_PURRS, BRANCHES, GAMES, PLAY_GAMES, FAIR_WEIGHTS, WEEK_PRIZES, WEEK_PRIZE_REST, leagueMedals,
   sanitizeLook, randomLook, randomName, randomGender, isStockName, rollBreed, breedInfo, g, gameCoins, nextCoinStep, TRAIT_PERKS, rewardLevel,
   fairSplit, fairCategoryName, PAIR_LEAGUE_MEDALS_MIN, plural,
 } from '../public/shared.js';
@@ -857,6 +857,7 @@ export class Game {
   // ------------------------------------------------------------------ mini-games & tournament
   startGame(chatId, userId, game) {
     if (!GAMES[game]) fail('Нет такой игры');
+    if (GAMES[game].retired) fail('Этой игры больше нет. Откройте «Игры» заново');
     const pet = this.getPet(chatId);
     if (!pet || pet.status === 'gone') fail('Сначала приютите котёнка');
     // while the kitten waits in the box, the first games are already playable
@@ -950,7 +951,7 @@ export class Game {
    * them), the first five and the viewer's own place. On the same score who reached it in an earlier week stands higher.
    * Zero is no record. { [game]: { top: [{ user_id, name, best }], me: { rank, user_id, name, best } | null } }
    */
-  gameRecords(chatId, userId, games = Object.keys(GAMES)) {
+  gameRecords(chatId, userId, games = Object.keys(PLAY_GAMES)) {
     const out = Object.fromEntries(games.map((k) => [k, { top: [], me: null }]));
     const rows = this.db.prepare(`SELECT s.game, s.user_id, s.best, m.name FROM (
         SELECT game, user_id, best, week, ROW_NUMBER() OVER (PARTITION BY game, user_id ORDER BY best DESC, week) AS rn

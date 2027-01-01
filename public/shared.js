@@ -315,6 +315,8 @@ export const nextCoinStep = (score) => GAME_COIN_STEPS.find((x) => score < x.sco
 // rules и how — карточка правил на отсчёте 3-2-1: [значок или слово, очки], «−» в начале красным. Числа те же, что в коде
 // игры в public/games.js (сверяет test/games-screen.test.js). short — подпись плитки в блоке «🎮 Мини-игры» на «Кошке»
 // (games.js catGames), не длиннее 6 букв: шесть плиток в ряд на 320 px.
+// retired: убрана из меню, плиток, рекордов и подсказок, новая партия не начинается (владелец 2.01: три самые непопулярные
+// по game_scores). id не удалять: он записан в game_scores и actions. Вернуть игру: убрать retired.
 export const GAMES = {
   // «Котики в ряд» (поле в public/match3.js): par и max выбраны по минуте игры ботов в test/match3.test.js
   match3: { name: 'Котики в ряд', short: 'В ряд', emoji: '💎', stat: 'strength', day: 0, par: 1000, max: 8000, minSec: 45, desc: 'Меняй котиков местами: три в ряд пропадают, из четырёх бомба, из пяти клубок. 60 секунд.',
@@ -323,13 +325,15 @@ export const GAMES = {
     rules: [['🐟', '+10'], ['⭐', '+25'], ['🥒', '−20']], how: 'Води пальцем где угодно' },
   laser:  { name: 'Лазерная точка', short: 'Лазер', emoji: '🔴', stat: 'agility', day: 0, par: 600, max: 1500, minSec: 20, desc: 'Лови красную точку, пока она не убежала. 30 секунд.',
     rules: [['🔴', '+10'], ['4 подряд', '×2']], how: 'Тапай по точке' },
-  power:  { name: 'Прыжок на шкаф', short: 'Прыжок', emoji: '🐈', stat: 'strength', day: 0, par: 800, max: 6000, perSec: 100, desc: 'Жми, когда стрелка в зелёной зоне. 3 жизни.',
+  power:  { retired: true, name: 'Прыжок на шкаф', short: 'Прыжок', emoji: '🐈', stat: 'strength', day: 0, par: 800, max: 6000, perSec: 100, desc: 'Жми, когда стрелка в зелёной зоне. 3 жизни.',
     rules: [['🟩', '+10'], ['центр', '+25'], ['мимо', '−❤️']], how: 'Жми, когда стрелка в зелёном' },
-  mice:   { name: 'Охота на мышей', short: 'Мыши', emoji: '🐭', stat: 'strength', day: 0, par: 600, max: 1500, minSec: 20, desc: 'Хватай мышей из норок, не трогай пса. 30 секунд.',
+  mice:   { retired: true, name: 'Охота на мышей', short: 'Мыши', emoji: '🐭', stat: 'strength', day: 0, par: 600, max: 1500, minSec: 20, desc: 'Хватай мышей из норок, не трогай пса. 30 секунд.',
     rules: [['🐭', '+10'], ['🐭⭐', '+30'], ['🐶', '−20']], how: 'Хватай, пока не спрятались' },
-  memory: { name: 'Кошачья память', short: 'Память', emoji: '🧠', stat: 'agility', day: 0, par: 800, max: 1200, minSec: 8, desc: 'Найди пары: чем быстрее и точнее, тем больше очков.',
+  memory: { retired: true, name: 'Кошачья память', short: 'Память', emoji: '🧠', stat: 'agility', day: 0, par: 800, max: 1200, minSec: 8, desc: 'Найди пары: чем быстрее и точнее, тем больше очков.',
     rules: [['✨', '8 пар'], ['ошибка', '−25']], how: 'Чем быстрее, тем больше очков' },
 };
+/** The games people can play now: GAMES without the retired ones. Lists and menus go over these; a lookup by id uses GAMES. */
+export const PLAY_GAMES = Object.fromEntries(Object.entries(GAMES).filter(([, x]) => !x.retired));
 // Games offered under the kitten while it waits in the box (the owner, 31.12: «ещё пару игр там из тех, что есть»):
 // they count like any game, the coins wait in the kitten's piggy bank (game.finishGame).
 export const WAIT_GAMES = ['catch', 'laser', 'match3'];

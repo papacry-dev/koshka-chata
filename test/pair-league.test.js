@@ -254,10 +254,10 @@ test('the prizes of the shown league: the same coins, pair medals only from 5 pa
 });
 
 test('«всё в зачёт» of a pair: every game I have not played this week (two of us never fill the five)', () => {
-  const zero = { match3: 0, catch: 0, laser: 0, power: 0, mice: 0, memory: 0 };
-  const me = { ...zero, user_id: 1, name: 'Аня', catch: 480, laser: 410, memory: 640 };
-  const half = { ...zero, user_id: 5, name: 'Дима', catch: 620, match3: 980, power: 720 };
-  assert.deepEqual(wholeGames({ players: [half, me], myBest: me }), ['match3', 'power', 'mice']);
+  const zero = { match3: 0, catch: 0, laser: 0 };
+  const me = { ...zero, user_id: 1, name: 'Аня', catch: 480, laser: 410 };
+  const half = { ...zero, user_id: 5, name: 'Дима', catch: 620, match3: 980 };
+  assert.deepEqual(wholeGames({ players: [half, me], myBest: me }), ['match3'], 'Дима played it, the five are not full: mine go in whole');
   assert.deepEqual(wholeGames({ players: [half], myBest: zero }), [], 'I played nothing: every game so, no marks');
   assert.doesNotMatch(playerRows([half, me], 1), /class="out"/, 'nothing struck through: both records count');
 });
