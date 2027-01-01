@@ -516,6 +516,34 @@
    "mono": true
   },
   {
+   "name": "plop",
+   "file": "plop.webm",
+   "files": [
+    "plop.webm",
+    "plop.mp3"
+   ],
+   "sound": "recipe/box_plop (thump/soft + pop/soft -7, room)",
+   "dur_s": 0.369,
+   "lufs_max": -18.0,
+   "loop": false,
+   "ok": true,
+   "mono": true
+  },
+  {
+   "name": "murr",
+   "file": "murr.webm",
+   "files": [
+    "murr.webm",
+    "murr.mp3"
+   ],
+   "sound": "recipe/murr_line (cat/purr + cat/purr +3, room)",
+   "dur_s": 0.976,
+   "lufs_max": -17.5,
+   "loop": false,
+   "ok": true,
+   "mono": true
+  },
+  {
    "name": "ding",
    "file": "ding.webm",
    "files": [
