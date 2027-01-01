@@ -792,3 +792,14 @@ body.museum-tab .tabbar { z-index: 90; }
 .house-dot { display: inline-block; width: 9px; height: 9px; margin: 0 6px 1px 0; border-radius: 50%; background: #2ec27e; vertical-align: middle; animation: housepulse 1.4s ease-in-out infinite; }
 @keyframes housepulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(46, 194, 126, .7); opacity: 1; } 50% { box-shadow: 0 0 0 6px rgba(46, 194, 126, 0); opacity: .55; } }
 @media (prefers-reduced-motion: reduce) { .house-dot { animation: none; } }
+
+/* «🧪 Лаборатория»: new games only the author sees (public/lab.js) */
+.lab-card h3 { margin: 0; }
+.lab-card > p { margin: 6px 0 4px; font-size: 13px; }
+.lab-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 8px 2px; border-top: 1px dashed var(--line); text-align: left; }
+.lab-em { font-size: 26px; flex: none; }
+.lab-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.lab-t small { color: var(--muted); font-size: 12px; }
+.lab-best { flex: none; font-weight: 800; color: var(--primary-2); }
+.lab-score { display: flex; flex-direction: column; align-items: center; gap: 2px; margin: 6px 0 10px; }
+.lab-score b { font-size: 42px; line-height: 1.1; }

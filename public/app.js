@@ -833,12 +833,54 @@ function gamesTab() {
     ${open.map(([k]) => gameItem(k, { rec: t.records?.[k], best: t.myBest[k] || 0, open: S.gameOpen === k, pairs: own === 'pairs', whole: whole.includes(k) })).join('')}
   </div>
   ${later.length ? `<div class="card shop-later"><b>🌱 Подрастёт — откроется</b><div>${later.map(([k, x]) => `<button data-a="soonGame" data-v="${k}"><span>${x.emoji}</span>${x.day - days} дн</button>`).join('')}</div></div>` : ''}
+  ${labCard()}
   <div class="card"><h3>🌍 Топ кошек недели</h3>${leagueTabs(shown)}
     <ul class="lb lb-cats">${lg.top.length ? lg.top.map((r) => topRow(r, shown === 'pairs')).join('') : `<li class="muted">${shown === own ? 'Никто ещё не играл — станьте первыми!' : 'Пока никто не играл'}</li>`}</ul>
     ${leaguePrizes(shown, lg.total)}</div>
   <div class="card tour-players"><div class="tour-players-head"><h3>👥 Наши игроки</h3><span class="muted">${own === 'pairs' ? 'в зачёт рекорды обоих' : 'в зачёт 5 лучших в каждой игре'}</span></div>
     <ul class="lb">${playerRows(t.players, S.me.user.id)}</ul></div>
   ${t.lastWeek ? `<p class="muted center">Прошлая неделя: ${t.lastWeek.rank}-е место · ${t.lastWeek.score} ${pointsWord(t.lastWeek.score)}</p>` : ''}`;
+}
+
+/** «🧪 Лаборатория» (public/lab.js): new games only the author sees, played with no rewards before they open to players. Their
+ *  names load once the card is first shown; the best of each stays in this browser. */
+let labGames = null, labDefs = {}; // public/lab.js: loaded for the author only, players never fetch it
+function labCard() {
+  if (!S.me?.admin) return '';
+  if (!labGames) {
+    labGames = [];
+    lazy('./lab.js').then(({ LAB_GAMES }) => Promise.all(LAB_GAMES.map((x) => x.load().then((m) => { labDefs[x.id] = m.def; }).catch(() => {})))
+      .then(() => { labGames = LAB_GAMES; if (S.tab === 'games') render(); })).catch(() => {});
+  }
+  if (!labGames.length) return '';
+  const rows = labGames.map((x) => {
+    const d = labDefs[x.id], best = Number(localStorage.getItem(`lab-best:${x.id}`)) || 0;
+    return `<button class="lab-row" data-a="lab" data-v="${x.id}"><span class="lab-em">${d?.emoji || '🧪'}</span><span class="lab-t"><b>${esc(d?.name || x.id)}</b><small>${esc(d?.desc || 'загружается…')}</small></span><span class="lab-best">${best ? `🏅 ${best}` : '▶'}</span></button>`;
+  }).join('');
+  return `<div class="card lab-card"><div class="row between"><h3>🧪 Лаборатория</h3><span class="muted">видно только вам</span></div>
+    <p class="muted">Новые игры до выкладки: без наград и рекордов. Играйте и пишите, что доработать.</p>${rows}</div>`;
+}
+async function startLab(id) {
+  const entry = labGames?.find((x) => x.id === id);
+  if (!entry || S.busy || document.querySelector('.game-overlay')) return;
+  let mod;
+  try { mod = await entry.load(); } catch (e) { toast(e.message); return; }
+  runGame(id, {
+    lab: { def: mod.def, sfx: mod.sfx || [], play: mod.play },
+    color: S.state.pet.look.fur,
+    pet: S.state.pet,
+    onEnd: (score) => {
+      if (score === null) return;
+      const key = `lab-best:${id}`, was = Number(localStorage.getItem(key)) || 0;
+      if (score > was) localStorage.setItem(key, String(score));
+      const note = score > was ? (was ? `новый лучший · был ${was}` : 'первая партия') : `лучший ${was}`;
+      openSheet(`<h3>🧪 ${mod.def.emoji || ''} ${esc(mod.def.name)}</h3><div class="lab-score"><b>${score}</b><span class="muted">${note}</span></div>
+        <p class="muted center">Игроки эту игру пока не видят, очки никуда не идут.</p><button class="btn block" data-x="again">▶ Ещё раз</button>`, (el) => {
+        el.querySelector('[data-x=again]').onclick = () => { closeSheet(); startLab(id); };
+      });
+      if (S.tab === 'games') render();
+    },
+  });
 }
 
 /** One row of the weekly top: the cat plays for its chat; only my own chat shows its title. A group's row says how many
@@ -1417,6 +1459,7 @@ const handlers = {
     });
   }),
   play: (game) => startGame(game),
+  lab: (id) => startLab(id), // «🧪 Лаборатория»: only the author sees its card
   // «🎮 Сыграть в мини-игру» on the play «мяу»: «Игры», scrolled to the «мяу» over the list (render)
   wantGames: () => { S.toWant = true; handlers.tab('games'); },
   // «🏅 Мои рекорды»: «540 ▾» at the right of a game (its row itself plays, idea 26) opens its records and «▶ Играть» under the
