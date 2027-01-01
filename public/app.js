@@ -617,13 +617,15 @@ function freqToday({ sent, limit }, name) {
 }
 
 const itemEm = (id) => ITEMS[id]?.emoji || '🎁';
+// a wardrobe thing comes named by the server (game.state: «👓 Кругозор»), an old shop thing shows its emoji
+const thing = (d, f) => (f?.label ? `<span class="thing">${esc(f.label)}</span>` : itemEm(d));
 const FEED_TEXT = {
-  create: () => 'нашёл(ла) бездомного котёнка 🐾', warm: () => 'приласкал(а) котёнка 🤲', play: (d) => `поиграл(а) ${itemEm(d)}`,
+  create: () => 'нашёл(ла) бездомного котёнка 🐾', warm: () => 'приласкал(а) котёнка 🤲', play: (d, f) => `поиграл(а) ${thing(d, f)}`,
   pet: () => 'погладил(а) 🤲', litter: () => 'убрал(а) лоток 🧹', heal: () => 'дал(а) лекарство 💊',
   feed: (d) => `покормил(а) ${itemEm(d)}`,
   game: (d) => { const [g, s] = (d || '').split(':'); return `${GAMES[g]?.emoji || '🎮'} набрал(а) ${s}`; },
-  buy: (d) => `купил(а) ${itemEm(d)}`,
-  stars: (d) => `подарил(а) ⭐ ${itemEm(d)}`,
+  buy: (d, f) => `купил(а) ${thing(d, f)}`,
+  stars: (d, f) => `подарил(а) ⭐ ${thing(d, f)}`,
   gift: () => 'открыл(а) новогодний подарок 🎁',
   want: (d) => `откликнулся(ась) на «мяу» ${WANTS[d]?.emoji || ''}`,
   // a new tapping level: who reached it, or nobody for the gift of 29.12 (the old level's rewards)
@@ -770,7 +772,7 @@ function petTab() {
   </div>
   ${habitsCard(pet)}
   <div class="card"><h3>${homeWords().feed}</h3>
-    <ul class="feed">${feedRows.length ? feedRows.map((f) => `<li><span>${f.kind === 'rename' ? '✏️ ' : ''}${f.kind === 'level' && !f.name ? '' : `<b>${esc(f.name || 'Кто-то')}</b> `}${FEED_TEXT[f.kind]?.(f.detail) || f.kind}</span><span class="when">${ago(f.created_at)}</span></li>`).join('') : '<li class="muted">Пока пусто</li>'}</ul>
+    <ul class="feed">${feedRows.length ? feedRows.map((f) => `<li><span>${f.kind === 'rename' ? '✏️ ' : ''}${f.kind === 'level' && !f.name ? '' : `<b>${esc(f.name || 'Кто-то')}</b> `}${FEED_TEXT[f.kind]?.(f.detail, f) || f.kind}</span><span class="when">${ago(f.created_at)}</span></li>`).join('') : '<li class="muted">Пока пусто</li>'}</ul>
     ${feed.length > feedRows.length ? `<button class="link more" data-a="feedAll">Ещё ${feed.length - feedRows.length} ›</button>` : ''}
   </div>
   ${historyCard()}
