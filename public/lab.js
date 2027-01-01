@@ -4,4 +4,5 @@
 // A game is public/lab/<id>.js: def { name, emoji, desc, rules: [[icon, text]] (up to 3), how, par }, sfx [names in public/sfx/],
 // play(g) → { preview(), start() } (g as for the games in games.js, with g.kit to draw with). test/game-lab.test.js checks each.
 export const LAB_GAMES = [
+  { id: 'tetris', load: () => import('./lab/tetris.js') }, // «Котопад»: кошачий тетрис
 ];
