@@ -4,6 +4,7 @@ import { STAGES, BRANCHES, TRAITS, breedInfo, g } from '../public/shared.js';
 import { GameError, isPairId } from './util.js';
 import { log } from './log.js';
 import { handleFeedbackUpdate } from './feedback.js';
+import { handleWishChat } from './wishes.js';
 import { isAdmin } from './admin.js';
 import { statsLink } from './stats.js';
 import { sceneSVG, petView } from './scene.js';
@@ -260,6 +261,7 @@ const HELP = `📖 Как играть
 
 async function handleUpdate(game, u) {
   if (await handleFeedbackUpdate(game, u)) return;
+  if (await handleWishChat(game, u)) return; // «🎤 Голосом» from the game: a voice or a picture for the author
   if (u.pre_checkout_query) {
     const q = u.pre_checkout_query;
     const err = game.checkPurchase(q.invoice_payload, q.from.id, q.total_amount);

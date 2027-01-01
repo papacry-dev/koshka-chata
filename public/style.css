@@ -803,3 +803,18 @@ body.museum-tab .tabbar { z-index: 90; }
 .lab-best { flex: none; font-weight: 800; color: var(--primary-2); }
 .lab-score { display: flex; flex-direction: column; align-items: center; gap: 2px; margin: 6px 0 10px; }
 .lab-score b { font-size: 42px; line-height: 1.1; }
+
+/* «💡 Идея»: a screenshot, a photo and a voice with the words (the author gets them in the bot's chat) */
+.wish-tools { display: flex; gap: 8px; margin-top: 8px; }
+.wish-tool { flex: 1; min-height: 44px; font-size: 14px; padding: 8px 6px; display: flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; }
+.wish-tool.off { opacity: .45; pointer-events: none; }
+.wish-tool.rec { background: #ffe1e6; color: #c2185b; animation: wishRec 1s ease-in-out infinite; }
+@keyframes wishRec { 50% { box-shadow: 0 0 0 5px rgba(228, 87, 143, .18); } }
+@media (prefers-reduced-motion: reduce) { .wish-tool.rec { animation: none; } }
+.wish-att { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.wish-att:empty { display: none; }
+.wish-pic { position: relative; width: 64px; height: 64px; border-radius: 12px; overflow: hidden; background: var(--line); }
+.wish-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.wish-pic button, .wish-voice button[data-rm] { position: absolute; top: 2px; right: 2px; width: 24px; height: 24px; border-radius: 50%; background: rgba(0,0,0,.55); color: #fff; font-size: 12px; line-height: 24px; }
+.wish-voice { position: relative; display: flex; align-items: center; gap: 8px; height: 64px; padding: 0 34px 0 8px; border-radius: 12px; background: #f3ecff; font-weight: 700; }
+.wish-voice button[data-play] { width: 40px; height: 40px; border-radius: 50%; background: var(--primary); color: #fff; font-size: 16px; }
