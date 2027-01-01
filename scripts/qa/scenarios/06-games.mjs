@@ -5,9 +5,9 @@
 import { adopt, sql } from '../lib/seed.mjs';
 import { GAMES } from '../../../public/shared.js';
 
-/** games.js as served, with finish() of the running game reachable as window.__qaFinish(score). */
+/** games.js as served, with finish() of the running game reachable as window.__qaFinish(score) (its options stay as they are). */
 const seam = (src) => {
-  const out = src.replace('const finish = (score) => {', 'const finish = window.__qaFinish = (score) => {');
+  const out = src.replace('const finish = (score', 'const finish = window.__qaFinish = (score');
   if (out === src) throw new Error('games.js: не нашёл finish() для шва QA');
   return out;
 };

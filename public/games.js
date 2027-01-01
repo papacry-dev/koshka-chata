@@ -1,10 +1,11 @@
-// Canvas mini-games. runGame(name, {color, pet, records, avatar, onEnd(score)}) shows a fullscreen overlay.
+// Canvas mini-games. runGame(name, {color, pet, records, avatar, onEnd(score)}) shows a fullscreen overlay, with each game's
+// own sounds (GAME_SFX, public/sfx/) and one rule for all of them: the longer the streak, the bigger the sound (comboVoice).
 // At the end: the «Игры» screen pieces (tournament card, records, rules card, result sheet) as pure functions for app.js,
 // and the «Выставка» pieces that share the two leagues with the tournament (the show card, its prizes).
 
 import { catHeadSVG } from './pet.js';
 import { GAMES, GAME_COIN_STEPS, REWARDED_GAMES_PER_DAY, TRAIT_PERKS, WEEK_PRIZES, WEEK_PRIZE_REST, PAIR_LEAGUE_MEDALS_MIN, PAIR_PURRS, leagueMedals, plural, purrRule } from './shared.js';
-import { COLS, ROWS, WHITE, newBoard, play, findMoves, adjacent, boardFrom, boardRows } from './match3.js';
+import { COLS, ROWS, WHITE, BLAST, newBoard, play, findMoves, adjacent, boardFrom, boardRows } from './match3.js';
 
 // The player's own cat (same fur, pattern and breed as on the main screen), pre-rendered to images
 function makeFace(pet) {
@@ -33,6 +34,44 @@ function drawFace(ctx, face, x, y, r, happy = false) {
 const haptic = (t = 'light') => { try { window.Telegram?.WebApp?.HapticFeedback?.impactOccurred(t); } catch {} };
 const hapticN = (t) => { try { window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred(t); } catch {} };
 
+// ---------------------------------------------------------------- sounds (the owner, 1.01: «звуки поинтереснее… чем круче комбинация, тем круче звук»)
+/** Each game's own sounds and the shell's (public/sfx/, made with earshot): loaded when the game opens (sfx.js preload). */
+export const GAME_SFX = {
+  shell: ['count', 'go', 'tick', 'whistle', 'fanfare', 'fanfare2', 'sparkle', 'chord', 'wow'],
+  catch: ['blub', 'splash', 'hiss'],
+  match3: ['mew', 'fuse', 'boom', 'harp', 'bom', 'litter'],
+  mice: ['pi', 'woof', 'rustle'],
+  laser: ['pew', 'powerup', 'swoosh'],
+  power: ['whoosh', 'land', 'ding', 'fall'],
+  memory: ['flip', 'chime', 'bom'],
+};
+/** The steps a streak climbs: the major pentatonic up to the octave, semitones over the game's own note. */
+const PENTA = [0, 2, 4, 7, 9, 12];
+/** From this hit in a row on nothing grows: the note is at the top and every layer is in. */
+export const COMBO_TOP = 8;
+/**
+ * «Чем круче комбинация, тем круче звук», one rule for every game. The n-th hit in a row (in «Котики в ряд» a wave's
+ * waveCombo) plays the game's own sound a step higher on the major pentatonic, up to the octave, a little louder, and gathers
+ * layers: sparkles from 3, a chord from 5, «вау» from 8 (COMBO_TOP, the ceiling). A miss, a cucumber, the dog or a wrong card
+ * start the streak over: each game keeps its own, the rule only hears it.
+ */
+export function comboVoice(n) {
+  const k = Math.min(COMBO_TOP, Math.max(1, Math.floor(n) || 1));
+  const semi = PENTA[Math.min(k, PENTA.length) - 1];
+  return { n: k, semi, rate: 2 ** (semi / 12), vol: 0.8 + (0.2 * (k - 1)) / (COMBO_TOP - 1), sparkle: k >= 3, chord: k >= 5, wow: k >= COMBO_TOP };
+}
+/**
+ * The result's fanfare, on «Готово!»: 0 a small one, 1 the big one when the game's par is reached or my own record here is
+ * beaten, 2 the big one with «вау» for a record of the group (the countdown's records, src/game.js gameRecords; nobody has
+ * played here yet: mine is the first). No points, no fanfare: -1. Records unknown: no record is claimed.
+ */
+export function fanfareTier(score, game, records) {
+  if (!(score > 0)) return -1;
+  const top = records ? records.top?.[0]?.best || 0 : Infinity;
+  if (score > top) return 2;
+  return score >= (GAMES[game]?.par ?? Infinity) || score > (records?.me?.best || Infinity) ? 1 : 0;
+}
+
 export function runGame(name, opts) {
   const overlay = document.createElement('div');
   overlay.className = 'game-overlay';
@@ -58,10 +97,45 @@ export function runGame(name, opts) {
   const cleanup = () => { stopped = true; window.removeEventListener('resize', resize); overlay.remove(); };
   overlay.querySelector('.game-close').onclick = () => { cleanup(); opts.onEnd?.(null); };
 
-  const finish = (score) => {
+  // the game's sounds (public/sfx.js knows the 🔊 switch), imported here: node tests import this file too. They load as the game
+  // opens; one not in yet is skipped, not played late.
+  let sfx = null;
+  const sfxReady = import('./sfx.js').then((m) => { sfx = m; return m.preload([...GAME_SFX.shell, ...(GAME_SFX[name] || [])]); }).catch(() => {});
+  const sound = (id, o) => { try { sfx?.play(id, { wait: false, ...o })?.catch?.(() => {}); } catch {} };
+  /** A hit of a streak (comboVoice): `id` at the streak's note with its layers. o.chord 'self': the chord is of the hit's own
+   *  sound, under the note (a fourth and a sixth lower: a major chord with the climbing note on top). */
+  const combo = (n, id, o = {}) => {
+    const v = comboVoice(n), d = o.delay || 0, vol = (o.vol ?? 1) * v.vol, rate = (o.rate || 1) * v.rate;
+    sound(id, { ...o, rate, vol, delay: d });
+    if (v.sparkle) sound('sparkle', { rate: v.rate, vol: 0.5, delay: d + 0.03, max: 3 });
+    if (v.chord && o.chord === 'self') [-5, -8].forEach((st, i) => sound(id, { ...o, rate: rate * 2 ** (st / 12), vol: vol * 0.6, delay: d + 0.025 * (i + 1) }));
+    else if (v.chord) sound('chord', { rate: v.rate, vol: 0.55, delay: d + 0.02, max: 2 });
+    if (v.wow) sound('wow', { vol: 0.7, delay: d + 0.06, gap: 4000, max: 1 }); // at the top a long streak hears it now and then, not every hit
+  };
+  /** A game with a clock tells its seconds left every frame: the last five tick, the last one higher. */
+  let ticked = 0;
+  const clock = (left) => {
+    const sec = Math.ceil(left);
+    if (sec >= 1 && sec <= 5 && sec !== ticked) { ticked = sec; sound('tick', { rate: sec === 1 ? 1.26 : 1, vol: sec === 1 ? 1 : 0.8, max: 1 }); }
+  };
+  /** The result's fanfare (fanfareTier), once a game: at «Готово!», or earlier when a game is done before its end (all pairs found). */
+  let fanfared = false;
+  const fanfare = (score, delay = 0) => {
+    if (fanfared) return;
+    fanfared = true;
+    const tier = fanfareTier(score, name, opts.records);
+    if (tier < 0) return;
+    sound(tier ? 'fanfare2' : 'fanfare', { vol: 0.85, delay, max: 1 });
+    if (tier === 2) { sound('sparkle', { delay: delay + 0.45, vol: 0.7 }); sound('wow', { delay: delay + 0.55, vol: 0.75, max: 1 }); }
+  };
+
+  /** The end: the whistle (a game that ends on its own, with no clock, says whistle: false), then the fanfare `after` seconds on. */
+  const finish = (score, { whistle = true, after = 0.4 } = {}) => {
     if (stopped) return;
     stopped = true;
     hapticN('success');
+    if (whistle && !fanfared) sound('whistle', { vol: 0.75, max: 1 });
+    fanfare(score, after);
     center.innerHTML = `<div class="game-over">Готово!<b>${score}</b></div>`;
     setTimeout(() => { cleanup(); opts.onEnd?.(score); }, 1100);
   };
@@ -73,15 +147,17 @@ export function runGame(name, opts) {
   if (opts.avatar) fillAvatars(center, opts.avatar);
   const draw0 = { match3: match3Game, catch: catchGame, power: powerGame, laser: laserGame, mice: miceGame, memory: memoryGame }[name] || catchGame;
   const face = opts.pet ? makeFace(opts.pet) : null;
-  const game = draw0({ ctx, get W() { return W; }, get H() { return H; }, color: opts.color, face, hudL, hudR, finish, isStopped: () => stopped, canvas });
-  faceReady(face).then(() => {
+  const game = draw0({ ctx, get W() { return W; }, get H() { return H; }, color: opts.color, face, hudL, hudR, finish, isStopped: () => stopped, canvas, sound, combo, clock, fanfare });
+  // the 3-2-1 waits for the cat's picture and the sounds, a moment at most each (faceReady, preload)
+  Promise.all([faceReady(face), sfxReady]).then(() => {
     if (stopped) return;
     game.preview();
+    sound('count');
     const iv = setInterval(() => {
       n--;
       if (stopped) return clearInterval(iv);
-      if (n > 0) { center.querySelector('.countdown').outerHTML = `<div class="countdown">${n}</div>`; haptic(); }
-      else { clearInterval(iv); center.classList.remove('intro'); center.innerHTML = ''; game.start(); haptic('medium'); }
+      if (n > 0) { center.querySelector('.countdown').outerHTML = `<div class="countdown">${n}</div>`; haptic(); sound('count'); }
+      else { clearInterval(iv); center.classList.remove('intro'); center.innerHTML = ''; game.start(); haptic('medium'); sound('go'); }
     }, 700);
   });
 }
@@ -157,12 +233,14 @@ function catchGame(g) {
       it.y += it.v * dt; it.rot += dt * 2;
       if (!it.hit && Math.abs(it.x - px) < R + 14 && Math.abs(it.y - py) < R + 10) {
         it.hit = true;
-        if (it.type === 'bomb') { score = Math.max(0, score - 20); combo = 0; shake = 0.35; haptic('heavy'); floaters.push({ x: it.x, y: it.y, t: '-20', c: '#e63946', a: 1 }); }
+        if (it.type === 'bomb') { score = Math.max(0, score - 20); combo = 0; shake = 0.35; haptic('heavy'); floaters.push({ x: it.x, y: it.y, t: '-20', c: '#e63946', a: 1 }); g.sound('hiss', { vol: 0.9, rate: rnd(0.96, 1.06) }); }
         else {
           combo++;
           const pts = (it.type === 'star' ? 25 : 10) * (combo >= 20 ? 3 : combo >= 10 ? 2 : 1);
           score += pts; haptic();
           floaters.push({ x: it.x, y: it.y, t: `+${pts}`, c: it.type === 'star' ? '#ffb703' : '#2a9d8f', a: 1 });
+          if (it.type === 'star') { g.sound('splash', { vol: 0.9 }); g.sound('sparkle', { vol: 0.75, delay: 0.05 }); g.combo(combo, 'blub', { vol: 0.55 }); }
+          else g.combo(combo, 'blub', { vol: 0.9 });
         }
       } else if (!it.hit && it.y > H + 30 && it.type !== 'bomb') combo = 0;
     }
@@ -183,6 +261,7 @@ function catchGame(g) {
 
     g.hudL.textContent = `⭐ ${score}${combo >= 10 ? `  ×${combo >= 20 ? 3 : 2}` : ''}`;
     g.hudR.textContent = `⏱ ${Math.ceil(left)}`;
+    g.clock(left);
     if (left <= 0) return g.finish(score);
     requestAnimationFrame(frame);
   }
@@ -213,6 +292,9 @@ function powerGame(g) {
       flash = 0.25; flashC = perfect ? 'rgba(255,183,3,.25)' : 'rgba(42,157,143,.2)';
       bounce = 1;
       haptic(perfect ? 'heavy' : 'medium');
+      g.sound('whoosh', { vol: 0.75, rate: rnd(0.95, 1.08) }); // up she goes; she lands when the jump comes down (bounce: 0.33 s)
+      g.combo(combo, 'land', { delay: 0.3, vol: 0.9 });
+      if (perfect) { g.sound('ding', { delay: 0.3, vol: 0.8, rate: comboVoice(combo).rate }); g.sound('sparkle', { delay: 0.33, vol: 0.75 }); }
       speed = Math.min(2.6, speed * 1.07);
       zoneW = Math.max(0.07, zoneW * 0.94);
       newZone();
@@ -221,7 +303,9 @@ function powerGame(g) {
       flash = 0.35; flashC = 'rgba(230,57,70,.3)';
       hapticN('error');
       floaters.push({ t: 'Мимо!', a: 1, y: 0, c: '#e63946' });
-      if (lives <= 0) { running = false; setTimeout(() => g.finish(score), 300); }
+      g.sound('fall', { vol: 0.9 });
+      // the fall is the end: no whistle over it, the fanfare once she is down
+      if (lives <= 0) { running = false; setTimeout(() => g.finish(score, { whistle: false, after: 0.75 }), 300); }
     }
   };
   g.canvas.addEventListener('pointerdown', tap);
@@ -388,17 +472,21 @@ function laserGame(g) {
     if (!running || g.isStopped()) return;
     const p = canvasXY(g, e);
     if (dot.cool <= 0 && Math.hypot(p.x - dot.x, p.y - dot.y) <= HIT_R) {
+      const was = mult();
       combo++;
       const pts = 10 * mult();
       score = Math.min(MAX, score + pts);
       floaters.push({ x: dot.x, y: dot.y - 30, t: `+${pts}`, c: mult() > 1 ? '#ff7b00' : '#2a9d8f', a: 1 });
       for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2 + rnd(0, 0.5); bursts.push({ x: p.x, y: p.y, vx: Math.cos(a) * 140, vy: Math.sin(a) * 140, rot: a + Math.PI / 2, a: 1, s: 13 }); }
       pawUp = 1; haptic(mult() > 2 ? 'medium' : 'light');
+      g.combo(combo, 'pew', { vol: 0.85 });
+      if (mult() > was) g.sound('powerup', { vol: 0.85, rate: 2 ** ((mult() - 2) / 6) });
       dot.cool = 0.3; dot.dash = 0.4; pick(true); // the dot runs away
     } else {
       combo = 0; missFlash = 0.15;
       bursts.push({ x: p.x, y: p.y, vx: 0, vy: 0, rot: 0, a: 0.7, s: 18, miss: true });
       haptic('soft');
+      g.sound('swoosh', { vol: 0.7, rate: rnd(0.9, 1.1) });
     }
   });
 
@@ -462,6 +550,7 @@ function laserGame(g) {
     last = ts;
     el = (ts - t0) / 1000;
     update(dt); draw(dt);
+    g.clock(DURATION - el);
     if (el >= DURATION) { running = false; return g.finish(Math.min(MAX, score)); }
     requestAnimationFrame(frame);
   }
@@ -508,12 +597,15 @@ function miceGame(g) {
     h.hit = true; h.bonk = 0; pawUp = 1; look = P;
     if (h.kind === 'dog') {
       score = Math.max(0, score - 20); combo = 0; shake = 0.35; hapticN('error');
+      g.sound('woof', { vol: 0.95, rate: rnd(0.96, 1.06) });
       floaters.push({ x: P.x, y: P.y - P.cw * 0.6, t: 'Гав! −20', c: '#e63946', a: 1.2 });
     } else {
       combo++;
       const pts = h.kind === 'gold' ? 30 : 10 + Math.min(10, Math.floor(combo / 3) * 2);
       score = Math.min(MAX, score + pts);
       haptic(h.kind === 'gold' ? 'heavy' : 'light');
+      if (h.kind === 'gold') { g.combo(combo, 'pi', { vol: 0.9, rate: 1.12 }); g.sound('sparkle', { vol: 0.8, delay: 0.03 }); }
+      else g.combo(combo, 'pi', { vol: 0.85 });
       floaters.push({ x: P.x, y: P.y - P.cw * 0.6, t: `+${pts}`, c: h.kind === 'gold' ? '#f4a300' : '#2a9d8f', a: 1 });
     }
   });
@@ -538,7 +630,11 @@ function miceGame(g) {
       if (!h.kind) continue;
       h.t += dt;
       if (h.hit) { h.bonk += dt; if (h.bonk > 0.3) h.kind = null; }
-      else if (h.t >= h.life) { if (h.kind === 'mouse') combo = 0; h.kind = null; }
+      else if (h.t >= h.life) {
+        if (h.kind === 'mouse') combo = 0;
+        if (h.kind !== 'dog') g.sound('rustle', { vol: 0.8, rate: rnd(0.9, 1.15) }); // a mouse dives back into its hole
+        h.kind = null;
+      }
     }
   }
 
@@ -599,6 +695,7 @@ function miceGame(g) {
     last = ts;
     el = (ts - t0) / 1000;
     update(dt); draw(dt);
+    g.clock(DURATION - el);
     if (el >= DURATION) { running = false; return g.finish(Math.min(MAX, score)); }
     requestAnimationFrame(frame);
   }
@@ -617,6 +714,7 @@ function memoryGame(g) {
   for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; }
   let first = -1, second = -1, lock = 0, mistakes = 0, pairs = 0, t0 = 0, last = 0, el = 0, running = false;
   let doneAt = 0, result = null, floaters = [], happy = 0, lookAt = null;
+  let streak = 0; // pairs in a row, for the sound only (comboVoice): a wrong card starts it over
 
   function layout() {
     const { W, H } = g;
@@ -635,17 +733,22 @@ function memoryGame(g) {
     const i = layout().findIndex((r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h);
     if (i < 0 || deck[i].up || deck[i].done) return;
     deck[i].up = true; haptic('light');
+    g.sound('flip', { vol: 0.8, rate: rnd(0.94, 1.08) });
     const R = layout()[i]; lookAt = { x: R.x + R.w / 2, y: R.y + R.h / 2 };
     if (first < 0) { first = i; return; }
     second = i;
     if (deck[first].f === deck[second].f) {
       deck[first].done = deck[second].done = true; deck[first].glow = deck[second].glow = 1;
       pairs++; happy = 0.8; haptic('medium');
+      streak++;
+      g.combo(streak, 'chime', { chord: 'self', delay: 0.1, vol: 0.9 });
       floaters.push({ x: lookAt.x, y: R.y, t: 'Пара!', c: '#2a9d8f', a: 1 });
       first = second = -1;
-      if (pairs === FACES.length) { result = scoreNow(); doneAt = el; hapticN('success'); }
+      if (pairs === FACES.length) { result = scoreNow(); doneAt = el; hapticN('success'); g.fanfare(result, 0.45); } // all found: the fanfare now
     } else {
       mistakes++; lock = 0.7; hapticN('warning');
+      streak = 0;
+      g.sound('bom', { delay: 0.12, vol: 0.9 });
     }
   });
 
@@ -707,6 +810,7 @@ function memoryGame(g) {
       if (lock <= 0 && second >= 0) { deck[first].up = deck[second].up = false; first = second = -1; }
     }
     draw(dt);
+    if (result === null) g.clock(LIMIT - el);
     if (result !== null && el >= Math.max(MIN_SEC, doneAt + 0.6)) { running = false; return g.finish(result); }
     if (result === null && el >= LIMIT) { running = false; return g.finish(40 * pairs); }
     requestAnimationFrame(frame);
@@ -739,6 +843,12 @@ const M3_YARN = { tile: '#fff1dc', ring: '#ff5fa2', ink: '#c2185b' };
 /** Said once a game, when the first bomb of that fur (or the first ball) appears. */
 const M3_NOTE = ['↔ вся строка', '↕ весь столбец', 'всё вокруг', 'соседи станут белыми', '✖ две диагонали'];
 const M3_POP = 240, M3_SWAP = 120, M3_G = 95; // ms, ms, cells/s² of the fall
+/** How big a wave of «Котики в ряд» sounds (comboVoice): its step in the cascade, one more for each bomb going off in it (two
+ *  at most), two for a ball of yarn, four for two balls at once. A plain row in the first wave is the lowest meow. */
+export function waveCombo(w) {
+  const kinds = (w.blasts || []).map((b) => b.kind);
+  return w.k + Math.min(2, kinds.filter((k) => BLAST.includes(k)).length) + (kinds.includes('all') ? 4 : kinds.includes('yarn') ? 2 : 0);
+}
 
 /** Tiles for one cell size: { cat: [5], happy: [5], bomb: [5], yarn, glow: [5 + yarn] }. heads: [[normal, happy] × 5] or null. */
 function bakeM3(S, dpr, heads) {
@@ -841,9 +951,6 @@ function match3Game(g) {
   let score = 0, shown = 0, t0 = 0, last = 0, el = 0, running = false, ended = false, finished = false, busy = false;
   let selected = -1, drag = null, hint = null, idleSince = 0, shake = null, happyUntil = 0, pawUp = 0, look = null;
   const noted = new Set();
-  let sfx = null; // the game's sounds (public/sfx.js knows the mute switch); imported here: node tests import this file too
-  import('./sfx.js').then((m) => { sfx = m.play; }).catch(() => {});
-  const sound = (name, o) => { try { sfx?.(name, o); } catch {} };
 
   // the five heads, normal and happy, decoded once
   let decoded = false, tiles = null;
@@ -927,10 +1034,17 @@ function match3Game(g) {
     if (w.k >= 2) banner = { t: `Мурр ×${w.k}!`, t0: now, d: 950, c: '#f08427' };
     const kinds = w.blasts.map((b) => b.kind);
     const yarn = kinds.includes('yarn') || kinds.includes('all');
-    if (yarn) { hapticN('success'); sound('squeak', { rate: rnd(1.1, 1.3), vol: 0.6 }); }
-    else if (kinds.length) { haptic('medium'); sound('bell', { rate: rnd(1.2, 1.45), vol: 0.5 }); }
+    if (yarn) hapticN('success');
+    else if (kinds.length) haptic('medium');
     else haptic('light');
-    sound('chirp', { rate: Math.min(2, 0.95 + 0.14 * (w.k - 1)), vol: 0.6 });
+    // the cats' piano: the wave's meow a step higher each cascade and each blast in it, a chord of meows from 5 (waveCombo)
+    g.combo(waveCombo(w), 'mew', { chord: 'self', vol: 0.9, max: 8 });
+    const booms = kinds.filter((k) => BLAST.includes(k)).length + (kinds.includes('all') ? 4 : 0);
+    if (booms) g.sound('boom', { vol: booms > 3 ? 1 : 0.85, rate: booms > 3 ? 0.86 : rnd(0.94, 1.06), max: 2 });
+    if (yarn) { // the ball: a harp's glissando, a choir of meows up the chord (two balls: from lower)
+      g.sound('harp', { vol: 0.85 });
+      (kinds.includes('all') ? [-5, 0, 4, 7, 12] : [0, 4, 7, 12]).forEach((st, i) => g.sound('mew', { rate: 2 ** (st / 12), vol: 0.5, delay: 0.12 + i * 0.07, max: 8 }));
+    }
     if (kinds.length) shake = { t0: now, d: kinds.includes('all') ? 480 : yarn ? 340 : 230, amp: kinds.includes('all') ? 10 : yarn ? 6 : 4 };
     if (w.k >= 2 || kinds.length) { happyUntil = now + 1300; pawUp = 1; }
     const at = w.blasts[0] || w.pops[0];
@@ -948,7 +1062,9 @@ function match3Game(g) {
     for (const by of new Set(w.painted.map((p) => p.by))) { // white paint runs from the bomb to every cat it repaints
       fx.push({ kind: 'paintTo', col: by % COLS, row: Math.floor(by / COLS), c: WHITE, cells: w.painted.filter((p) => p.by === by).map((p) => p.i), t0: now, d: 420 });
     }
-    if (w.created.length) sound('chirp', { rate: 1.5, vol: 0.45 });
+    if (w.created.some((x) => x.k === 'bomb')) g.sound('fuse', { vol: 0.8 }); // a bomb is lit
+    if (w.created.some((x) => x.k === 'yarn')) g.sound('harp', { vol: 0.6, rate: 1.19 }); // a ball is wound
+    if (w.painted.length) g.sound('sparkle', { vol: 0.8, rate: 0.84 }); // white paint runs over the neighbours
   }
 
   function fallWave(w) {
@@ -971,6 +1087,7 @@ function match3Game(g) {
     tween(sa, c, M3_SWAP); tween(sc, a, M3_SWAP);
     if (!res) { // nothing matched: back again with a little shake
       haptic('soft');
+      g.sound('bom', { vol: 0.5, rate: 1.5 });
       later(M3_SWAP + 10, () => { tween(sa, a, M3_SWAP); tween(sc, c, M3_SWAP); });
       later(2 * M3_SWAP + 20, () => { sa.wob = sc.wob = performance.now(); });
       later(2 * M3_SWAP + 220, done);
@@ -979,7 +1096,7 @@ function match3Game(g) {
     let t = M3_SWAP + 10;
     for (const w of res.waves) {
       if (w.converted?.length) {
-        later(t, () => { const now = performance.now(); for (const x of w.converted) { const sp = sprites.get(x.id); if (sp) { sp.k = 'bomb'; sp.flash = now; } } haptic('medium'); sound('bell', { rate: 1.6, vol: 0.45 }); });
+        later(t, () => { const now = performance.now(); for (const x of w.converted) { const sp = sprites.get(x.id); if (sp) { sp.k = 'bomb'; sp.flash = now; } } haptic('medium'); g.sound('harp', { vol: 0.7, rate: 1.12 }); g.sound('fuse', { vol: 0.9 }); });
         t += 380;
       }
       later(t, () => popWave(w));
@@ -993,7 +1110,7 @@ function match3Game(g) {
       later(t, () => {
         banner = { t: 'Перемешиваю!', t0: performance.now(), d: 1200, c: '#3a86ff' };
         for (const m of res.shuffled) { const sp = sprites.get(m.id); if (sp && m.from !== m.to) tween(sp, m.to, 520); }
-        sound('litter', { vol: 0.6 });
+        g.sound('litter', { vol: 0.6 });
       });
       t += 700;
     }
@@ -1225,6 +1342,7 @@ function match3Game(g) {
     if (shown < score) shown = Math.min(score, shown + Math.max(1, Math.ceil((score - shown) * dt * 9)));
     draw(dt, now);
     const left = Math.max(0, Math.ceil(DURATION - el));
+    if (!ended) g.clock(DURATION - el);
     g.hudL.textContent = `⭐ ${shown}`;
     g.hudR.textContent = `⏱ ${left}`;
     g.hudR.classList.toggle('hurry', left <= 10 && left > 0);
