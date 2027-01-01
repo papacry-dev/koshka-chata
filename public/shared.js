@@ -127,7 +127,7 @@ export const TRAITS = {
   aloof:   { name: 'Независим{ый|ая}', emoji: '😼', desc: 'Просит редко, за отклик благодар{ен|на} вдвойне, но каждое третье поглаживание — отворачивается' },
   chatty:  { name: '{Болтун|Болтушка}', emoji: '💬', desc: 'Отвечает на «мяу» и «кис-кис». За отклик на «мяу» +3 🪙' },
   naughty: { name: 'Хулиган{|ка}', emoji: '😈', desc: 'Шалит, если скучно. В каждой третьей шалости находит монеты или игрушку' },
-  neat:    { name: 'Чистюля', emoji: '🧼', desc: 'Не терпит грязный лоток. За уборку +5 🪙 и опыт' },
+  neat:    { name: 'Чистюля', emoji: '🧼', desc: 'Не терпит грязный лоток. За уборку +5 🪙' },
 };
 // Плюс к минусу черты: чем черта мешает, тем и платит.
 // 31.12 the owner evened out two traits: «Независимый» turns away from every third stroke, «Болтун» earns for an answered «мяу».
@@ -143,7 +143,7 @@ export const TRAIT_EFFECTS = {
   aloof:   { plus: 'За ласку благодар{ен|на} вдвое, а без ответа обижается вдвое меньше', minus: `Каждое ${P.aloofTurnEvery}-е поглаживание — отворачивается; просит на 15% реже` },
   chatty:  { plus: `+${P.chattyCoins} 🪙 за каждый отклик на «мяу», отвечает в чате на «мяу» и «кис-кис»`, minus: 'Просит на 10% чаще' },
   naughty: { plus: `Каждая ${P.naughtyEvery}-я шалость — находка: ${P.naughtyCoins[0]}⁠–⁠${P.naughtyCoins[1]} 🪙 или мышка`, minus: 'Шалит вдвое чаще, ремонт стоит 5⁠–⁠15 🪙' },
-  neat:    { plus: `+${P.neatCoins} 🪙 и опыт за каждую уборку лотка`, minus: 'Грязный лоток быстро портит настроение, чаще просит убрать' },
+  neat:    { plus: `+${P.neatCoins} 🪙 за каждую уборку лотка`, minus: 'Грязный лоток быстро портит настроение, чаще просит убрать' },
 };
 
 // ---------- Редкость и магазин ----------
@@ -167,7 +167,7 @@ export const ITEMS = {
   chicken:  { kind: 'food', rarity: 'uncommon', name: 'Куриная грудка', emoji: '🍗', hunger: 35, mood: 8, health: 3, pack: 3, price: { coins: 25 }, desc: 'Белок на здоровье' },
   pate:     { kind: 'food', rarity: 'rare', name: 'Паштет из кролика', emoji: '🐇', hunger: 35, mood: 15, health: 6, pack: 5, price: { stars: 3 }, desc: 'Угощение для гурманов' },
   shrimp:   { kind: 'food', rarity: 'rare', name: 'Королевские креветки', emoji: '🍤', hunger: 25, mood: 22, pack: 5, price: { stars: 6 }, desc: 'Мурчит от восторга' },
-  salmon:   { day: 5, kind: 'food', rarity: 'epic', name: 'Стейк лосося', emoji: '🐟', hunger: 45, mood: 28, health: 12, xp: 20, pack: 5, price: { stars: 15 }, desc: 'Рыбный ужин: опыт и крепкое здоровье' },
+  salmon:   { day: 5, kind: 'food', rarity: 'epic', name: 'Стейк лосося', emoji: '🐟', hunger: 45, mood: 28, health: 12, xp: 20, pack: 5, price: { stars: 15 }, desc: 'Рыбный ужин для крепкого здоровья' },
   catnip:   { day: 10, kind: 'food', rarity: 'epic', name: 'Кошачья мята', emoji: '🌿', hunger: 0, mood: 40, energy: 20, pack: 3, price: { stars: 9 }, desc: 'Кайф и тыгыдык на весь день. Котята к ней равнодушны' },
   tuna:     { day: 15, kind: 'food', rarity: 'legendary', name: 'Тунец блюфин', emoji: '🍣', hunger: 50, mood: 45, health: 20, xp: 50, feast: true, pack: 3, price: { stars: 39 }, desc: 'Праздник: сутки {кот|кошка} почти не грустит и не голодает' },
   // Игрушки
@@ -218,7 +218,6 @@ export function itemEffects(it) {
     if (it.mood) out.push(`😸 +${it.mood}`);
     if (it.health) out.push(`❤️ +${it.health}`);
     if (it.energy) out.push(`⚡ +${it.energy}`);
-    if (it.xp) out.push(`+${it.xp} опыта`);
     if (it.feast) out.push('🎉 сутки праздник');
   } else if (it.kind === 'toy') {
     out.push(`😸 +${it.mood}`);
@@ -316,6 +315,8 @@ export const nextCoinStep = (score) => GAME_COIN_STEPS.find((x) => score < x.sco
 // rules и how — карточка правил на отсчёте 3-2-1: [значок или слово, очки], «−» в начале красным. Числа те же, что в коде
 // игры в public/games.js (сверяет test/games-screen.test.js). short — подпись плитки в блоке «🎮 Мини-игры» на «Кошке»
 // (games.js catGames), не длиннее 6 букв: шесть плиток в ряд на 320 px.
+// retired: убрана из меню, плиток, рекордов и подсказок, новая партия не начинается (владелец 2.01: три самые непопулярные
+// по game_scores). id не удалять: он записан в game_scores и actions. Вернуть игру: убрать retired.
 export const GAMES = {
   // «Котики в ряд» (поле в public/match3.js): par и max выбраны по минуте игры ботов в test/match3.test.js
   match3: { name: 'Котики в ряд', short: 'В ряд', emoji: '💎', stat: 'strength', day: 0, par: 1000, max: 8000, minSec: 45, desc: 'Меняй котиков местами: три в ряд пропадают, из четырёх бомба, из пяти клубок. 60 секунд.',
@@ -324,13 +325,15 @@ export const GAMES = {
     rules: [['🐟', '+10'], ['⭐', '+25'], ['🥒', '−20']], how: 'Води пальцем где угодно' },
   laser:  { name: 'Лазерная точка', short: 'Лазер', emoji: '🔴', stat: 'agility', day: 0, par: 600, max: 1500, minSec: 20, desc: 'Лови красную точку, пока она не убежала. 30 секунд.',
     rules: [['🔴', '+10'], ['4 подряд', '×2']], how: 'Тапай по точке' },
-  power:  { name: 'Прыжок на шкаф', short: 'Прыжок', emoji: '🐈', stat: 'strength', day: 0, par: 800, max: 6000, perSec: 100, desc: 'Жми, когда стрелка в зелёной зоне. 3 жизни.',
+  power:  { retired: true, name: 'Прыжок на шкаф', short: 'Прыжок', emoji: '🐈', stat: 'strength', day: 0, par: 800, max: 6000, perSec: 100, desc: 'Жми, когда стрелка в зелёной зоне. 3 жизни.',
     rules: [['🟩', '+10'], ['центр', '+25'], ['мимо', '−❤️']], how: 'Жми, когда стрелка в зелёном' },
-  mice:   { name: 'Охота на мышей', short: 'Мыши', emoji: '🐭', stat: 'strength', day: 0, par: 600, max: 1500, minSec: 20, desc: 'Хватай мышей из норок, не трогай пса. 30 секунд.',
+  mice:   { retired: true, name: 'Охота на мышей', short: 'Мыши', emoji: '🐭', stat: 'strength', day: 0, par: 600, max: 1500, minSec: 20, desc: 'Хватай мышей из норок, не трогай пса. 30 секунд.',
     rules: [['🐭', '+10'], ['🐭⭐', '+30'], ['🐶', '−20']], how: 'Хватай, пока не спрятались' },
-  memory: { name: 'Кошачья память', short: 'Память', emoji: '🧠', stat: 'agility', day: 0, par: 800, max: 1200, minSec: 8, desc: 'Найди пары: чем быстрее и точнее, тем больше очков.',
+  memory: { retired: true, name: 'Кошачья память', short: 'Память', emoji: '🧠', stat: 'agility', day: 0, par: 800, max: 1200, minSec: 8, desc: 'Найди пары: чем быстрее и точнее, тем больше очков.',
     rules: [['✨', '8 пар'], ['ошибка', '−25']], how: 'Чем быстрее, тем больше очков' },
 };
+/** The games people can play now: GAMES without the retired ones. Lists and menus go over these; a lookup by id uses GAMES. */
+export const PLAY_GAMES = Object.fromEntries(Object.entries(GAMES).filter(([, x]) => !x.retired));
 // Games offered under the kitten while it waits in the box (the owner, 31.12: «ещё пару игр там из тех, что есть»):
 // they count like any game, the coins wait in the kitten's piggy bank (game.finishGame).
 export const WAIT_GAMES = ['catch', 'laser', 'match3'];

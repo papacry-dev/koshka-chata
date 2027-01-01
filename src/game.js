@@ -4,7 +4,7 @@ import {
   config, HOUR, DAY, dayKey, localHour, WANTS_PER_DAY, FREQ_MODES, POTTY_DIRT, monthKey, weekKey, prevWeekKey, prevMonthKey, weekEndsAt, monthEndsAt,
 } from './config.js';
 import {
-  ITEMS, TRAITS, LIMITS, REWARDED_GAMES_PER_DAY, CARE_KINDS, CARE_PURRS, BRANCHES, GAMES, FAIR_WEIGHTS, WEEK_PRIZES, WEEK_PRIZE_REST, leagueMedals,
+  ITEMS, TRAITS, LIMITS, REWARDED_GAMES_PER_DAY, CARE_KINDS, CARE_PURRS, BRANCHES, GAMES, PLAY_GAMES, FAIR_WEIGHTS, WEEK_PRIZES, WEEK_PRIZE_REST, leagueMedals,
   sanitizeLook, randomLook, randomName, randomGender, isStockName, rollBreed, breedInfo, g, gameCoins, nextCoinStep, TRAIT_PERKS, rewardLevel,
   fairSplit, fairCategoryName, PAIR_LEAGUE_MEDALS_MIN, plural,
 } from '../public/shared.js';
@@ -25,6 +25,16 @@ import { log } from './log.js';
 
 /** Old shop items, then the V3 wardrobe (its ids never clash with ITEMS). */
 const itemOf = (id) => (Object.hasOwn(ITEMS, id) ? ITEMS[id] : v3Item(id));
+/** A feed row about a wardrobe thing the client's ITEMS does not know gets its name, as the bot's message has it: «👓 Кругозор»
+ *  (the model, no colour; the designer's idea 34). Old shop things keep the client's emoji. */
+const FEED_THINGS = new Set(['buy', 'stars', 'play']);
+const WORLD_TOP = 10; // «🌍 Лучшие во всех чатах»: how many people a game shows
+const WORLD_TTL = 5 * 60e3; // the board of all chats is rebuilt after a game ends, else at most this often
+const feedRow = (f) => {
+  if (!FEED_THINGS.has(f.kind) || Object.hasOwn(ITEMS, f.detail)) return f;
+  const item = v3Item(f.detail);
+  return item ? { ...f, label: `${item.emoji} ${item.name.split(' · ')[0]}` } : f;
+};
 
 export { GameError };
 const BOX_CARD_HOURS = 2; // the opened box stays in the group with «🧶 Поиграть» (the owner, 27.12)
@@ -132,6 +142,7 @@ export class Game {
   getChat(chatId) { return this.db.prepare('SELECT * FROM chats WHERE chat_id = ?').get(chatId); }
   /** Group upgraded to supergroup: Telegram gives it a new id. */
   migrateChat(oldId, newId) {
+    this.noteMove(oldId, newId);
     tx(this.db, () => {
       if (this.getChat(newId)) this.db.prepare('DELETE FROM chats WHERE chat_id = ?').run(newId);
       for (const t of ['chats', 'members', 'pets', 'actions', 'game_sessions', 'game_scores', 'week_results', 'fair_entries', 'fair_results', 'wants', 'purchases', 'clicker_users', 'gifts']) {
@@ -141,6 +152,11 @@ export class Game {
       this.db.prepare('DELETE FROM posts WHERE chat_id = ?').run(oldId);
     });
   }
+
+  /** Old buttons in a group that became a supergroup still name its old id (the pinned post, a «мяу»): where the home is now.
+   *  Kept while the server runs; after a restart Telegram tells again (verifyMembership). */
+  noteMove(oldId, newId) { (this.moves ||= new Map()).set(oldId, newId); }
+  movedTo(chatId) { return this.moves?.get(chatId); }
 
   setBotActive(chatId, active) { this.db.prepare('UPDATE chats SET bot_active = ? WHERE chat_id = ?').run(active ? 1 : 0, chatId); }
 
@@ -843,6 +859,7 @@ export class Game {
   // ------------------------------------------------------------------ mini-games & tournament
   startGame(chatId, userId, game) {
     if (!GAMES[game]) fail('Нет такой игры');
+    if (GAMES[game].retired) fail('Этой игры больше нет. Откройте «Игры» заново');
     const pet = this.getPet(chatId);
     if (!pet || pet.status === 'gone') fail('Сначала приютите котёнка');
     // while the kitten waits in the box, the first games are already playable
@@ -918,9 +935,13 @@ export class Game {
       return {
         score, best, newRecord, rewards, league, chatRank: myRank, chats: after.length,
         chatWas: wasIdx + 1 || null, chatGain: (after[myRank - 1]?.score || 0) - (before[wasIdx]?.score || 0),
+        // «ещё 41 — и 2-е» under it, counted as the tournament card's gapUp; the leader's «отрыв 710» over the 2nd
+        chatGap: myRank > 1 ? after[myRank - 2].score - after[myRank - 1].score + 1 : 0,
+        chatLead: myRank === 1 && after[1] ? after[0].score - after[1].score : 0,
         gamesLeft: Math.max(0, REWARDED_GAMES_PER_DAY - this.usedToday(chatId, userId, 'game')),
         // the result sheet: the group's records with this game in them; above everyone's best of all time is a new one
         records: this.gameRecords(chatId, userId, [s.game])[s.game], groupRecord: score > groupBest,
+        world: (this._world = null, this.worldRecords(userId, [s.game])[s.game]), // everyone's, with this game in it
       };
     });
     // the cat's play «мяу» waits for a game: this one answers it. After the game's own transaction, as act() does with care
@@ -929,11 +950,43 @@ export class Game {
   }
 
   /**
+   * Records of every chat and pair together (the owner, 2.01: «вне зависимости от чата… именно игрока, не кошечку»): a person's
+   * best in a game over all their homes and weeks, the first ten and the viewer's own place. Only the name and the points go
+   * out: no user ids or photos of people from other chats. The board is built once and kept until a game ends (finishGame).
+   * { [game]: { top: [{ name, best, me? }], me: { rank, best } | null, players } }
+   */
+  worldRecords(userId, games = Object.keys(PLAY_GAMES)) {
+    const board = this.worldBoard();
+    return Object.fromEntries(games.map((k) => {
+      const all = board[k] || [];
+      const at = all.findIndex((p) => p.user_id === userId);
+      return [k, {
+        top: all.slice(0, WORLD_TOP).map((p) => (p.user_id === userId ? { name: p.name, best: p.best, me: true } : { name: p.name, best: p.best })),
+        me: at >= 0 ? { rank: at + 1, best: all[at].best } : null,
+        players: all.length,
+      }];
+    }));
+  }
+
+  worldBoard() {
+    if (this._world && Date.now() - this._world.at < WORLD_TTL) return this._world.by;
+    const rows = this.db.prepare(`SELECT s.game, s.user_id, s.best,
+        (SELECT m.name FROM members m WHERE m.user_id = s.user_id ORDER BY m.last_seen DESC LIMIT 1) AS name FROM (
+        SELECT game, user_id, best, week, ROW_NUMBER() OVER (PARTITION BY game, user_id ORDER BY best DESC, week) AS rn
+        FROM game_scores WHERE best > 0) s
+      WHERE s.rn = 1 ORDER BY s.game, s.best DESC, s.week, s.user_id`).all();
+    const by = {};
+    for (const r of rows) (by[r.game] ||= []).push({ user_id: r.user_id, name: r.name || 'Игрок', best: r.best });
+    this._world = { at: Date.now(), by };
+    return by;
+  }
+
+  /**
    * Records of the group (or the pair) in each game, all time: every person's best over all the weeks (game_scores keeps
    * them), the first five and the viewer's own place. On the same score who reached it in an earlier week stands higher.
    * Zero is no record. { [game]: { top: [{ user_id, name, best }], me: { rank, user_id, name, best } | null } }
    */
-  gameRecords(chatId, userId, games = Object.keys(GAMES)) {
+  gameRecords(chatId, userId, games = Object.keys(PLAY_GAMES)) {
     const out = Object.fromEntries(games.map((k) => [k, { top: [], me: null }]));
     const rows = this.db.prepare(`SELECT s.game, s.user_id, s.best, m.name FROM (
         SELECT game, user_id, best, week, ROW_NUMBER() OVER (PARTITION BY game, user_id ORDER BY best DESC, week) AS rn
@@ -1016,6 +1069,7 @@ export class Game {
       players: Object.values(byUser).sort((a, b) => Object.keys(GAMES).reduce((acc, k) => acc + b[k] - a[k], 0)),
       myBest: byUser[userId] || Object.fromEntries(Object.keys(GAMES).map((k) => [k, 0])),
       records: this.gameRecords(chatId, userId), // «👑 Аня 1240» under each game: the group's records of all time
+      world: this.worldRecords(userId), // «🌍 Лучшие во всех чатах»: people of every chat and pair
       lastWeek,
     };
   }
@@ -1300,7 +1354,7 @@ export class Game {
     const pet = this.getPet(chatId);
     const feed = this.db.prepare(`SELECT a.kind, a.detail, a.created_at, a.user_id, m.name FROM actions a
       LEFT JOIN members m ON m.chat_id = a.chat_id AND m.user_id = a.user_id
-      WHERE a.chat_id = ? ORDER BY a.id DESC LIMIT 15`).all(chatId);
+      WHERE a.chat_id = ? ORDER BY a.id DESC LIMIT 15`).all(chatId).map(feedRow);
     const memorial = this.db.prepare(`SELECT name, look, created_at, gone_at, stage FROM pets WHERE chat_id = ? AND status = 'gone' ORDER BY id DESC LIMIT 5`)
       .all(chatId).map((p) => ({ ...p, look: JSON.parse(p.look) }));
     const now = Date.now();

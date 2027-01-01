@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { openDb } from '../src/db.js';
 import { Game, GameError } from '../src/game.js';
 import { config, HOUR, DAY, prevWeekKey, prevMonthKey, weekKey } from '../src/config.js';
-import { LIMITS, ITEMS, GAMES } from '../public/shared.js';
+import { LIMITS, ITEMS, GAMES, PLAY_GAMES } from '../public/shared.js';
 
 function setup() {
   const sent = [];
@@ -76,10 +76,10 @@ test('mini-game score goes to tournament; weekly results pay prizes', () => {
   assert.equal(db.prepare('SELECT rank FROM week_results WHERE chat_id = -2').get().rank, 2);
 
   db.prepare('UPDATE pets SET hatched_at = ? WHERE chat_id = -1').run(Date.now() - 11 * DAY);
-  const { sid } = game.startGame(-1, 1, 'power');
-  db.prepare('UPDATE game_sessions SET started_at = ? WHERE sid = ?').run(Date.now() - 20e3, sid);
+  const { sid } = game.startGame(-1, 1, 'catch');
+  db.prepare('UPDATE game_sessions SET started_at = ? WHERE sid = ?').run(Date.now() - 25e3, sid);
   const r = game.finishGame(1, sid, 999999);
-  assert.ok(r.score <= 2000, 'score capped by play time');
+  assert.equal(r.score, GAMES.catch.max, 'score capped at the game max');
   assert.equal(r.chatRank, 1);
   assert.throws(() => game.finishGame(1, sid, 10), GameError); // single use
 });
@@ -306,7 +306,7 @@ test('switching the kitten to a tomcat swaps a stock female name', () => {
 test('age: kittens grow every 5 days, stages follow age, habits unlock; every game is open from day one', () => {
   const { game, sent, mk } = setup();
   mk(-1);
-  for (const k of Object.keys(GAMES)) assert.ok(game.startGame(-1, 1, k).sid, `${k} is playable on day 0`);
+  for (const k of Object.keys(PLAY_GAMES)) assert.ok(game.startGame(-1, 1, k).sid, `${k} is playable on day 0`);
   assert.equal(game.hasHabit(game.loadPet(-1), 'mischief'), false);
   const t0 = Date.now();
   const p = game.loadPet(-1);

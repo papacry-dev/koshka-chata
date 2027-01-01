@@ -1,11 +1,16 @@
-// Cat sounds (WebAudio). Files in /sfx are made with earshot; webm (Opus) where the browser plays it, else mp3.
-// Unlocked on the first touch (mobile webviews start the audio context suspended).
+// Cat sounds and the mini-games' sounds (WebAudio). Files in /sfx are made with earshot; webm (Opus) where the browser plays
+// it, else mp3. Unlocked on the first touch (mobile webviews start the audio context suspended): the cat's sounds load then, a
+// game's own when it opens (preload). Every sound goes through one bus: a compressor holds down a cascade of many sounds at once
+// (one alone passes untouched), and one sound rings at most a few times at once, the oldest copy gives way.
 const AC = window.AudioContext || window.webkitAudioContext;
-let ctx = null;
+let ctx = null, bus = null;
 const buffers = {};
 const loading = {};
+const voices = {}; // name → its copies still ringing: [{ src, gain, end }]
+const started = {}; // name → when its last copy starts (context seconds)
 const ext = (() => { try { return new Audio().canPlayType('audio/webm; codecs="opus"') ? 'webm' : 'mp3'; } catch { return 'mp3'; } })();
 const NAMES = ['meow1', 'meow2', 'meow3', 'purr', 'crunch', 'pour', 'squeak', 'bell', 'litter', 'chirp'];
+const COPIES = 4;
 
 export const sound = {
   get on() { return localStorage.getItem('sound') !== 'off'; },
@@ -14,7 +19,18 @@ export const sound = {
 
 function ensure() {
   if (!AC) return null;
-  if (!ctx) { ctx = new AC(); NAMES.forEach(load); }
+  if (!ctx) {
+    ctx = new AC();
+    // the bus: untouched under -8 dBFS, a louder sum is held down (8:1, a soft knee); the make-up gain the compressor adds by
+    // itself (+3 dB at these settings, as the Web Audio spec computes it) is taken back, so a sound alone plays as loud as before
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -8; comp.knee.value = 6; comp.ratio.value = 8; comp.attack.value = 0.003; comp.release.value = 0.15;
+    const out = ctx.createGain();
+    out.gain.value = 0.707;
+    comp.connect(out).connect(ctx.destination);
+    bus = comp;
+    NAMES.forEach(load);
+  }
   if (ctx.state === 'suspended') ctx.resume().catch(() => {});
   return ctx;
 }
@@ -27,23 +43,45 @@ async function load(name) {
   return loading[name];
 }
 ['pointerdown', 'touchstart', 'keydown'].forEach((ev) => window.addEventListener(ev, ensure, { once: true, passive: true }));
+// iOS lets audio start from a touch that ends or a click: a context still (or again) suspended comes back on the next one
+['touchend', 'click'].forEach((ev) => window.addEventListener(ev, () => { if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume().catch(() => {}); }, { passive: true }));
+
+/** A game's sounds, loaded as it opens (the cat's own come on the first touch): resolves once they are in, or after `ms`. Muted: nothing loads. */
+export function preload(names, ms = 800) {
+  if (!sound.on || !ensure()) return Promise.resolve();
+  return Promise.race([Promise.all(names.map(load)), new Promise((done) => setTimeout(done, ms))]);
+}
 
 let purrSrc = null;
 function stopPurr() { try { purrSrc?.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.15); purrSrc?.src.stop(ctx.currentTime + 0.6); } catch {} purrSrc = null; }
 
-/** play('meow1', {rate, vol, delay}) — silently does nothing when muted, unsupported or not loaded yet. */
-export async function play(name, { rate = 1, vol = 1, delay = 0 } = {}) {
+/** play('meow1', {rate, vol, delay}) — silently does nothing when muted, unsupported or not loaded yet. A game passes wait: false
+ *  (a sound late is worse than none: one still loading is skipped), gap (ms: not again sooner) and max (copies at once). */
+export async function play(name, { rate = 1, vol = 1, delay = 0, wait = true, gap = 0, max = COPIES } = {}) {
   if (!sound.on || !ensure()) return null;
-  if (!buffers[name]) await load(name);
+  if (!buffers[name]) {
+    if (!wait) { load(name); return null; }
+    await load(name);
+  }
   const buf = buffers[name];
   if (!buf) return null;
+  const now = ctx.currentTime, at = now + delay;
+  if (gap && at - (started[name] ?? -Infinity) < gap / 1000) return null;
+  started[name] = at;
+  const alive = (voices[name] || []).filter((v) => v.end > now);
+  while (alive.length >= max) { // the oldest copy gives way, faded in a few milliseconds (no click)
+    const v = alive.shift();
+    try { v.gain.gain.cancelScheduledValues(now); v.gain.gain.setTargetAtTime(0, now, 0.01); v.src.stop(now + 0.05); } catch {}
+  }
   const src = ctx.createBufferSource();
   const gain = ctx.createGain();
   src.buffer = buf;
   src.playbackRate.value = rate;
   gain.gain.value = vol;
-  src.connect(gain).connect(ctx.destination);
-  src.start(ctx.currentTime + delay);
+  src.connect(gain).connect(bus);
+  src.start(at);
+  alive.push({ src, gain, end: at + buf.duration / rate });
+  voices[name] = alive;
   return { src, gain };
 }
 

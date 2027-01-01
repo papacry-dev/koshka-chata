@@ -1,37 +1,104 @@
-// Canvas mini-games. runGame(name, {color, pet, records, avatar, onEnd(score)}) shows a fullscreen overlay.
+// Canvas mini-games. runGame(name, {color, pet, records, avatar, onEnd(score)}) shows a fullscreen overlay, with each game's
+// own sounds (GAME_SFX, public/sfx/) and one rule for all of them: the longer the streak, the bigger the sound (comboVoice).
 // At the end: the «Игры» screen pieces (tournament card, records, rules card, result sheet) as pure functions for app.js,
 // and the «Выставка» pieces that share the two leagues with the tournament (the show card, its prizes).
 
 import { catHeadSVG } from './pet.js';
-import { GAMES, GAME_COIN_STEPS, REWARDED_GAMES_PER_DAY, TRAIT_PERKS, WEEK_PRIZES, WEEK_PRIZE_REST, PAIR_LEAGUE_MEDALS_MIN, PAIR_PURRS, leagueMedals, plural, purrRule } from './shared.js';
-import { COLS, ROWS, WHITE, newBoard, play, findMoves, adjacent, boardFrom, boardRows } from './match3.js';
+import { headPicture, pawPicture } from './cat-live.js';
+import { GAMES, PLAY_GAMES, GAME_COIN_STEPS, REWARDED_GAMES_PER_DAY, TRAIT_PERKS, WEEK_PRIZES, WEEK_PRIZE_REST, PAIR_LEAGUE_MEDALS_MIN, PAIR_PURRS, leagueMedals, plural, purrRule } from './shared.js';
+import { COLS, ROWS, WHITE, BLAST, newBoard, play, findMoves, adjacent, boardFrom, boardRows } from './match3.js';
 
-// The player's own cat (same fur, pattern and breed as on the main screen), pre-rendered to images
-function makeFace(pet) {
-  const img = (happy) => { const i = new Image(); i.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(catHeadSVG(pet, { size: 320, happy }))}`; return i; };
-  return { normal: img(false), happy: img(true) };
+// The player's own cat as in her room (cat-live.js): her head in her hat, glasses and collar, calm and happy, and her two front
+// paws. pet.js's spare head draws a kitten still in its box, and a cat whose picture the browser could not draw. Each picture
+// is decoded once a game and drawn from its SVG once more, into a canvas of the size it is shown at (baked): frames copy pixels.
+export function makeFace(pet) {
+  const face = { baked: {} };
+  const load = (svgs) => Promise.all(Object.values(svgs).map(picture)).then((ims) => { Object.keys(svgs).forEach((k, i) => { face[k] = ims[i]; }); });
+  const spare = () => load({ normal: catHeadSVG(pet, { size: 320 }), happy: catHeadSVG(pet, { size: 320, happy: true }) });
+  let live = null;
+  try {
+    if (pet.status !== 'egg' && pet.stage !== 0) live = { normal: headPicture(pet), happy: headPicture(pet, { happy: true }), pawL: pawPicture(pet, -1), pawR: pawPicture(pet, 1) };
+  } catch {}
+  face.ready = (live ? load(live).catch(spare) : spare()).catch(() => {}); // nothing loads: the plain stand-in stays
+  return face;
 }
-/** The countdown draws the cat once: wait (a moment at most) until both pictures are decoded, or a beige stand-in is drawn. */
-function faceReady(face, ms = 800) {
+/** A picture of SVG markup, decoded; it fails when the browser cannot draw it. */
+const picture = (svg) => new Promise((done, fail) => {
+  const im = new Image();
+  im.onload = () => Promise.resolve(im.decode?.()).catch(() => {}).then(() => done(im));
+  im.onerror = () => fail(new Error('picture'));
+  im.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+});
+/** The countdown draws the cat once: wait (a moment at most) until her pictures are decoded, or a beige stand-in is drawn. */
+export function faceReady(face, ms = 800) {
   if (!face) return Promise.resolve();
-  const one = (im) => new Promise((done) => {
-    if (im.complete && im.naturalWidth) return done();
-    im.addEventListener('load', done, { once: true });
-    im.addEventListener('error', done, { once: true });
-  }).then(() => im.decode?.()).catch(() => {});
-  return Promise.race([Promise.all([one(face.normal), one(face.happy)]), new Promise((done) => setTimeout(done, ms))]);
+  return Promise.race([face.ready, new Promise((done) => setTimeout(done, ms))]);
 }
-/** Draw the cat's head centred at (x, y) with radius r. Returns false if images are not ready yet. */
-function drawFace(ctx, face, x, y, r, happy = false) {
-  const im = face && (happy ? face.happy : face.normal);
-  if (!im || !im.complete || !im.naturalWidth) return false;
-  const k = r / 52; // head radius in the SVG is ~52 units; viewBox is -80..80 × -104..64
+/** Draw the cat's head centred at (x, y) with radius r. Returns false if the pictures are not ready yet. */
+export function drawFace(ctx, face, x, y, r, happy = false) {
+  const k = r / 52; // head radius in the picture is 52 units; its box is -80..80 × -104..64 (pet.js catHeadSVG, cat-live.js headPicture)
+  const normal = baked(face, 'normal', 160 * k, 168 * k), joy = baked(face, 'happy', 160 * k, 168 * k); // both at once: happy never waits
+  const im = happy ? joy : normal;
+  if (!im) return false;
   ctx.drawImage(im, x - 80 * k, y - 104 * k, 160 * k, 168 * k);
   return true;
+}
+/** A picture drawn from its SVG once, into a canvas of the size it is shown at; kept while the size stays. */
+function baked(face, key, w, h) {
+  const im = face?.[key];
+  if (!im || face.raw) return im || null;
+  const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
+  const pw = Math.max(1, Math.round(w * dpr)), ph = Math.max(1, Math.round(h * dpr));
+  const have = face.baked[key];
+  if (have?.width === pw && have.height === ph) return have;
+  try {
+    const c = document.createElement('canvas');
+    c.width = pw; c.height = ph;
+    c.getContext('2d').drawImage(im, 0, 0, pw, ph);
+    return (face.baked[key] = c);
+  } catch { face.raw = true; return im; } // no canvas to spare: the picture itself, as before
 }
 
 const haptic = (t = 'light') => { try { window.Telegram?.WebApp?.HapticFeedback?.impactOccurred(t); } catch {} };
 const hapticN = (t) => { try { window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred(t); } catch {} };
+
+// ---------------------------------------------------------------- sounds (the owner, 1.01: «звуки поинтереснее… чем круче комбинация, тем круче звук»)
+/** Each game's own sounds and the shell's (public/sfx/, made with earshot): loaded when the game opens (sfx.js preload). */
+export const GAME_SFX = {
+  shell: ['count', 'go', 'tick', 'whistle', 'fanfare', 'fanfare2', 'sparkle', 'chord', 'wow'],
+  catch: ['blub', 'splash', 'hiss'],
+  match3: ['mew', 'fuse', 'boom', 'harp', 'bom', 'litter'],
+  mice: ['pi', 'woof', 'rustle'],
+  laser: ['pew', 'powerup', 'swoosh'],
+  power: ['whoosh', 'land', 'ding', 'fall'],
+  memory: ['flip', 'chime', 'bom'],
+};
+/** The steps a streak climbs: the major pentatonic up to the octave, semitones over the game's own note. */
+const PENTA = [0, 2, 4, 7, 9, 12];
+/** From this hit in a row on nothing grows: the note is at the top and every layer is in. */
+export const COMBO_TOP = 8;
+/**
+ * «Чем круче комбинация, тем круче звук», one rule for every game. The n-th hit in a row (in «Котики в ряд» a wave's
+ * waveCombo) plays the game's own sound a step higher on the major pentatonic, up to the octave, a little louder, and gathers
+ * layers: sparkles from 3, a chord from 5, «вау» from 8 (COMBO_TOP, the ceiling). A miss, a cucumber, the dog or a wrong card
+ * start the streak over: each game keeps its own, the rule only hears it.
+ */
+export function comboVoice(n) {
+  const k = Math.min(COMBO_TOP, Math.max(1, Math.floor(n) || 1));
+  const semi = PENTA[Math.min(k, PENTA.length) - 1];
+  return { n: k, semi, rate: 2 ** (semi / 12), vol: 0.8 + (0.2 * (k - 1)) / (COMBO_TOP - 1), sparkle: k >= 3, chord: k >= 5, wow: k >= COMBO_TOP };
+}
+/**
+ * The result's fanfare, on «Готово!»: 0 a small one, 1 the big one when the game's par is reached or my own record here is
+ * beaten, 2 the big one with «вау» for a record of the group (the countdown's records, src/game.js gameRecords; nobody has
+ * played here yet: mine is the first). No points, no fanfare: -1. Records unknown: no record is claimed.
+ */
+export function fanfareTier(score, game, records, par = GAMES[game]?.par) {
+  if (!(score > 0)) return -1;
+  const top = records ? records.top?.[0]?.best || 0 : Infinity;
+  if (score > top) return 2;
+  return score >= (par ?? Infinity) || score > (records?.me?.best || Infinity) ? 1 : 0;
+}
 
 export function runGame(name, opts) {
   const overlay = document.createElement('div');
@@ -58,10 +125,46 @@ export function runGame(name, opts) {
   const cleanup = () => { stopped = true; window.removeEventListener('resize', resize); overlay.remove(); };
   overlay.querySelector('.game-close').onclick = () => { cleanup(); opts.onEnd?.(null); };
 
-  const finish = (score) => {
+  // the game's sounds (public/sfx.js knows the 🔊 switch), imported here: node tests import this file too. They load as the game
+  // opens; one not in yet is skipped, not played late.
+  let sfx = null;
+  if (opts.lab) GAME_SFX[name] = opts.lab.sfx || []; // a game of «🧪 Лаборатория» loads its sounds the same way (its id is its own)
+  const sfxReady = import('./sfx.js').then((m) => { sfx = m; return m.preload([...GAME_SFX.shell, ...(GAME_SFX[name] || [])]); }).catch(() => {});
+  const sound = (id, o) => { try { sfx?.play(id, { wait: false, ...o })?.catch?.(() => {}); } catch {} };
+  /** A hit of a streak (comboVoice): `id` at the streak's note with its layers. o.chord 'self': the chord is of the hit's own
+   *  sound, under the note (a fourth and a sixth lower: a major chord with the climbing note on top). */
+  const combo = (n, id, o = {}) => {
+    const v = comboVoice(n), d = o.delay || 0, vol = (o.vol ?? 1) * v.vol, rate = (o.rate || 1) * v.rate;
+    sound(id, { ...o, rate, vol, delay: d });
+    if (v.sparkle) sound('sparkle', { rate: v.rate, vol: 0.5, delay: d + 0.03, max: 3 });
+    if (v.chord && o.chord === 'self') [-5, -8].forEach((st, i) => sound(id, { ...o, rate: rate * 2 ** (st / 12), vol: vol * 0.6, delay: d + 0.025 * (i + 1) }));
+    else if (v.chord) sound('chord', { rate: v.rate, vol: 0.55, delay: d + 0.02, max: 2 });
+    if (v.wow) sound('wow', { vol: 0.7, delay: d + 0.06, gap: 4000, max: 1 }); // at the top a long streak hears it now and then, not every hit
+  };
+  /** A game with a clock tells its seconds left every frame: the last five tick, the last one higher. */
+  let ticked = 0;
+  const clock = (left) => {
+    const sec = Math.ceil(left);
+    if (sec >= 1 && sec <= 5 && sec !== ticked) { ticked = sec; sound('tick', { rate: sec === 1 ? 1.26 : 1, vol: sec === 1 ? 1 : 0.8, max: 1 }); }
+  };
+  /** The result's fanfare (fanfareTier), once a game: at «Готово!», or earlier when a game is done before its end (all pairs found). */
+  let fanfared = false;
+  const fanfare = (score, delay = 0) => {
+    if (fanfared) return;
+    fanfared = true;
+    const tier = fanfareTier(score, name, opts.records, opts.lab?.def?.par);
+    if (tier < 0) return;
+    sound(tier ? 'fanfare2' : 'fanfare', { vol: 0.85, delay, max: 1 });
+    if (tier === 2) { sound('sparkle', { delay: delay + 0.45, vol: 0.7 }); sound('wow', { delay: delay + 0.55, vol: 0.75, max: 1 }); }
+  };
+
+  /** The end: the whistle (a game that ends on its own, with no clock, says whistle: false), then the fanfare `after` seconds on. */
+  const finish = (score, { whistle = true, after = 0.4 } = {}) => {
     if (stopped) return;
     stopped = true;
     hapticN('success');
+    if (whistle && !fanfared) sound('whistle', { vol: 0.75, max: 1 });
+    fanfare(score, after);
     center.innerHTML = `<div class="game-over">Готово!<b>${score}</b></div>`;
     setTimeout(() => { cleanup(); opts.onEnd?.(score); }, 1100);
   };
@@ -69,19 +172,23 @@ export function runGame(name, opts) {
   // countdown then start; the rules card stays for the whole 3-2-1, over it who holds the group's record (opts.records)
   let n = 3;
   center.classList.add('intro');
-  center.innerHTML = `<div class="countdown">${n}</div>${recordLine(opts.records)}${rulesCard(GAMES[name])}`;
+  center.innerHTML = `<div class="countdown">${n}</div>${recordLine(opts.records)}${rulesCard(opts.lab?.def || GAMES[name])}`;
   if (opts.avatar) fillAvatars(center, opts.avatar);
   const draw0 = { match3: match3Game, catch: catchGame, power: powerGame, laser: laserGame, mice: miceGame, memory: memoryGame }[name] || catchGame;
   const face = opts.pet ? makeFace(opts.pet) : null;
-  const game = draw0({ ctx, get W() { return W; }, get H() { return H; }, color: opts.color, face, hudL, hudR, finish, isStopped: () => stopped, canvas });
-  faceReady(face).then(() => {
+  // a game of «🧪 Лаборатория» (public/lab.js) brings its own play(g), rules and sounds
+  const play = opts.lab?.play || draw0;
+  const game = play({ ctx, get W() { return W; }, get H() { return H; }, color: opts.color, face, hudL, hudR, finish, isStopped: () => stopped, canvas, sound, combo, clock, fanfare, kit });
+  // the 3-2-1 waits for the cat's picture and the sounds, a moment at most each (faceReady, preload)
+  Promise.all([faceReady(face), sfxReady]).then(() => {
     if (stopped) return;
     game.preview();
+    sound('count');
     const iv = setInterval(() => {
       n--;
       if (stopped) return clearInterval(iv);
-      if (n > 0) { center.querySelector('.countdown').outerHTML = `<div class="countdown">${n}</div>`; haptic(); }
-      else { clearInterval(iv); center.classList.remove('intro'); center.innerHTML = ''; game.start(); haptic('medium'); }
+      if (n > 0) { center.querySelector('.countdown').outerHTML = `<div class="countdown">${n}</div>`; haptic(); sound('count'); }
+      else { clearInterval(iv); center.classList.remove('intro'); center.innerHTML = ''; game.start(); haptic('medium'); sound('go'); }
     }, 700);
   });
 }
@@ -157,12 +264,14 @@ function catchGame(g) {
       it.y += it.v * dt; it.rot += dt * 2;
       if (!it.hit && Math.abs(it.x - px) < R + 14 && Math.abs(it.y - py) < R + 10) {
         it.hit = true;
-        if (it.type === 'bomb') { score = Math.max(0, score - 20); combo = 0; shake = 0.35; haptic('heavy'); floaters.push({ x: it.x, y: it.y, t: '-20', c: '#e63946', a: 1 }); }
+        if (it.type === 'bomb') { score = Math.max(0, score - 20); combo = 0; shake = 0.35; haptic('heavy'); floaters.push({ x: it.x, y: it.y, t: '-20', c: '#e63946', a: 1 }); g.sound('hiss', { vol: 0.9, rate: rnd(0.96, 1.06) }); }
         else {
           combo++;
           const pts = (it.type === 'star' ? 25 : 10) * (combo >= 20 ? 3 : combo >= 10 ? 2 : 1);
           score += pts; haptic();
           floaters.push({ x: it.x, y: it.y, t: `+${pts}`, c: it.type === 'star' ? '#ffb703' : '#2a9d8f', a: 1 });
+          if (it.type === 'star') { g.sound('splash', { vol: 0.9 }); g.sound('sparkle', { vol: 0.75, delay: 0.05 }); g.combo(combo, 'blub', { vol: 0.55 }); }
+          else g.combo(combo, 'blub', { vol: 0.9 });
         }
       } else if (!it.hit && it.y > H + 30 && it.type !== 'bomb') combo = 0;
     }
@@ -183,6 +292,7 @@ function catchGame(g) {
 
     g.hudL.textContent = `⭐ ${score}${combo >= 10 ? `  ×${combo >= 20 ? 3 : 2}` : ''}`;
     g.hudR.textContent = `⏱ ${Math.ceil(left)}`;
+    g.clock(left);
     if (left <= 0) return g.finish(score);
     requestAnimationFrame(frame);
   }
@@ -213,6 +323,9 @@ function powerGame(g) {
       flash = 0.25; flashC = perfect ? 'rgba(255,183,3,.25)' : 'rgba(42,157,143,.2)';
       bounce = 1;
       haptic(perfect ? 'heavy' : 'medium');
+      g.sound('whoosh', { vol: 0.75, rate: rnd(0.95, 1.08) }); // up she goes; she lands when the jump comes down (bounce: 0.33 s)
+      g.combo(combo, 'land', { delay: 0.3, vol: 0.9 });
+      if (perfect) { g.sound('ding', { delay: 0.3, vol: 0.8, rate: comboVoice(combo).rate }); g.sound('sparkle', { delay: 0.33, vol: 0.75 }); }
       speed = Math.min(2.6, speed * 1.07);
       zoneW = Math.max(0.07, zoneW * 0.94);
       newZone();
@@ -221,7 +334,9 @@ function powerGame(g) {
       flash = 0.35; flashC = 'rgba(230,57,70,.3)';
       hapticN('error');
       floaters.push({ t: 'Мимо!', a: 1, y: 0, c: '#e63946' });
-      if (lives <= 0) { running = false; setTimeout(() => g.finish(score), 300); }
+      g.sound('fall', { vol: 0.9 });
+      // the fall is the end: no whistle over it, the fanfare once she is down
+      if (lives <= 0) { running = false; setTimeout(() => g.finish(score, { whistle: false, after: 0.75 }), 300); }
     }
   };
   g.canvas.addEventListener('pointerdown', tap);
@@ -299,9 +414,9 @@ function canvasXY(g, e) {
 }
 
 // The player's cat peeking from the bottom edge; eyes follow (lx, ly). paw: 0..1 raises the right paw.
-function peekCat(ctx, x, y, r, color, lx, ly, { paw = 0, happy = false, face = null } = {}) {
+export function peekCat(ctx, x, y, r, color, lx, ly, { paw = 0, happy = false, face = null } = {}) {
   ctx.save();
-  if (drawFace(ctx, face, x, y, r, happy)) { drawPaws(ctx, x, y, r, color, paw); ctx.restore(); return; }
+  if (drawFace(ctx, face, x, y, r, happy)) { drawPaws(ctx, x, y, r, color, paw, face); ctx.restore(); return; }
   catEars(ctx, x, y, r, color);
   ctx.fillStyle = color; ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.lineWidth = 4;
   ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -326,11 +441,14 @@ function peekCat(ctx, x, y, r, color, lx, ly, { paw = 0, happy = false, face = n
   ctx.restore();
 }
 
-function drawPaws(ctx, x, y, r, color, paw) {
-  // paws resting on the bottom edge
+function drawPaws(ctx, x, y, r, color, paw, face = null) {
+  // paws resting on the bottom edge: her own (cat-live.js pawPicture) with her head, else plain ones in her fur colour
+  const u = (r * 0.58) / 44; // the paw is ~44 of its 56 × 38 units wide: as wide as a plain one
+  const pics = [baked(face, 'pawL', 56 * u, 38 * u), baked(face, 'pawR', 56 * u, 38 * u)];
   for (const s of [-1, 1]) {
     const up = s === 1 ? paw : 0;
     const px = x + s * r * (0.62 + up * 0.45), py = y + r * 0.6 - up * r * 0.55;
+    if (pics[0] && pics[1]) { ctx.drawImage(pics[s < 0 ? 0 : 1], px - 28 * u, py - 20 * u, 56 * u, 38 * u); continue; }
     ctx.fillStyle = color; ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.lineWidth = 4;
     ctx.beginPath(); ctx.ellipse(px, py, r * 0.3, r * 0.24, 0, 0, 7); ctx.fill(); ctx.stroke();
     ctx.strokeStyle = 'rgba(0,0,0,.22)'; ctx.lineWidth = 2;
@@ -388,17 +506,21 @@ function laserGame(g) {
     if (!running || g.isStopped()) return;
     const p = canvasXY(g, e);
     if (dot.cool <= 0 && Math.hypot(p.x - dot.x, p.y - dot.y) <= HIT_R) {
+      const was = mult();
       combo++;
       const pts = 10 * mult();
       score = Math.min(MAX, score + pts);
       floaters.push({ x: dot.x, y: dot.y - 30, t: `+${pts}`, c: mult() > 1 ? '#ff7b00' : '#2a9d8f', a: 1 });
       for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2 + rnd(0, 0.5); bursts.push({ x: p.x, y: p.y, vx: Math.cos(a) * 140, vy: Math.sin(a) * 140, rot: a + Math.PI / 2, a: 1, s: 13 }); }
       pawUp = 1; haptic(mult() > 2 ? 'medium' : 'light');
+      g.combo(combo, 'pew', { vol: 0.85 });
+      if (mult() > was) g.sound('powerup', { vol: 0.85, rate: 2 ** ((mult() - 2) / 6) });
       dot.cool = 0.3; dot.dash = 0.4; pick(true); // the dot runs away
     } else {
       combo = 0; missFlash = 0.15;
       bursts.push({ x: p.x, y: p.y, vx: 0, vy: 0, rot: 0, a: 0.7, s: 18, miss: true });
       haptic('soft');
+      g.sound('swoosh', { vol: 0.7, rate: rnd(0.9, 1.1) });
     }
   });
 
@@ -462,6 +584,7 @@ function laserGame(g) {
     last = ts;
     el = (ts - t0) / 1000;
     update(dt); draw(dt);
+    g.clock(DURATION - el);
     if (el >= DURATION) { running = false; return g.finish(Math.min(MAX, score)); }
     requestAnimationFrame(frame);
   }
@@ -508,12 +631,15 @@ function miceGame(g) {
     h.hit = true; h.bonk = 0; pawUp = 1; look = P;
     if (h.kind === 'dog') {
       score = Math.max(0, score - 20); combo = 0; shake = 0.35; hapticN('error');
+      g.sound('woof', { vol: 0.95, rate: rnd(0.96, 1.06) });
       floaters.push({ x: P.x, y: P.y - P.cw * 0.6, t: 'Гав! −20', c: '#e63946', a: 1.2 });
     } else {
       combo++;
       const pts = h.kind === 'gold' ? 30 : 10 + Math.min(10, Math.floor(combo / 3) * 2);
       score = Math.min(MAX, score + pts);
       haptic(h.kind === 'gold' ? 'heavy' : 'light');
+      if (h.kind === 'gold') { g.combo(combo, 'pi', { vol: 0.9, rate: 1.12 }); g.sound('sparkle', { vol: 0.8, delay: 0.03 }); }
+      else g.combo(combo, 'pi', { vol: 0.85 });
       floaters.push({ x: P.x, y: P.y - P.cw * 0.6, t: `+${pts}`, c: h.kind === 'gold' ? '#f4a300' : '#2a9d8f', a: 1 });
     }
   });
@@ -538,7 +664,11 @@ function miceGame(g) {
       if (!h.kind) continue;
       h.t += dt;
       if (h.hit) { h.bonk += dt; if (h.bonk > 0.3) h.kind = null; }
-      else if (h.t >= h.life) { if (h.kind === 'mouse') combo = 0; h.kind = null; }
+      else if (h.t >= h.life) {
+        if (h.kind === 'mouse') combo = 0;
+        if (h.kind !== 'dog') g.sound('rustle', { vol: 0.8, rate: rnd(0.9, 1.15) }); // a mouse dives back into its hole
+        h.kind = null;
+      }
     }
   }
 
@@ -599,6 +729,7 @@ function miceGame(g) {
     last = ts;
     el = (ts - t0) / 1000;
     update(dt); draw(dt);
+    g.clock(DURATION - el);
     if (el >= DURATION) { running = false; return g.finish(Math.min(MAX, score)); }
     requestAnimationFrame(frame);
   }
@@ -617,6 +748,7 @@ function memoryGame(g) {
   for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; }
   let first = -1, second = -1, lock = 0, mistakes = 0, pairs = 0, t0 = 0, last = 0, el = 0, running = false;
   let doneAt = 0, result = null, floaters = [], happy = 0, lookAt = null;
+  let streak = 0; // pairs in a row, for the sound only (comboVoice): a wrong card starts it over
 
   function layout() {
     const { W, H } = g;
@@ -635,17 +767,22 @@ function memoryGame(g) {
     const i = layout().findIndex((r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h);
     if (i < 0 || deck[i].up || deck[i].done) return;
     deck[i].up = true; haptic('light');
+    g.sound('flip', { vol: 0.8, rate: rnd(0.94, 1.08) });
     const R = layout()[i]; lookAt = { x: R.x + R.w / 2, y: R.y + R.h / 2 };
     if (first < 0) { first = i; return; }
     second = i;
     if (deck[first].f === deck[second].f) {
       deck[first].done = deck[second].done = true; deck[first].glow = deck[second].glow = 1;
       pairs++; happy = 0.8; haptic('medium');
+      streak++;
+      g.combo(streak, 'chime', { chord: 'self', delay: 0.1, vol: 0.9 });
       floaters.push({ x: lookAt.x, y: R.y, t: 'Пара!', c: '#2a9d8f', a: 1 });
       first = second = -1;
-      if (pairs === FACES.length) { result = scoreNow(); doneAt = el; hapticN('success'); }
+      if (pairs === FACES.length) { result = scoreNow(); doneAt = el; hapticN('success'); g.fanfare(result, 0.45); } // all found: the fanfare now
     } else {
       mistakes++; lock = 0.7; hapticN('warning');
+      streak = 0;
+      g.sound('bom', { delay: 0.12, vol: 0.9 });
     }
   });
 
@@ -707,6 +844,7 @@ function memoryGame(g) {
       if (lock <= 0 && second >= 0) { deck[first].up = deck[second].up = false; first = second = -1; }
     }
     draw(dt);
+    if (result === null) g.clock(LIMIT - el);
     if (result !== null && el >= Math.max(MIN_SEC, doneAt + 0.6)) { running = false; return g.finish(result); }
     if (result === null && el >= LIMIT) { running = false; return g.finish(40 * pairs); }
     requestAnimationFrame(frame);
@@ -739,6 +877,12 @@ const M3_YARN = { tile: '#fff1dc', ring: '#ff5fa2', ink: '#c2185b' };
 /** Said once a game, when the first bomb of that fur (or the first ball) appears. */
 const M3_NOTE = ['↔ вся строка', '↕ весь столбец', 'всё вокруг', 'соседи станут белыми', '✖ две диагонали'];
 const M3_POP = 240, M3_SWAP = 120, M3_G = 95; // ms, ms, cells/s² of the fall
+/** How big a wave of «Котики в ряд» sounds (comboVoice): its step in the cascade, one more for each bomb going off in it (two
+ *  at most), two for a ball of yarn, four for two balls at once. A plain row in the first wave is the lowest meow. */
+export function waveCombo(w) {
+  const kinds = (w.blasts || []).map((b) => b.kind);
+  return w.k + Math.min(2, kinds.filter((k) => BLAST.includes(k)).length) + (kinds.includes('all') ? 4 : kinds.includes('yarn') ? 2 : 0);
+}
 
 /** Tiles for one cell size: { cat: [5], happy: [5], bomb: [5], yarn, glow: [5 + yarn] }. heads: [[normal, happy] × 5] or null. */
 function bakeM3(S, dpr, heads) {
@@ -841,9 +985,6 @@ function match3Game(g) {
   let score = 0, shown = 0, t0 = 0, last = 0, el = 0, running = false, ended = false, finished = false, busy = false;
   let selected = -1, drag = null, hint = null, idleSince = 0, shake = null, happyUntil = 0, pawUp = 0, look = null;
   const noted = new Set();
-  let sfx = null; // the game's sounds (public/sfx.js knows the mute switch); imported here: node tests import this file too
-  import('./sfx.js').then((m) => { sfx = m.play; }).catch(() => {});
-  const sound = (name, o) => { try { sfx?.(name, o); } catch {} };
 
   // the five heads, normal and happy, decoded once
   let decoded = false, tiles = null;
@@ -927,10 +1068,17 @@ function match3Game(g) {
     if (w.k >= 2) banner = { t: `Мурр ×${w.k}!`, t0: now, d: 950, c: '#f08427' };
     const kinds = w.blasts.map((b) => b.kind);
     const yarn = kinds.includes('yarn') || kinds.includes('all');
-    if (yarn) { hapticN('success'); sound('squeak', { rate: rnd(1.1, 1.3), vol: 0.6 }); }
-    else if (kinds.length) { haptic('medium'); sound('bell', { rate: rnd(1.2, 1.45), vol: 0.5 }); }
+    if (yarn) hapticN('success');
+    else if (kinds.length) haptic('medium');
     else haptic('light');
-    sound('chirp', { rate: Math.min(2, 0.95 + 0.14 * (w.k - 1)), vol: 0.6 });
+    // the cats' piano: the wave's meow a step higher each cascade and each blast in it, a chord of meows from 5 (waveCombo)
+    g.combo(waveCombo(w), 'mew', { chord: 'self', vol: 0.9, max: 8 });
+    const booms = kinds.filter((k) => BLAST.includes(k)).length + (kinds.includes('all') ? 4 : 0);
+    if (booms) g.sound('boom', { vol: booms > 3 ? 1 : 0.85, rate: booms > 3 ? 0.86 : rnd(0.94, 1.06), max: 2 });
+    if (yarn) { // the ball: a harp's glissando, a choir of meows up the chord (two balls: from lower)
+      g.sound('harp', { vol: 0.85 });
+      (kinds.includes('all') ? [-5, 0, 4, 7, 12] : [0, 4, 7, 12]).forEach((st, i) => g.sound('mew', { rate: 2 ** (st / 12), vol: 0.5, delay: 0.12 + i * 0.07, max: 8 }));
+    }
     if (kinds.length) shake = { t0: now, d: kinds.includes('all') ? 480 : yarn ? 340 : 230, amp: kinds.includes('all') ? 10 : yarn ? 6 : 4 };
     if (w.k >= 2 || kinds.length) { happyUntil = now + 1300; pawUp = 1; }
     const at = w.blasts[0] || w.pops[0];
@@ -948,7 +1096,9 @@ function match3Game(g) {
     for (const by of new Set(w.painted.map((p) => p.by))) { // white paint runs from the bomb to every cat it repaints
       fx.push({ kind: 'paintTo', col: by % COLS, row: Math.floor(by / COLS), c: WHITE, cells: w.painted.filter((p) => p.by === by).map((p) => p.i), t0: now, d: 420 });
     }
-    if (w.created.length) sound('chirp', { rate: 1.5, vol: 0.45 });
+    if (w.created.some((x) => x.k === 'bomb')) g.sound('fuse', { vol: 0.8 }); // a bomb is lit
+    if (w.created.some((x) => x.k === 'yarn')) g.sound('harp', { vol: 0.6, rate: 1.19 }); // a ball is wound
+    if (w.painted.length) g.sound('sparkle', { vol: 0.8, rate: 0.84 }); // white paint runs over the neighbours
   }
 
   function fallWave(w) {
@@ -971,6 +1121,7 @@ function match3Game(g) {
     tween(sa, c, M3_SWAP); tween(sc, a, M3_SWAP);
     if (!res) { // nothing matched: back again with a little shake
       haptic('soft');
+      g.sound('bom', { vol: 0.5, rate: 1.5 });
       later(M3_SWAP + 10, () => { tween(sa, a, M3_SWAP); tween(sc, c, M3_SWAP); });
       later(2 * M3_SWAP + 20, () => { sa.wob = sc.wob = performance.now(); });
       later(2 * M3_SWAP + 220, done);
@@ -979,7 +1130,7 @@ function match3Game(g) {
     let t = M3_SWAP + 10;
     for (const w of res.waves) {
       if (w.converted?.length) {
-        later(t, () => { const now = performance.now(); for (const x of w.converted) { const sp = sprites.get(x.id); if (sp) { sp.k = 'bomb'; sp.flash = now; } } haptic('medium'); sound('bell', { rate: 1.6, vol: 0.45 }); });
+        later(t, () => { const now = performance.now(); for (const x of w.converted) { const sp = sprites.get(x.id); if (sp) { sp.k = 'bomb'; sp.flash = now; } } haptic('medium'); g.sound('harp', { vol: 0.7, rate: 1.12 }); g.sound('fuse', { vol: 0.9 }); });
         t += 380;
       }
       later(t, () => popWave(w));
@@ -993,7 +1144,7 @@ function match3Game(g) {
       later(t, () => {
         banner = { t: 'Перемешиваю!', t0: performance.now(), d: 1200, c: '#3a86ff' };
         for (const m of res.shuffled) { const sp = sprites.get(m.id); if (sp && m.from !== m.to) tween(sp, m.to, 520); }
-        sound('litter', { vol: 0.6 });
+        g.sound('litter', { vol: 0.6 });
       });
       t += 700;
     }
@@ -1225,6 +1376,7 @@ function match3Game(g) {
     if (shown < score) shown = Math.min(score, shown + Math.max(1, Math.ceil((score - shown) * dt * 9)));
     draw(dt, now);
     const left = Math.max(0, Math.ceil(DURATION - el));
+    if (!ended) g.clock(DURATION - el);
     g.hudL.textContent = `⭐ ${shown}`;
     g.hudR.textContent = `⏱ ${left}`;
     g.hudR.classList.toggle('hurry', left <= 10 && left > 0);
@@ -1327,11 +1479,36 @@ export function rewardsLine(left, pair = false) {
     : `${rewardDots(0)}<span>награды завтра</span><span class="to-tour">🏆 очки идут в турнир</span>`;
 }
 
-/** «Наши игроки»: the sum of the records in a column, each game's record small under the name (a long name gets «…», not the numbers). */
+// The tournament counts the five best of ours in each game (src/game.js weekRanking, «g.rn <= 5»); a pair is two people.
+const COUNTED = 5;
+/** Who of ours played the game this week: a record above zero (a game played for 0 holds no place among the five). */
+const playedBy = (players, k) => players.filter((p) => p[k] > 0);
+
+/** «Наши игроки»: the sum of the records in a column, each game's record small under the name (a long name gets «…», not the
+ *  numbers). A record lower than five of ours in its game goes nowhere: it is struck through, the rule in a form (idea 26). */
 export function playerRows(players, meId) {
   if (!players.length) return '<li class="muted">Пока никто</li>';
   const sum = (p) => Object.keys(GAMES).reduce((a, k) => a + (p[k] || 0), 0);
-  return players.map((p, i) => `<li${p.user_id === meId ? ' class="me"' : ''}><span class="pos">${i + 1}</span><span class="name">${esc(p.name)}<span class="lb-sub">${Object.entries(GAMES).filter(([k]) => p[k]).map(([k, gm]) => `<i>${gm.emoji} ${p[k]}</i>`).join(' ')}</span></span><span class="sc">${sum(p)}</span></li>`).join('');
+  const out = new Set(Object.keys(GAMES).flatMap((k) => playedBy(players, k).sort((a, b) => b[k] - a[k]).slice(COUNTED).map((p) => `${p.user_id}:${k}`)));
+  const rec = (p, k, gm) => `<i${out.has(`${p.user_id}:${k}`) ? ' class="out"' : ''}>${gm.emoji} ${p[k]}</i>`;
+  return players.map((p, i) => `<li${p.user_id === meId ? ' class="me"' : ''}><span class="pos">${i + 1}</span><span class="name">${esc(p.name)}<span class="lb-sub">${Object.entries(GAMES).filter(([k]) => p[k]).map(([k, gm]) => rec(p, k, gm)).join(' ')}</span></span><span class="sc">${sum(p)}</span></li>`).join('');
+}
+
+/** The games (of `games`, those open to the cat) where my points go to the chat whole this week (idea 26): I have not played
+ *  it yet and fewer than five of ours have, so whatever I score is added, nobody is pushed out. A pair: every game I have not
+ *  played. When it is so for every game (nobody played yet) none is marked: a mark on all of them says nothing. */
+export function wholeGames(t, games = Object.keys(PLAY_GAMES)) {
+  const whole = games.filter((k) => !(t.myBest?.[k] > 0) && playedBy(t.players || [], k).length < COUNTED);
+  return whole.length < games.length ? whole : [];
+}
+
+/** The tournament card's button to the points that are missing (idea 26): of the games where mine go in whole the one that gives
+ *  the most (the biggest GAMES.par; the same par: the first), one tap to play. Not for the leader, nor when no game is marked. */
+export function tourGo(t, whole) {
+  if (!whole.length || !(t.mine?.rank > 1)) return '';
+  const k = whole.reduce((a, b) => (GAMES[b].par > GAMES[a].par ? b : a));
+  const def = GAMES[k];
+  return `<button class="btn secondary block tour-go" data-a="play" data-v="${k}"><span aria-hidden="true">▶</span><span class="tg-name">${def.emoji} ${def.short || def.name}</span><span class="tg-free">· всё в зачёт</span></button>`;
 }
 
 /** The rules card on the countdown, from GAMES[name].rules: an icon big or a word small, the points; a loss in red. */
@@ -1364,10 +1541,11 @@ export function recordSub(rec) {
   return p ? `<span class="game-crown">${avatar(p)}👑 <span class="who">${p.who}</span> ${p.best}</span>` : '';
 }
 
-/** On the result sheet: the five best of the group (a pair: the two of us), me marked; me lower than five on a row of my own. */
+/** On the result sheet: the five best of the group (a pair: the two of us), me marked; me lower than five on a row of my own.
+ *  «за всё время»: the record of the week is the one over the coin steps (idea 26). */
 export function recordsCard(rec, { pairs = false, fresh = false } = {}) {
   if (!rec?.top?.length) return '';
-  return `<div class="rs-records"><h4>🏆 Рекорды ${pairs ? 'у вас' : 'группы'}</h4>${fresh ? `<p class="rec-new">👑 Новый рекорд ${pairs ? 'у вас' : 'группы'}!</p>` : ''}${recordRows(rec)}</div>`;
+  return `<div class="rs-records"><h4>🏆 Рекорды ${pairs ? 'у вас' : 'группы'} <small>за всё время</small></h4>${fresh ? `<p class="rec-new">👑 Новый рекорд ${pairs ? 'у вас' : 'группы'}!</p>` : ''}${recordRows(rec)}</div>`;
 }
 
 /** The five (place, face, name, points), me marked; me lower than five on a row of my own. The result card and an opened game. */
@@ -1378,21 +1556,45 @@ function recordRows(rec) {
   return `<ol class="lb rec-lb">${rec.top.map((p, i) => row(p, i + 1)).join('')}${below}</ol>`;
 }
 
-/** An opened game in «🏅 Мои рекорды»: the group's five of all time (a pair: the two of us), my place, and «▶ Играть». */
-export function gamePanel(rec, game, { pairs = false } = {}) {
-  const list = rec?.top?.length ? `<h4 class="gp-title">🏆 Рекорды ${pairs ? 'у вас' : 'группы'}</h4>${recordRows(rec)}` : '<p class="gp-empty">Пока никто не играл — будь первым!</p>';
-  return `${list}<button class="btn block gp-play" data-a="play" data-v="${game}">▶ Играть</button>`;
+/** «🌍 Лучшие во всех чатах» (src/game.js worldRecords): people of every chat and pair, a name and the points; the face is the
+ *  letter only (no photos of strangers), its colour from the name. Me marked; me lower than the ten on a row of my own. */
+function worldRows(w) {
+  const face = (name) => { let h = 0; for (const c of String(name)) h = (h * 31 + c.codePointAt(0)) | 0; return avatar({ name, user_id: h }).replace(/ data-ava="[^"]*"/, ''); };
+  const row = (p, rank, cls = p.me ? 'me' : '') => `<li${cls ? ` class="${cls}"` : ''}><span class="pos">${rank === 1 ? '👑' : rank}</span>${face(p.name)}<span class="name">${p.me ? 'Ты' : esc(p.name)}</span><span class="sc">${p.best}</span></li>`;
+  const below = w.me && w.me.rank > w.top.length ? row({ name: 'Ты', best: w.me.best, me: true }, w.me.rank, 'me below') : '';
+  return `<ol class="lb rec-lb world-lb">${w.top.map((p, i) => row(p, i + 1)).join('')}${below}</ol>`;
 }
 
-/** A game in «🏅 Мои рекорды» (the owner, 31.12): the row opens (▾) its records and «▶ Играть» under it, one game at a time
- *  (app.js S.gameOpen). Closed, it keeps who holds the record and my best of the week; its panel is inert, out of reach. */
-export function gameItem(game, { rec, best = 0, open = false, pairs = false } = {}) {
+/** The title over them: how many people play this game in all the chats. */
+const worldTitle = (w) => `<h4 class="gp-title world-title">🌍 Лучшие во всех чатах <small>${w.players} ${plural(w.players, 'игрок', 'игрока', 'игроков')}</small></h4>`;
+
+/** On the result sheet, under the group's records: the ten of all the chats. */
+export function worldCard(w) {
+  if (!w?.top?.length) return '';
+  return `<div class="rs-records rs-world">${worldTitle(w)}${worldRows(w)}</div>`;
+}
+
+/** An opened game in «🏅 Мои рекорды»: the group's five of all time (a pair: the two of us), my place, the ten of all the
+ *  chats (the owner, 2.01) and «▶ Играть». */
+export function gamePanel(rec, game, { pairs = false, world = null } = {}) {
+  const list = rec?.top?.length ? `<h4 class="gp-title">🏆 Рекорды ${pairs ? 'у вас' : 'группы'}</h4>${recordRows(rec)}` : '<p class="gp-empty">Пока никто не играл — будь первым!</p>';
+  const all = world?.top?.length ? `${worldTitle(world)}${worldRows(world)}` : '';
+  return `${list}${all}<button class="btn block gp-play" data-a="play" data-v="${game}">▶ Играть</button>`;
+}
+
+/** A game in «🏅 Мои рекорды»: the row starts it at once, ▶ on its tile, like the tile on «Кошка» (idea 26); its right part,
+ *  my best of the week «540 ▾» («—» not played yet), opens the records and «▶ Играть» under them, one game at a time (the owner,
+ *  31.12; app.js S.gameOpen). The row keeps who holds the record and, when my points would go to the chat whole (wholeGames),
+ *  «· всё в зачёт». A closed panel is inert, out of reach. */
+export function gameItem(game, { rec, world = null, best = 0, open = false, pairs = false, whole = false } = {}) {
   const def = GAMES[game];
-  return `<div class="game-item${open ? ' open' : ''}" data-game="${game}"><button class="fair-cat game-row" data-a="gameOpen" data-v="${game}" aria-expanded="${open}">`
-    + `<span class="game-tile" aria-hidden="true">${def.emoji}</span>`
-    + `<span class="info"><span class="nm">${def.name}</span>${recordSub(rec)}<span class="go"><span class="game-stat">${STAT_LABEL[def.stat]}</span></span></span>`
-    + `<span class="pts"><b>${best}</b></span><span class="chev" aria-hidden="true">▾</span></button>`
-    + `<div class="game-panel"${open ? '' : ' inert'}><div class="gp-in"><div class="gp-box">${gamePanel(rec, game, { pairs })}</div></div></div></div>`;
+  return `<div class="game-item${open ? ' open' : ''}" data-game="${game}"><div class="gi-line">`
+    + `<button class="fair-cat game-row" data-a="play" data-v="${game}" aria-label="Играть: ${def.name}">`
+    + `<span class="game-tile" aria-hidden="true">${def.emoji}<i class="gt-play">▶</i></span>`
+    + `<span class="info"><span class="nm">${def.name}</span>${recordSub(rec)}<span class="go"><span class="game-stat">${STAT_LABEL[def.stat]}</span>${whole ? '<span class="gi-free">· всё в зачёт</span>' : ''}</span></span></button>`
+    + `<button class="fair-cat gi-rec" data-a="gameOpen" data-v="${game}" aria-expanded="${open}" aria-label="Рекорды: ${def.name}">`
+    + `<span class="pts">${best > 0 ? `<b>${best}</b>` : '<b class="none">—</b>'}</span><span class="chev" aria-hidden="true">▾</span></button></div>`
+    + `<div class="game-panel"${open ? '' : ' inert'}><div class="gp-in"><div class="gp-box">${gamePanel(rec, game, { pairs, world })}</div></div></div></div>`;
 }
 
 /** «🎮 Мини-игры» on «Кошка», under the rings (designer, 31.12, idea 16): a tile per game, a tap starts it at once (data-a="play",
@@ -1402,7 +1604,7 @@ export function gameItem(game, { rec, best = 0, open = false, pairs = false } = 
 export function catGames(left, rate, { days = Infinity } = {}) {
   const tile = ([k, x]) => `<button class="cg-tile" data-a="play" data-v="${k}" aria-label="${x.name}"><span class="game-tile" aria-hidden="true">${x.emoji}</span><small>${x.short || x.name}</small></button>`;
   return `<div class="card cat-games" id="catGames"><div class="cg-head"><h3>🎮 Мини-игры</h3><span class="cg-rate">${left > 0 ? rate : '🏆 очки в турнир'}</span></div>`
-    + `<div class="cg-tiles">${Object.entries(GAMES).filter(([, x]) => days >= x.day).map(tile).join('')}</div>`
+    + `<div class="cg-tiles">${Object.entries(PLAY_GAMES).filter(([, x]) => days >= x.day).map(tile).join('')}</div>`
     + `<div class="cg-foot">${rewardDots(left)}<span>${left > 0 ? `с наградой ещё ${left} из ${REWARDED_GAMES_PER_DAY}` : 'награды завтра'}</span></div></div>`;
 }
 
@@ -1449,6 +1651,14 @@ export function chatLine(r) {
   return `${pairs ? 'Паре' : 'Чату'} <b>+${r.chatGain}</b> · <b>${r.chatRank}-е</b> ${ofLeague(r.chats, pairs)}${up}`;
 }
 
+/** Under the chat line, next to «🔁 Ещё раз» (idea 26): how far the next place is, «ещё 41 — и 2-е» (src/game.js finishGame
+ *  chatGap, counted as the tournament card's «Ещё 41 очко»); the leader reads its lead, «отрыв 710». Alone or level: nothing. */
+export function gapLine(r) {
+  if (!(r.chatRank > 0)) return '';
+  if (r.chatRank > 1) return r.chatGap > 0 ? `ещё ${r.chatGap} — и ${r.chatRank - 1}-е` : '';
+  return r.chatLead > 0 ? `отрыв ${r.chatLead}` : '';
+}
+
 /** The cat's play «мяу» and this game (r.want, src/life.js gameAnswersWant): answered, she is pleased; a game too short
  *  (a quit, no points) leaves her waiting. The forms {он|она} are resolved by the sheet (openSheet in app.js). */
 export function wantLine(w, pet = {}) {
@@ -1459,8 +1669,9 @@ export function wantLine(w, pet = {}) {
   return `<p class="rs-want">😻 ${name} довол{ен|ьна}: поиграли!${w.coins ? ` <span>+${w.coins} 🪙</span>` : ''}</p>`;
 }
 
-/** The result sheet: score, record, the cat's «мяу» it answered, coin steps (got filled, next dashed), rewards, the chat, games with
- *  a reward left, the buttons; under them the group's records (a short screen keeps both buttons in sight, the records are a scroll away). */
+/** The result sheet: score, record, the cat's «мяу» it answered, coin steps (got filled, next dashed), rewards, the chat and how far
+ *  its next place is, games with a reward left, the buttons; under them the group's records of all time (a short screen keeps both
+ *  buttons in sight, the records are a scroll away). */
 export function resultSheet(r, name, { left = 0, pet = {} } = {}) {
   const def = GAMES[name], rw = r.rewards;
   const { steps, at, next } = coinLadder(r.score, pet.traits?.includes('playful') ? TRAIT_PERKS.playfulGames : 1);
@@ -1469,9 +1680,9 @@ export function resultSheet(r, name, { left = 0, pet = {} } = {}) {
   const tile = (s, i) => `<span${i === at ? ' class="got"' : i < at ? ' class="past"' : i === at + 1 ? ' class="next"' : ''}><b>🪙 ${s.coins}</b>${s.score}+</span>`;
   const gain = rw && gainText(rw.gain);
   const chips = rw ? [rw.coins > 0 ? `<span class="coin">+${rw.coins} 🪙</span>` : '', rw.purrs ? `<span class="purr">+${Number(rw.purrs).toLocaleString('ru-RU')} мурр${isPairs(r) ? ` · 💞×${PAIR_PURRS}` : ''}</span>` : '',
-    rw.level ? `<span class="purr">⭐ уровень ${rw.level}!</span>` : '', `<span>+${rw.xp} опыта</span>`,
+    rw.level ? `<span class="purr">⭐ уровень ${rw.level}!</span>` : '', // no «опыт»: it shows nowhere and grows nothing (idea 29)
     gain ? `<span>${gain} ${rw.stat === 'strength' ? '💪 силы' : '🐾 ловкости'}</span>` : '', rw.mood ? `<span>+${rw.mood} 😸</span>` : ''].join('') : '';
-  const chat = chatLine(r);
+  const chat = chatLine(r), gap = gapLine(r);
   const egg = pet.status === 'egg';
   return `<h3>${def.emoji} ${def.name}</h3>
     <div class="result-big">${r.score}</div>
@@ -1479,10 +1690,11 @@ export function resultSheet(r, name, { left = 0, pet = {} } = {}) {
     ${wantLine(r.want, pet)}
     ${rw ? `<div class="coin-steps">${steps.map(tile).join('')}</div><p class="coin-next">${next ? `ещё ${next.score - r.score} ${points(next.score - r.score)} — и 🪙 ${next.coins} за игру` : 'высшая ступень 🎉'}</p><div class="rewards">${chips}</div>` : ''}
     ${egg && rw?.coins > 0 ? '<p class="muted center">🪙 копятся в копилке котёнка: потратите, когда его приютят 🐾</p>' : ''}
-    ${chat ? `<p class="rs-chat">${chat}</p>` : ''}
+    ${chat ? `<p class="rs-chat">${chat}${gap ? `<span class="rs-gap">${gap}</span>` : ''}</p>` : ''}
     <p class="rs-left">${rewardDots(left)}${left > 0 ? `с наградой ещё ${left} из ${REWARDED_GAMES_PER_DAY}` : 'награды завтра'}</p>
     <div class="row rs-btns"><button class="btn" data-x="again">🔁 Ещё раз</button><button class="btn secondary" data-x="share">📣 Похвастаться</button></div>
-    ${recordsCard(r.records, { pairs: isPairs(r), fresh: r.groupRecord })}`;
+    ${recordsCard(r.records, { pairs: isPairs(r), fresh: r.groupRecord })}
+    ${worldCard(r.world)}`;
 }
 
 /** «Похвастаться»: no «я набрал(а)», the same words whoever writes. A pair's title is the two names: it stays at home.
@@ -1493,3 +1705,6 @@ export function bragText(r, name, title) {
   const place = r.chatRank > 0 && !last ? ` Мы на ${r.chatRank}-м месте ${ofLeague(r.chats, pairs)}.` : '';
   return `${def.emoji} ${r.score} ${points(r.score)} в игре «${def.name}»${title && !pairs ? ` за чат «${title}»` : ''}!${place} Побьёшь? 😏`;
 }
+
+/** What a game of «🧪 Лаборатория» (public/lab/<id>.js) draws with: the same pieces the games here use (g.kit). */
+export const kit = { drawFace, peekCat, roundRect, drawFloaters, sparkle, shade, floorBand, pawPrint, bakeM3, M3_FURS };

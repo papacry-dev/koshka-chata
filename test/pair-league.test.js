@@ -8,7 +8,8 @@ import { config, prevWeekKey, weekKey } from '../src/config.js';
 import { isPairId } from '../src/util.js';
 import { topText } from '../src/bot.js';
 import { WEEK_PRIZES, WEEK_PRIZE_REST, PAIR_LEAGUE_MEDALS_MIN, leagueMedals, g } from '../public/shared.js';
-import { tourStatus, chatLine, bragText, resultSheet, leagueTabs, leaguePrizes } from '../public/games.js';
+import { tourStatus, chatLine, bragText, resultSheet, leagueTabs, leaguePrizes, gapLine, wholeGames, playerRows } from '../public/games.js';
+import { readFileSync } from 'node:fs';
 
 const NAMES = ['Аня', 'Боря', 'Вика', 'Гоша', 'Даша', 'Егор', 'Жора', 'Зоя', 'Ира', 'Костя', 'Лиза', 'Миша', 'Нина', 'Олег'];
 
@@ -107,6 +108,23 @@ test('after a game: the place, «из M» and «▲ было» are counted in th
   const c = play(g2, 1, 'laser', 100);
   assert.equal(c.league, 'groups');
   assert.deepEqual([c.chatRank, c.chats], [2, 2], 'pairs are not counted among the groups');
+});
+
+test('after a game a pair reads how far the next pair is, or its lead over the 2nd pair; groups do not count (idea 26)', () => {
+  const { group, pair, score, play } = setup();
+  const g1 = group('Кекс', 'm');
+  const p1 = pair('Персик', 'm'), p2 = pair('Ириска');
+  score(g1, 5000); score(p1.chat, 700, weekKey(), p1.a);
+  const a = play(p2.chat, p2.a, 'catch', 300);
+  assert.deepEqual([a.chatRank, a.chats, a.chatGap, a.chatLead], [2, 2, 401, 0], 'the pair above, not the group');
+  const b = play(p2.chat, p2.b, 'laser', 500);
+  assert.deepEqual([b.chatRank, b.chatGap, b.chatLead], [1, 0, 100]);
+  assert.equal(gapLine(a), 'ещё 401 — и 1-е');
+  assert.equal(gapLine(b), 'отрыв 100');
+  const h = resultSheet(b, 'laser', { left: 4, pet: { status: 'alive', traits: [] } });
+  assert.match(h, /<p class="rs-chat">Паре <b>\+500<\/b> · <b>1-е<\/b> из 2 пар <span class="up">▲ было 2-е<\/span><span class="rs-gap">отрыв 100<\/span><\/p>/);
+  assert.match(h, /🏆 Рекорды у вас <small>за всё время<\/small>/);
+  noBraces(h);
 });
 
 test('the week ends in each league: its top three get 300/200/100 and medals, the rest 20', () => {
@@ -233,4 +251,22 @@ test('the prizes of the shown league: the same coins, pair medals only from 5 pa
   for (const t of tiles) assert.ok(few.includes(t), 'coins go to pairs always');
   assert.match(words(few), new RegExp(`и медаль, когда в лиге 5 пар · остальным парам по ${WEEK_PRIZE_REST} 🪙`));
   assert.doesNotMatch(few, /навсегда/);
+});
+
+test('«всё в зачёт» of a pair: every game I have not played this week (two of us never fill the five)', () => {
+  const zero = { match3: 0, catch: 0, laser: 0 };
+  const me = { ...zero, user_id: 1, name: 'Аня', catch: 480, laser: 410 };
+  const half = { ...zero, user_id: 5, name: 'Дима', catch: 620, match3: 980 };
+  assert.deepEqual(wholeGames({ players: [half, me], myBest: me }), ['match3'], 'Дима played it, the five are not full: mine go in whole');
+  assert.deepEqual(wholeGames({ players: [half], myBest: zero }), [], 'I played nothing: every game so, no marks');
+  assert.doesNotMatch(playerRows([half, me], 1), /class="out"/, 'nothing struck through: both records count');
+});
+
+test('the weekly top of the pairs: no «👥2» on every row; the groups keep how many played', () => {
+  const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  const row = app.slice(app.indexOf('function topRow('), app.indexOf('const MEDAL_ICON'));
+  assert.match(row, /^function topRow\(r, pairs = false\)/);
+  assert.match(row, /\$\{pairs \? '' : `<span class="muted">👥\$\{r\.players\}<\/span>`\}/);
+  const tab = app.slice(app.indexOf('function gamesTab()'), app.indexOf('function topRow('));
+  assert.match(tab, /lg\.top\.map\(\(r\) => topRow\(r, shown === 'pairs'\)\)/, 'the league shown, not the home\'s own');
 });

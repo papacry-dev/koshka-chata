@@ -109,6 +109,7 @@ input { font: inherit; }
 .feed li { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px dashed var(--line); font-size: 14px; }
 .feed li:last-child { border-bottom: 0; }
 .feed .when { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.feed .thing { white-space: nowrap; }
 
 /* tabbar */
 .tabbar { position: fixed; left: 0; right: 0; bottom: 0; height: calc(var(--tabbar) + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); background: rgba(255,255,255,.94); backdrop-filter: blur(10px); display: flex; border-top: 1px solid var(--line); z-index: 10; }
@@ -140,7 +141,14 @@ input { font: inherit; }
 .fair-live.tour-left { font-size: 14px; text-transform: none; white-space: nowrap; }
 .fair-live.tour-left::before { display: none; }
 .tour-over { margin-top: 12px; padding: 7px 12px; border-radius: 12px; background: rgba(142, 28, 77, .32); font-size: 13px; font-weight: 800; line-height: 1.35; }
+/* «▶ 🐈 Прыжок · всё в зачёт» (games.js tourGo): the game where the missing points go in whole, one tap; the name gives way first */
+.tour-go { margin-top: 12px; min-height: 44px; padding: 6px 14px; gap: 8px; font-size: 16px; }
+.tour-go .tg-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tour-go .tg-free { color: #1f9d63; font-weight: 900; white-space: nowrap; }
 .fair-score.my-games .fair-sum b { font-size: 26px; }
+/* the sum and under it whose time it is: «за неделю» (the group's records in a game are of all time) */
+.my-games .mg-sum { display: flex; flex-direction: column; align-items: flex-end; line-height: 1; }
+.my-games .mg-sum small { margin-top: 3px; color: #8d8ea3; font-size: 12px; font-weight: 800; }
 .games-bonus { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin: 2px 0 8px; color: #68677c; font-size: 13px; font-weight: 800; }
 /* «💗 1 очко = 1 мурр  🪙 монеты с 200 очков»: one line while it fits, else each piece goes down whole (no emoji left alone) */
 .games-bonus .gb-line { display: flex; flex-wrap: wrap; flex-basis: 100%; gap: 2px 10px; }
@@ -153,23 +161,36 @@ input { font: inherit; }
 .fair-cat.game-row { min-height: 60px; }
 .game-tile { display: grid; place-items: center; flex: none; width: 46px; height: 46px; border-radius: 14px; background: #fff1e6; box-shadow: 0 3px 0 #ffd9b8; font-size: 26px; line-height: 1; }
 .game-stat { color: #68677c; }
+/* a game's line (games.js gameItem, idea 26): the row plays (▶ on its tile, like the tiles on «Кошка»), «540 ▾» on the right
+   opens the records; a game not played this week reads «—»; «· всё в зачёт» where my points go to the chat whole */
+.gi-line { display: flex; align-items: stretch; border-top: 1px solid var(--line); }
+.gi-line > .fair-cat { border-top: 0; }
+.gi-line .game-row { flex: 1; min-width: 0; }
+.fair-cat.gi-rec { flex: none; width: auto; min-width: 64px; gap: 6px; justify-content: flex-end; padding: 0 0 0 6px; border-radius: 12px; }
+.gi-line .game-crown { padding-right: 6px; } /* «👑 Гоша Длин… 610» ends clear of my «380 ▾» on its level */
+.game-row .game-tile { position: relative; }
+.gt-play { position: absolute; right: -5px; bottom: -5px; display: grid; place-items: center; width: 20px; height: 20px; padding-left: 2px; box-sizing: border-box; border-radius: 50%; background: linear-gradient(135deg, var(--primary), var(--primary-2)); box-shadow: 0 0 0 2px #fff; color: #fff; font-size: 9px; font-style: normal; line-height: 1; }
+.fair-cat .pts b.none { color: #c9c3bd; font-weight: 800; }
+.gi-free { color: #1f9d63; font-weight: 900; white-space: nowrap; }
 /* «(face) 👑 Аня 1240» under a game's name: who holds the group's record (a long name gets «…», never the number) */
 .game-crown { display: flex; align-items: center; gap: 4px; margin-top: 1px; color: #a87400; font-size: 13px; font-weight: 800; line-height: 18px; white-space: nowrap; }
 .game-crown .ava { width: 18px; height: 18px; font-size: 10px; }
 .game-crown .who { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-/* «🏅 Мои рекорды» opens like an accordion (S.gameOpen): a row opens its records and «▶ Играть» under it. The panel slides
+/* «🏅 Мои рекорды» opens like an accordion (S.gameOpen): «540 ▾» opens the records and «▶ Играть» under the row. The panel slides
    0fr → 1fr (no heights measured), the ▾ turns over; the opened row stays clear of the tab bar when scrolled into sight */
 .game-item { scroll-margin-bottom: calc(var(--tabbar) + env(safe-area-inset-bottom) + 12px); }
-.game-row .chev { flex: none; width: 16px; margin-left: -6px; color: #a3a5b8; font-size: 15px; line-height: 1; text-align: center; transition: transform .25s ease; }
-.game-item.open .chev { transform: rotate(180deg); color: #bc2459; }
+.gi-rec .chev { flex: none; width: 16px; color: #a3a5b8; font-size: 15px; line-height: 1; text-align: center; transition: transform .25s ease; }
+.game-item.open .gi-rec .chev { transform: rotate(180deg); color: #bc2459; }
 .game-panel { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .25s ease; }
 .game-item.open .game-panel { grid-template-rows: 1fr; }
 .gp-in { min-height: 0; overflow: hidden; }
 .gp-box { padding: 2px 0 12px; }
 .gp-title { margin: 0 0 6px; color: #5f6178; font-size: 14px; font-weight: 900; }
+.gp-title small { color: #8d8ea3; font-size: 12px; font-weight: 800; white-space: nowrap; } /* «12 игроков» */
+.rec-lb + .world-title, .gp-empty + .world-title { margin-top: 14px; } /* «🌍 Лучшие во всех чатах» under the group's five */
 .gp-empty { margin: 2px 0 0; padding: 12px 10px; border-radius: 12px; background: #fbf7f2; color: #5f6178; text-align: center; font-size: 15px; font-weight: 800; }
 .gp-play { margin-top: 10px; min-height: 48px; }
-@media (prefers-reduced-motion: reduce) { .game-panel, .game-row .chev { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .game-panel, .gi-rec .chev { transition: none; } }
 .prizes.tour-prizes { margin: 12px 0 8px; }
 .tour-prize-note { margin: 0; }
 .tour-prize-note span { white-space: nowrap; } /* a narrow phone breaks the line at «·», not inside a phrase */
@@ -183,6 +204,7 @@ input { font: inherit; }
 .tour-players-head h3 { margin: 0; }
 .tour-players .lb-sub { white-space: normal; }
 .tour-players .lb-sub i { margin-right: 6px; font-style: normal; white-space: nowrap; }
+.tour-players .lb-sub i.out { color: #c3bdb7; text-decoration: line-through; } /* below five of ours in its game: not counted */
 .tour-players .sc { flex: none; }
 @media (max-width: 359px) {
   .hero.fair.tour { padding: 12px 14px 14px; }
@@ -193,6 +215,9 @@ input { font: inherit; }
   .fair-score.my-games h3 { font-size: 18px; }
   .fair-score.my-games .fair-sum b { font-size: 22px; }
   .game-tile { width: 40px; height: 40px; border-radius: 12px; font-size: 22px; }
+  .tour-go { padding-inline: 10px; gap: 6px; font-size: 15px; }
+  .fair-cat.gi-rec { min-width: 56px; gap: 2px; padding-left: 4px; } /* «Прыжок на шкаф» keeps one line next to «860 ▾» */
+  .gi-rec .chev { width: 12px; }
 }
 
 /* constructor */
@@ -388,6 +413,7 @@ input { font: inherit; }
 .rewards span.coin { background: #fff3c4; color: #8a6100; }
 .rs-chat { margin: 6px 0 0; text-align: center; font-size: 15px; }
 .rs-chat .up { color: #1f9d63; font-weight: 800; white-space: nowrap; }
+.rs-chat .rs-gap { display: block; margin-top: 2px; color: #8a6100; font-size: 13px; font-weight: 800; } /* «ещё 41 — и 2-е» */
 .rs-left { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 6px 0 14px; color: #68677c; font-size: 13px; font-weight: 800; }
 .rs-btns { flex-wrap: wrap; }
 .rs-btns .btn { flex: 1 1 140px; padding-inline: 12px; white-space: nowrap; }
@@ -399,6 +425,8 @@ input { font: inherit; }
 /* the group's records under the buttons */
 .rs-records { margin: 16px 0 0; }
 .rs-records h4 { margin: 0 0 6px; text-align: center; font-size: 15px; font-weight: 900; }
+.rs-world h4 { color: inherit; }
+.rs-records h4 small { color: #8d8ea3; font-size: 12px; font-weight: 800; white-space: nowrap; } /* «за всё время» */
 .rec-new { margin: 0 0 6px; padding: 4px 10px; border-radius: 12px; background: linear-gradient(#fff6d6, #ffe39a); box-shadow: 0 3px 0 #efc04f; color: #8a6100; text-align: center; font-weight: 900; }
 .rec-lb li { gap: 8px; padding: 2px 10px; min-height: 32px; }
 .rec-lb .ava { width: 26px; height: 26px; font-size: 13px; }
@@ -750,6 +778,10 @@ body.museum-open { overflow: hidden; }
 .museum { position: fixed; inset: 0; z-index: 85; display: grid; place-items: center; overflow: hidden; background: #260e11; }
 .museum::before { content: ""; position: absolute; inset: -8%; background: center / cover var(--hall); filter: blur(36px) brightness(.36); }
 /* Full width on phones: the hall stretches sideways up to 0.62 (width/height); a narrower screen keeps 9:20 and the blur fills above and below. */
+/* the gallery as a tab (the owner, 1.01): the hall ends above the tab bar, and the bar stays on top of it */
+body.museum-tab .tabbar { z-index: 90; }
+.museum.museum--tab { bottom: calc(var(--tabbar) + env(safe-area-inset-bottom)); }
+.museum--tab .museum-fit { --h: min(calc(100vh - var(--tabbar) - env(safe-area-inset-bottom)), 222.2vw); --h: min(calc(100dvh - var(--tabbar) - env(safe-area-inset-bottom)), 222.2vw); }
 .museum-fit { --h: min(100vh, 222.2vw); --h: min(100dvh, 222.2vw); position: relative; height: var(--h); width: min(100vw, calc(var(--h) * .62)); overflow: hidden; box-shadow: 0 0 65px #170506aa; }
 /* «Всё время / Неделя» under the title: text 12 px or more, each half 90 px wide and 44+ px to tap (24–27 px of it seen); grows with the hall */
 .museum-seg { position: absolute; left: 50%; top: 15.55%; transform: translate(-50%, -50%); width: max(186px, 24cqh); height: max(24px, 3.5%); display: flex; gap: 2px; padding: 2px; border-radius: 99px;
@@ -763,3 +795,29 @@ body.museum-open { overflow: hidden; }
 .house-dot { display: inline-block; width: 9px; height: 9px; margin: 0 6px 1px 0; border-radius: 50%; background: #2ec27e; vertical-align: middle; animation: housepulse 1.4s ease-in-out infinite; }
 @keyframes housepulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(46, 194, 126, .7); opacity: 1; } 50% { box-shadow: 0 0 0 6px rgba(46, 194, 126, 0); opacity: .55; } }
 @media (prefers-reduced-motion: reduce) { .house-dot { animation: none; } }
+
+/* «🧪 Лаборатория»: new games only the author sees (public/lab.js) */
+.lab-card h3 { margin: 0; }
+.lab-card > p { margin: 6px 0 4px; font-size: 13px; }
+.lab-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 8px 2px; border-top: 1px dashed var(--line); text-align: left; }
+.lab-em { font-size: 26px; flex: none; }
+.lab-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.lab-t small { color: var(--muted); font-size: 12px; }
+.lab-best { flex: none; font-weight: 800; color: var(--primary-2); }
+.lab-score { display: flex; flex-direction: column; align-items: center; gap: 2px; margin: 6px 0 10px; }
+.lab-score b { font-size: 42px; line-height: 1.1; }
+
+/* «💡 Идея»: a screenshot, a photo and a voice with the words (the author gets them in the bot's chat) */
+.wish-tools { display: flex; gap: 8px; margin-top: 8px; }
+.wish-tool { flex: 1; min-height: 44px; font-size: 14px; padding: 8px 6px; display: flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; }
+.wish-tool.off { opacity: .45; pointer-events: none; }
+.wish-tool.rec { background: #ffe1e6; color: #c2185b; animation: wishRec 1s ease-in-out infinite; }
+@keyframes wishRec { 50% { box-shadow: 0 0 0 5px rgba(228, 87, 143, .18); } }
+@media (prefers-reduced-motion: reduce) { .wish-tool.rec { animation: none; } }
+.wish-att { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.wish-att:empty { display: none; }
+.wish-pic { position: relative; width: 64px; height: 64px; border-radius: 12px; overflow: hidden; background: var(--line); }
+.wish-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.wish-pic button, .wish-voice button[data-rm] { position: absolute; top: 2px; right: 2px; width: 24px; height: 24px; border-radius: 50%; background: rgba(0,0,0,.55); color: #fff; font-size: 12px; line-height: 24px; }
+.wish-voice { position: relative; display: flex; align-items: center; gap: 8px; height: 64px; padding: 0 34px 0 8px; border-radius: 12px; background: #f3ecff; font-weight: 700; }
+.wish-voice button[data-play] { width: 40px; height: 40px; border-radius: 50%; background: var(--primary); color: #fff; font-size: 16px; }

@@ -1,10 +1,10 @@
 import { petSVG } from './pet.js';
 import { catSVG, poseFor, emotionFor } from './cat-live.js';
-import { runGame, STAT_LABEL, leftTime, tourStatus, rewardsLine, playerRows, resultSheet, bragText, leagueTabs, leaguePrizes, gameItem, faceCache, fillAvatars, fairStatus, fairPrizes, catGames } from './games.js';
+import { runGame, STAT_LABEL, leftTime, tourStatus, rewardsLine, playerRows, resultSheet, bragText, leagueTabs, leaguePrizes, gameItem, faceCache, fillAvatars, fairStatus, fairPrizes, catGames, wholeGames, tourGo } from './games.js';
 import { createClicker, clickHud, clickRow } from './clicker.js';
 import { catSfx, sound } from './sfx.js';
 import {
-  LOOK, LOOK_LABELS, randomLook, randomName, randomGender, g, MOVE, ITEMS, SHOP_TABS, RARITY, WANTS, LIMITS, STAGES, HABITS, habitName, GAMES, GROW_DAYS, breedInfo, FAIR_CATEGORIES, FAIR_WEIGHTS, fairCategoryName, plural, itemEffects, CLICK_REWARD_COINS,
+  LOOK, LOOK_LABELS, randomLook, randomName, randomGender, g, MOVE, ITEMS, SHOP_TABS, RARITY, WANTS, LIMITS, STAGES, HABITS, habitName, GAMES, PLAY_GAMES, GROW_DAYS, breedInfo, FAIR_CATEGORIES, FAIR_WEIGHTS, fairCategoryName, plural, itemEffects, CLICK_REWARD_COINS,
   homeRow, warmRule, WAIT_GAMES, purrRule,
 } from './shared.js';
 import { V3_TOYS } from './wardrobe-v2/toys.js';
@@ -126,6 +126,35 @@ async function shareCard(kind, extra, text, link) {
   share(text, link);
 }
 
+// Telegram opens its chat picker (shareMessage) only right after a tap, and the card behind it (the twitching box) takes the server a
+// while to draw: 14 s on a first «💌 Позвать половинку» (the owner, 1.01: «не нажимается»). So the card is made while its button is
+// on screen (render → prepareShares), and a tap shares it at once; not ready yet, the tap opens Telegram's picker with the link.
+const PREP_TTL = 20 * 60e3; // the picture behind the card waits on the server for an hour (keepPic)
+const prepared = new Map(); // `${route} ${chat}` -> { id, at } or { wait } while the server draws
+function prepareShare(route) {
+  if (!tg?.shareMessage || !tg.isVersionAtLeast?.('8.0')) return;
+  const key = `${route} ${S.chat}`, have = prepared.get(key);
+  if (have && (have.wait || Date.now() - have.at < PREP_TTL)) return;
+  const wait = api(route, { chat: S.chat })
+    .then((r) => { if (r?.id) prepared.set(key, { id: r.id, at: Date.now() }); else prepared.delete(key); })
+    .catch(() => prepared.delete(key));
+  prepared.set(key, { wait });
+}
+/** The card made for this home, used once: the next tap gets a fresh one. */
+function takePrepared(route) {
+  const key = `${route} ${S.chat}`, have = prepared.get(key);
+  if (!have?.id) return null;
+  prepared.delete(key);
+  if (Date.now() - have.at >= PREP_TTL) return null;
+  prepareShare(route);
+  return have.id;
+}
+/** The box's call buttons on screen get their card ready. */
+function prepareShares() {
+  if ($app.querySelector('[data-a=sharePair]')) prepareShare('/api/pair/share');
+  if ($app.querySelector('[data-a=shareEgg]')) prepareShare('/api/box/share');
+}
+
 // A still picture of a cat outside its room. The box with a kitten is still drawn by pet.js.
 let pics = 0;
 function catPic(pet, { size = 200, ...opts } = {}) {
@@ -153,9 +182,12 @@ function poke() {
 }
 
 let clearWardrobePreview;
+let onSheetClose; // what a sheet leaves running stops with it (the microphone of «💡 Идея»)
 function openSheet(html, bind) {
   clearWardrobePreview?.();
   clearWardrobePreview = undefined;
+  onSheetClose?.();
+  onSheetClose = undefined;
   const sheet = document.getElementById('sheet');
   sheet.querySelector('.sheet-body').classList.remove('tall');
   sheet.querySelector('.sheet-body').innerHTML = g(S.state?.pet?.gender, html);
@@ -166,10 +198,56 @@ function openSheet(html, bind) {
 function closeSheet() {
   clearWardrobePreview?.();
   clearWardrobePreview = undefined;
+  onSheetClose?.();
+  onSheetClose = undefined;
   document.getElementById('sheet').classList.add('hidden');
 }
 
 const petData = (p) => ({ ...p, sleeping: p.sleeping, want: p.want?.kind || null });
+
+const fmtSec = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+/** A screenshot or a photo for a wish: at most 1600 px on its long side, a JPEG of a few hundred KB (src/wishes.js takes 2.5 MB). */
+async function shrinkPicture(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const im = new Image();
+    im.src = url;
+    await im.decode();
+    const k = Math.min(1, 1600 / Math.max(im.naturalWidth, im.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+    c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+    for (const q of [0.82, 0.7, 0.55]) { const d = c.toDataURL('image/jpeg', q); if (d.length < 3.2e6) return d; }
+    throw new Error('Картинка слишком большая');
+  } catch (e) { throw new Error(e.message === 'Картинка слишком большая' ? e.message : 'Не получилось открыть картинку'); }
+  finally { URL.revokeObjectURL(url); }
+}
+/** A voice of a minute at most for a wish, recorded in the app: the recorder, or null where the app gives no microphone (then
+ *  the chat with the bot). done({ data, sec, url }) once stopped, null for a slip of a second; tick(seconds) while it records. */
+async function startVoice(done, tick) {
+  const type = ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/ogg;codecs=opus', 'audio/webm;codecs=opus', 'audio/webm'].find((t) => window.MediaRecorder?.isTypeSupported?.(t));
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { return null; }
+  let rec;
+  try { rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined); } catch { stream.getTracks().forEach((t) => t.stop()); return null; }
+  const chunks = [], t0 = Date.now();
+  const iv = setInterval(() => { const s = Math.floor((Date.now() - t0) / 1000); tick(s); if (s >= 60 && rec.state === 'recording') rec.stop(); }, 250);
+  rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+  rec.onstop = () => {
+    clearInterval(iv);
+    stream.getTracks().forEach((t) => t.stop());
+    const blob = new Blob(chunks, { type: (rec.mimeType || type || 'audio/webm').split(';')[0] });
+    const sec = Math.max(1, Math.round((Date.now() - t0) / 1000));
+    if (blob.size < 800) return done(null);
+    const r = new FileReader();
+    r.onload = () => done({ data: r.result, sec, url: URL.createObjectURL(blob) });
+    r.onerror = () => done(null);
+    r.readAsDataURL(blob);
+  };
+  rec.start(250);
+  tick(0);
+  return rec;
+}
 const needColor = (v) => (v > 60 ? 'var(--green)' : v > 30 ? 'var(--yellow)' : 'var(--red)');
 
 // ------------------------------------------------------------------ boot
@@ -212,6 +290,8 @@ async function boot() {
 /** The cat of S.chat on the screen. `early`: its state asked for at start together with /api/me, null if that failed. */
 async function loadState(early) {
   S.state = (await early) || await api(`/api/state?chat=${S.chat}`);
+  // a group that became a supergroup answers under its new id (an old button in the chat named the old one): the home is that one
+  if (S.state.chat?.id && S.state.chat.id !== S.chat) S.chat = S.state.chat.id;
   S.shut.delete(S.chat);
   localStorage.setItem('chat', S.chat);
   localStorage.setItem('chatBy', S.me.user.id); // the next start asks for this home early only for the same person
@@ -341,10 +421,37 @@ function render(reaction, playedItem) {
   }
   fitTopbar();
   bind();
+  prepareShares();
   clicker.sync();
   maybeGift();
+  syncMuseum();
   // faces as they are seen: who holds each game's record (before «👑 Аня 1240») and the opened game's five; a closed one waits
   if (S.tab === 'games' && S.tour) for (const el of $app.querySelectorAll('.game-crown, .game-item.open .game-panel')) fillAvatars(el, faceOf);
+}
+
+/** Under the gallery's hall (it covers the screen above the tab bar); seen only if the hall could not open. */
+function galleryTab() {
+  return `<div class="card gallery-wait"><p class="muted">🖼️ Галерея {котика|кошечки} не открылась</p><button class="btn block" data-a="gallery">Открыть ещё раз</button></div>`;
+}
+
+/** The gallery is a tab (the owner, 1.01): its hall (public/gallery.js) opens with the tab over the screen, the tab bar stays
+ *  on top; another tab or another home closes it, and its own «back» (Telegram's button) returns to the tab before. */
+let museum = null, beforeGallery = 'pet';
+function syncMuseum() {
+  const want = !!S.chat && S.tab === 'gallery' && S.state?.pet?.status === 'alive';
+  if (museum && (!want || museum.chat !== S.chat)) { const m = museum; museum = null; m.close(); }
+  if (want && !museum) openMuseum();
+}
+function openMuseum() {
+  const m = museum = { chat: S.chat, close: () => {} };
+  lazy('./gallery.js').then(({ openGallery }) => {
+    if (museum !== m) return; // the tab was left while the hall loaded
+    return openGallery({
+      api, chat: S.chat, me: S.me.user.id, pair: S.state.chat?.kind === 'pair', pet: petData(S.state.pet), toast, haptic, share, homeLink: S.state.homeLink, tg,
+      tab: true, handle: m,
+      onClose: () => { if (museum !== m) return; museum = null; if (S.tab === 'gallery') { S.tab = beforeGallery; render(); } },
+    });
+  }).catch((e) => { if (museum === m) museum = null; toast(e.message); });
 }
 
 /** A box from the author waits in this home (state.gift, src/gifts.js): the overlay of public/gift.js, once per visit.
@@ -572,8 +679,9 @@ function eggScreen() {
 }
 
 function mainScreen() {
-  const body = { pet: petTab, games: gamesTab, fair: fairTab, shop: shopTab }[S.tab]();
-  const tabs = [['pet', '🐈', '{Кот|Кошка}'], ['games', '🎮', 'Игры'], ['fair', '🏆', 'Выставка'], ['shop', '🛍️', 'Магазин']];
+  const body = { pet: petTab, games: gamesTab, gallery: galleryTab, fair: fairTab, shop: shopTab }[S.tab]();
+  // the gallery is a main tab too (the owner, 1.01: «перенесём в середину между играми и выставкой»)
+  const tabs = [['pet', '🐈', '{Кот|Кошка}'], ['games', '🎮', 'Игры'], ['gallery', '🖼️', 'Галерея'], ['fair', '🏆', 'Выставка'], ['shop', '🛍️', 'Магазин']];
   return `<div class="screen${S.tab === 'pet' ? ' live-screen' : ''}">
     <div class="topbar">${backBtn(S.state.me?.canNameHouse && !S.state.chat?.house ? '<i class="house-dot" title="Можно назвать дом"></i>' : '')}<div class="row" style="gap:6px;align-items:center">${freqChip()}<button class="wish-btn" data-a="wish" aria-label="Идея">💡<span class="wish-word"> Идея</span></button><button class="sound-btn" data-a="toggleSound" title="Звук">${sound.on ? '🔊' : '🔇'}</button><div class="coins">🪙 ${S.state.pet.coins}</div></div></div>
     ${body}
@@ -602,13 +710,15 @@ function freqToday({ sent, limit }, name) {
 }
 
 const itemEm = (id) => ITEMS[id]?.emoji || '🎁';
+// a wardrobe thing comes named by the server (game.state: «👓 Кругозор»), an old shop thing shows its emoji
+const thing = (d, f) => (f?.label ? `<span class="thing">${esc(f.label)}</span>` : itemEm(d));
 const FEED_TEXT = {
-  create: () => 'нашёл(ла) бездомного котёнка 🐾', warm: () => 'приласкал(а) котёнка 🤲', play: (d) => `поиграл(а) ${itemEm(d)}`,
+  create: () => 'нашёл(ла) бездомного котёнка 🐾', warm: () => 'приласкал(а) котёнка 🤲', play: (d, f) => `поиграл(а) ${thing(d, f)}`,
   pet: () => 'погладил(а) 🤲', litter: () => 'убрал(а) лоток 🧹', heal: () => 'дал(а) лекарство 💊',
   feed: (d) => `покормил(а) ${itemEm(d)}`,
   game: (d) => { const [g, s] = (d || '').split(':'); return `${GAMES[g]?.emoji || '🎮'} набрал(а) ${s}`; },
-  buy: (d) => `купил(а) ${itemEm(d)}`,
-  stars: (d) => `подарил(а) ⭐ ${itemEm(d)}`,
+  buy: (d, f) => `купил(а) ${thing(d, f)}`,
+  stars: (d, f) => `подарил(а) ⭐ ${thing(d, f)}`,
   gift: () => 'открыл(а) новогодний подарок 🎁',
   want: (d) => `откликнулся(ась) на «мяу» ${WANTS[d]?.emoji || ''}`,
   // a new tapping level: who reached it, or nobody for the gift of 29.12 (the old level's rewards)
@@ -663,7 +773,7 @@ function gameWant(pet) {
 
 /** Sickness and sleep stand by the «мяу»: what the cat needs right now is on top. */
 function statusBanners(pet, lim) {
-  const heal = pet.health < 70 ? `<div class="heal-banner"><span>${pet.health < 35 ? '🤒 {Кот болеет|Кошка болеет}!' : '🤧 {Коту|Кошке} нездоровится.'} Нужны лекарства от разных людей</span><button class="btn small" data-a="act" data-v="heal" ${lim.heal ? '' : 'disabled'}>💊 ${lim.heal}/${LIMITS.heal}</button></div>` : '';
+  const heal = pet.health < 70 ? `<div class="heal-banner"><span>${pet.health < 35 ? '🤒 {Кот болеет|Кошка болеет}!' : '🤧 {Коту|Кошке} нездоровится.'} Нужны лекарства от разных людей</span><button class="btn small" data-a="act" data-v="heal" ${lim.heal ? '' : 'disabled'} aria-label="Дать лекарство: у тебя ещё ${lim.heal} из ${LIMITS.heal} сегодня">${lim.heal ? '💊 Лечить' : '✓ Ты дал(а)'}</button></div>` : '';
   const sleep = pet.sleeping ? `<div class="sleep-banner"><span class="sb-em">😴</span><div><b>Спит ещё ${fmtLeft(pet.sleep_until - Date.now())}</b><div>{Спящего|Спящую} не кормят и не зовут играть. Погладить можно — но может проснуться 😾</div></div></div>` : '';
   return heal + sleep;
 }
@@ -702,6 +812,10 @@ function historyCard() {
     <button class="btn secondary block" style="margin-top:8px" data-a="moveCat">🧳 Отнести в другую группу</button></div>`;
 }
 
+// the line under the rings until one is opened: they became buttons on 1.01 (handlers.need)
+const NEED_TIP = 'needTip';
+const needTip = () => { try { return !localStorage.getItem(NEED_TIP); } catch { return false; } };
+
 /** The cat's tab: the room, then what she needs now, what I can do (care, the mini-games), what comes next, who is around. Who
  *  she is (breed, traits, medals, strength, who she loves) is in her card behind the name plate, not repeated here (idea 16). */
 function petTab() {
@@ -737,11 +851,12 @@ function petTab() {
   <div class="card need-rings">
     ${[['hunger', '🍗', 'Сытость'], ['mood', '😸', 'Настроение'], ['clean', '🚽', 'Лоток'], ['energy', '⚡', 'Энергия'], ['health', '❤️', 'Здоровье']].map(([k, em, l]) => {
       const v = Math.round(pet[k]);
-      return `<div class="need-ring"><span class="ring" style="--fill:${v / 100}turn;--c:${needColor(v)}" aria-hidden="true">${em}</span><b>${v}</b><span class="nl">${l}</span></div>`;
+      // a tap opens how to raise it (handlers.need)
+      return `<button class="need-ring" data-a="need" data-v="${k}" aria-haspopup="dialog" aria-label="${l}: ${v} из 100. Как поднять?"><span class="ring" style="--fill:${v / 100}turn;--c:${needColor(v)}" aria-hidden="true">${em}</span><b>${v}</b><span class="nl">${l}</span></button>`;
     }).join('')}
+    ${needTip() ? '<p class="need-tip">👆 Нажми на кружок — подскажу, как поднять</p>' : ''}
   </div>
   ${catGames(lim.games, purrRule(inPair()), { days: age.days })}
-  <button class="btn block" style="margin-bottom:12px" data-a="gallery">🖼️ Галерея {котика|кошечки}</button>
   ${pairInviteCard()}
   <div class="card grow-card">
     <div class="grow-row"><span class="grow-day">📅 День роста через ${fmtLeft(age.nextGrowAt - Date.now())}</span>${pet.offended ? '<span class="badge">😾 обидел{ся|ась}</span>' : ''}${pet.boosts.feast ? '<span class="badge">🎉 праздник</span>' : ''}</div>
@@ -749,7 +864,7 @@ function petTab() {
   </div>
   ${habitsCard(pet)}
   <div class="card"><h3>${homeWords().feed}</h3>
-    <ul class="feed">${feedRows.length ? feedRows.map((f) => `<li><span>${f.kind === 'rename' ? '✏️ ' : ''}${f.kind === 'level' && !f.name ? '' : `<b>${esc(f.name || 'Кто-то')}</b> `}${FEED_TEXT[f.kind]?.(f.detail) || f.kind}</span><span class="when">${ago(f.created_at)}</span></li>`).join('') : '<li class="muted">Пока пусто</li>'}</ul>
+    <ul class="feed">${feedRows.length ? feedRows.map((f) => `<li><span>${f.kind === 'rename' ? '✏️ ' : ''}${f.kind === 'level' && !f.name ? '' : `<b>${esc(f.name || 'Кто-то')}</b> `}${FEED_TEXT[f.kind]?.(f.detail, f) || f.kind}</span><span class="when">${ago(f.created_at)}</span></li>`).join('') : '<li class="muted">Пока пусто</li>'}</ul>
     ${feed.length > feedRows.length ? `<button class="link more" data-a="feedAll">Ещё ${feed.length - feedRows.length} ›</button>` : ''}
   </div>
   ${historyCard()}
@@ -758,13 +873,15 @@ function petTab() {
 
 // «Игры» in the form of «Выставка»: the tournament card with the cat's face, records in one card (a row per game, like the
 // show's categories), games for later in one strip (like the shop), the top with its prizes, the chat's players.
+// Idea 26: a row plays in one tap; «· всё в зачёт» where my points go to the chat whole, and the card's button to the best of them.
 function gamesTab() {
   const t = S.tour;
   if (!t) { loadTour(); return `<div class="card center muted">Загрузка турнира...</div>`; }
   const pet = S.state.pet, days = pet.age.days;
-  const open = Object.entries(GAMES).filter(([, x]) => days >= x.day);
-  const later = Object.entries(GAMES).filter(([, x]) => days < x.day);
+  const open = Object.entries(PLAY_GAMES).filter(([, x]) => days >= x.day);
+  const later = Object.entries(PLAY_GAMES).filter(([, x]) => days < x.day);
   const mine = open.reduce((a, [k]) => a + (t.myBest[k] || 0), 0);
+  const whole = wholeGames(t, open.map(([k]) => k));
   // two leagues: groups and pairs «на двоих»; the own one is open at first, the toggle shows the other
   const own = t.league || 'groups', shown = ['groups', 'pairs'].includes(S.league) ? S.league : own;
   const lg = t.leagues?.[shown] || { top: t.top, total: t.totalChats };
@@ -773,28 +890,72 @@ function gamesTab() {
     <div class="row between"><h2>Турнир недели</h2><span class="fair-live tour-left">⏳ ${leftTime(t.endsAt - Date.now())}</span></div>
     <div class="fair-now"><div class="fair-pic">${catFace(pet)}</div><div>${tourStatus(t)}</div></div>
     ${t.overtaken ? `<div class="tour-over">😾 Вас обогнали: впереди ${esc(t.overtaken.by)} · было ${t.overtaken.from}-е</div>` : ''}
+    ${tourGo(t, whole)}
   </div>
   ${gameWant(pet)}
   <div class="card fair-score my-games">
-    <div class="row between"><h3>🏅 Мои рекорды</h3><div class="fair-sum"><b>${mine}</b></div></div>
+    <div class="row between"><h3>🏅 Мои рекорды</h3><div class="fair-sum mg-sum"><b>${mine}</b><small>за неделю</small></div></div>
     <div class="games-bonus">${rewardsLine(S.state.me.limits.games, inPair())}</div>
-    ${open.map(([k]) => gameItem(k, { rec: t.records?.[k], best: t.myBest[k] || 0, open: S.gameOpen === k, pairs: own === 'pairs' })).join('')}
+    ${open.map(([k]) => gameItem(k, { rec: t.records?.[k], world: t.world?.[k], best: t.myBest[k] || 0, open: S.gameOpen === k, pairs: own === 'pairs', whole: whole.includes(k) })).join('')}
   </div>
   ${later.length ? `<div class="card shop-later"><b>🌱 Подрастёт — откроется</b><div>${later.map(([k, x]) => `<button data-a="soonGame" data-v="${k}"><span>${x.emoji}</span>${x.day - days} дн</button>`).join('')}</div></div>` : ''}
+  ${labCard()}
   <div class="card"><h3>🌍 Топ кошек недели</h3>${leagueTabs(shown)}
-    <ul class="lb lb-cats">${lg.top.length ? lg.top.map(topRow).join('') : `<li class="muted">${shown === own ? 'Никто ещё не играл — станьте первыми!' : 'Пока никто не играл'}</li>`}</ul>
+    <ul class="lb lb-cats">${lg.top.length ? lg.top.map((r) => topRow(r, shown === 'pairs')).join('') : `<li class="muted">${shown === own ? 'Никто ещё не играл — станьте первыми!' : 'Пока никто не играл'}</li>`}</ul>
     ${leaguePrizes(shown, lg.total)}</div>
   <div class="card tour-players"><div class="tour-players-head"><h3>👥 Наши игроки</h3><span class="muted">${own === 'pairs' ? 'в зачёт рекорды обоих' : 'в зачёт 5 лучших в каждой игре'}</span></div>
     <ul class="lb">${playerRows(t.players, S.me.user.id)}</ul></div>
   ${t.lastWeek ? `<p class="muted center">Прошлая неделя: ${t.lastWeek.rank}-е место · ${t.lastWeek.score} ${pointsWord(t.lastWeek.score)}</p>` : ''}`;
 }
 
-/** One row of the weekly top: the cat plays for its chat; only my own chat shows its title. */
-function topRow(r) {
+/** «🧪 Лаборатория» (public/lab.js): new games only the author sees, played with no rewards before they open to players. Their
+ *  names load once the card is first shown; the best of each stays in this browser. */
+let labGames = null, labDefs = {}; // public/lab.js: loaded for the author only, players never fetch it
+function labCard() {
+  if (!S.me?.admin) return '';
+  if (!labGames) {
+    labGames = [];
+    lazy('./lab.js').then(({ LAB_GAMES }) => Promise.all(LAB_GAMES.map((x) => x.load().then((m) => { labDefs[x.id] = m.def; }).catch(() => {})))
+      .then(() => { labGames = LAB_GAMES; if (S.tab === 'games') render(); })).catch(() => {});
+  }
+  if (!labGames.length) return '';
+  const rows = labGames.map((x) => {
+    const d = labDefs[x.id], best = Number(localStorage.getItem(`lab-best:${x.id}`)) || 0;
+    return `<button class="lab-row" data-a="lab" data-v="${x.id}"><span class="lab-em">${d?.emoji || '🧪'}</span><span class="lab-t"><b>${esc(d?.name || x.id)}</b><small>${esc(d?.desc || 'загружается…')}</small></span><span class="lab-best">${best ? `🏅 ${best}` : '▶'}</span></button>`;
+  }).join('');
+  return `<div class="card lab-card"><div class="row between"><h3>🧪 Лаборатория</h3><span class="muted">видно только вам</span></div>
+    <p class="muted">Новые игры до выкладки: без наград и рекордов. Играйте и пишите, что доработать.</p>${rows}</div>`;
+}
+async function startLab(id) {
+  const entry = labGames?.find((x) => x.id === id);
+  if (!entry || S.busy || document.querySelector('.game-overlay')) return;
+  let mod;
+  try { mod = await entry.load(); } catch (e) { toast(e.message); return; }
+  runGame(id, {
+    lab: { def: mod.def, sfx: mod.sfx || [], play: mod.play },
+    color: S.state.pet.look.fur,
+    pet: S.state.pet,
+    onEnd: (score) => {
+      if (score === null) return;
+      const key = `lab-best:${id}`, was = Number(localStorage.getItem(key)) || 0;
+      if (score > was) localStorage.setItem(key, String(score));
+      const note = score > was ? (was ? `новый лучший · был ${was}` : 'первая партия') : `лучший ${was}`;
+      openSheet(`<h3>🧪 ${mod.def.emoji || ''} ${esc(mod.def.name)}</h3><div class="lab-score"><b>${score}</b><span class="muted">${note}</span></div>
+        <p class="muted center">Игроки эту игру пока не видят, очки никуда не идут.</p><button class="btn block" data-x="again">▶ Ещё раз</button>`, (el) => {
+        el.querySelector('[data-x=again]').onclick = () => { closeSheet(); startLab(id); };
+      });
+      if (S.tab === 'games') render();
+    },
+  });
+}
+
+/** One row of the weekly top: the cat plays for its chat; only my own chat shows its title. A group's row says how many
+ *  played; a pair's does not: «👥2» on every row says nothing (idea 26). */
+function topRow(r, pairs = false) {
   const [name, tag] = r.cat.split(' · ');
   const pic = r.pet ? catPic({ ...r.pet, mood: 80, sleeping: false }, { size: 30, animate: false }) : '🐾';
   return `<li class="${r.chat_id === S.chat ? 'me' : ''}"><span class="pos">${['🥇', '🥈', '🥉'][r.rank - 1] || r.rank}</span><span class="lb-pic">${pic}</span>`
-    + `<span class="name">${esc(name)}${tag || r.house || r.title ? `<span class="lb-sub">${esc([tag, r.house ? `из дома «${r.house}»` : r.title].filter(Boolean).join(' · '))}</span>` : ''}</span><span class="muted">👥${r.players}</span><span class="sc">${r.score}</span></li>`;
+    + `<span class="name">${esc(name)}${tag || r.house || r.title ? `<span class="lb-sub">${esc([tag, r.house ? `из дома «${r.house}»` : r.title].filter(Boolean).join(' · '))}</span>` : ''}</span>${pairs ? '' : `<span class="muted">👥${r.players}</span>`}<span class="sc">${r.score}</span></li>`;
 }
 
 const MEDAL_ICON = { cup: '🏆', week2: '🥈', week3: '🥉', gold: '🥇', silver: '🥈', bronze: '🥉', beauty: '✨', fitness: '🐾', joy: '😸', friendship: '💞', people: '❤️' };
@@ -967,7 +1128,18 @@ function buyButton(pet, id, it, owned) {
 }
 
 // ------------------------------------------------------------------ data loaders
-async function loadTour() { try { S.tour = await api(`/api/tournament?chat=${S.chat}`); if (S.tab === 'games') render(); } catch (e) { toast(e.message); } }
+// «Игры» keep the tournament they showed while a fresh one comes (idea 27): no «Загрузка турнира...» on every visit, and after a game
+// the page does not shrink and jump to the top. One request at a time; an answer for a chat left meanwhile is dropped.
+let tourLoading = null; // { chat, p }
+function loadTour() {
+  const chat = S.chat;
+  if (tourLoading?.chat === chat) return tourLoading.p;
+  const p = api(`/api/tournament?chat=${chat}`)
+    .then((t) => { if (S.chat !== chat) return; S.tour = t; if (S.tab === 'games') render(); }, (e) => toast(e.message))
+    .finally(() => { if (tourLoading?.p === p) tourLoading = null; });
+  tourLoading = { chat, p };
+  return p;
+}
 /** Faces in the records (the gallery's own photo or Telegram's, /api/avatar): the list, the countdown and the result share them,
  *  one request per person; the list asks first, so the countdown has them at once. */
 const faceOf = faceCache((userId) => api(`/api/avatar?chat=${S.chat}&user=${userId}`).then((r) => r.src));
@@ -1101,7 +1273,7 @@ const handlers = {
     if (!S.me.bot) return toast('Бот не запущен');
     tg?.openTelegramLink ? tg.openTelegramLink(url) : window.open(url);
   },
-  tab: (v) => { S.tab = v; haptic(); if (v === 'games') { S.tour = null; S.league = null; } if (v === 'fair') { S.fair = null; S.pair = null; S.fairLeague = null; } render(); window.scrollTo(0, 0); },
+  tab: (v) => { if (v === 'gallery' && S.tab !== 'gallery') beforeGallery = S.tab; S.tab = v; haptic(); if (v === 'games') { S.league = null; if (S.tour) loadTour(); } if (v === 'fair') { S.fair = null; S.pair = null; S.fairLeague = null; } render(); window.scrollTo(0, 0); },
   // the weekly top: «👥 Группы · 💞 Пары» (S.pair is the show's vote, not this)
   league: (v) => { if (v === S.league || !['groups', 'pairs'].includes(v)) return; S.league = v; haptic(); render(); },
   upgrades: () => { haptic(); clicker.sheet(); },
@@ -1119,7 +1291,7 @@ const handlers = {
     const [view, card] = await Promise.all([lazy('./cat-card.js'), api(`/api/pet/card?chat=${S.chat}`)]);
     if (S.tab === 'pet' && S.state?.pet?.status === 'alive') showCard(view, card);
   }),
-  gallery: () => { haptic(); lazy('./gallery.js').then(({ openGallery }) => openGallery({ api, chat: S.chat, me: S.me.user.id, pair: S.state.chat?.kind === 'pair', pet: petData(S.state.pet), toast, haptic, share, homeLink: S.state.homeLink, tg })).catch((e) => toast(e.message)); },
+  gallery: () => handlers.tab('gallery'), // a tab now; the button under it opens the hall again if it failed
   // Tapping earns purrs (clicker.js), never coins or needs.
   poke: (_v, _el, event) => {
     const now = Date.now(), pet = S.state.pet;
@@ -1155,19 +1327,17 @@ const handlers = {
     }
     hapticN('success'); toast('💞 Теперь у вас общий котёнок!');
   }),
-  sharePair: async () => {
-    // the invite rides with every state; one that came without it (an older server) asks once more
-    if (!S.state.inviteLink && tg) S.state = await api(`/api/state?chat=${S.chat}`).catch(() => S.state);
-    // Telegram 8.0+: the chat picker sends a card with a button that opens the game right in the private chat
-    if (tg?.shareMessage && tg.isVersionAtLeast?.('8.0') && S.state.inviteLink) {
-      try {
-        const { id } = await api('/api/pair/share', { chat: S.chat });
-        return tg.shareMessage(id, (sent) => { if (sent) { hapticN('success'); toast('💌 Приглашение отправлено'); } });
-      } catch (e) { console.warn('shareMessage failed, falling back', e); }
-    }
+  sharePair: () => {
+    // Telegram 8.0+: the card made while the button was on screen (prepareShare), its button opens the game in the private chat
+    const id = takePrepared('/api/pair/share');
+    if (id) return tg.shareMessage(id, (sent) => { if (sent) { hapticN('success'); toast('💌 Приглашение отправлено'); } });
     const link = pairLink();
-    if (!link) { toast('Ссылка появится, когда бот запущен'); return; }
-    // older apps, or the card failed: Telegram's own chat picker with the invite link
+    if (!link) {
+      // the invite rides with every state; one that came without it (an older server) asks once more, for the next tap
+      if (tg) api(`/api/state?chat=${S.chat}`).then((st) => { S.state = st; render(); }).catch(() => {});
+      toast('Ссылка появится, когда бот запущен'); return;
+    }
+    // older apps, or the card is not ready yet: Telegram's own chat picker with the invite link, at once
     const url = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent('💞 Давай вместе растить котёнка? Он будет мяукать нам обоим 🐾')}`;
     if (tg?.openTelegramLink) tg.openTelegramLink(url); else window.open(url, '_blank');
   },
@@ -1227,18 +1397,50 @@ const handlers = {
       el.querySelector('[data-x=ok]').onclick = () => guarded(async () => { S.state = await api('/api/restyle', { chat: S.chat, name: inp.value }); closeSheet(); render(); toast(`Теперь {его|её} зовут ${S.state.pet.name} 💕`); });
     });
   },
+  // a wish: words, up to 3 screenshots or photos and a voice of a minute (the owner, 1.01); the author gets them in the bot's chat
   wish: () => {
     haptic();
-    openSheet(`<h3>💡 Чего не хватает игре?</h3><textarea class="name-input wish-input" id="wish" rows="3" maxlength="1000" placeholder="Например: хочу лежанку у окна"></textarea>
+    const att = S.wishAtt ||= { photos: [], voice: null }; // like the words, what is attached waits if the sheet closes
+    openSheet(`<h3>💡 Чего не хватает игре?</h3><textarea class="name-input wish-input" id="wish" rows="3" maxlength="1000" placeholder="Идея или что сломалось: например, хочу лежанку у окна"></textarea>
+      <div class="wish-att"></div>
+      <div class="wish-tools"><label class="btn secondary wish-tool">📷 Скриншот<input type="file" accept="image/*" multiple hidden></label><button class="btn secondary wish-tool" data-x="voice">🎤 Голосом</button></div>
       <button class="btn block" style="margin-top:12px" data-x="ok">Отправить</button>
       <p class="muted center" style="margin:10px 0 0">Прочтёт автор игры, твоего имени он не увидит.<br>Стереть свои пожелания: /feedback delete боту</p>`, (el) => {
-      const inp = el.querySelector('#wish');
+      const inp = el.querySelector('#wish'), box = el.querySelector('.wish-att'), pick = el.querySelector('input[type=file]'), mic = el.querySelector('[data-x=voice]');
       inp.value = S.wish || ''; // a tap past the sheet must not lose the words
       inp.oninput = () => { S.wish = inp.value; };
-      setTimeout(() => inp.focus(), 50);
+      const draw = () => {
+        box.innerHTML = att.photos.map((p, i) => `<span class="wish-pic"><img src="${p}" alt=""><button data-rm="${i}" aria-label="Убрать">✕</button></span>`).join('')
+          + (att.voice ? `<span class="wish-voice"><button data-play aria-label="Послушать">▶</button>🎤 ${fmtSec(att.voice.sec)}<button data-rm="v" aria-label="Убрать">✕</button></span>` : '');
+        box.querySelectorAll('[data-rm]').forEach((b) => { b.onclick = () => { if (b.dataset.rm === 'v') att.voice = null; else att.photos.splice(Number(b.dataset.rm), 1); draw(); }; });
+        const play = box.querySelector('[data-play]');
+        if (play) play.onclick = () => new Audio(att.voice.url).play().catch(() => {});
+        pick.closest('label').classList.toggle('off', att.photos.length >= 3);
+      };
+      draw();
+      pick.onchange = () => guarded(async () => {
+        const files = [...pick.files].slice(0, 3 - att.photos.length);
+        pick.value = '';
+        for (const f of files) att.photos.push(await shrinkPicture(f));
+        draw();
+      });
+      let rec = null;
+      onSheetClose = () => rec?.stop(); // the microphone never stays on behind a closed sheet
+      mic.onclick = async () => {
+        if (rec) { rec.stop(); return; }
+        rec = await startVoice((voice) => { rec = null; mic.classList.remove('rec'); mic.textContent = '🎤 Голосом'; if (voice) { att.voice = voice; draw(); } },
+          (sec) => { mic.textContent = `⏹ Стоп · ${fmtSec(sec)}`; });
+        if (rec) { haptic(); mic.classList.add('rec'); }
+        else { // the app gives no microphone here: Telegram's own voice message, in the chat with the bot
+          toast('🎤 Запиши голосовое в чате с ботом — передам автору');
+          const link = S.me?.bot && `https://t.me/${S.me.bot}?start=wish`;
+          if (link) { try { tg?.openTelegramLink ? tg.openTelegramLink(link) : window.open(link, '_blank'); } catch {} }
+        }
+      };
       el.querySelector('[data-x=ok]').onclick = () => guarded(async () => {
-        await api('/api/wish', { chat: S.chat, text: inp.value });
-        S.wish = ''; closeSheet(); hapticN('success'); toast('😻 Мрр, запомнил{|а}!');
+        if (rec) { toast('Сначала останови запись ⏹'); return; }
+        await api('/api/wish', { chat: S.chat, text: inp.value, photos: att.photos, voice: att.voice?.data });
+        S.wish = ''; S.wishAtt = null; closeSheet(); hapticN('success'); toast('😻 Мрр, запомнил{|а}!');
       });
     });
   },
@@ -1303,16 +1505,11 @@ const handlers = {
     r.hatched ? catSfx.hatch() : catSfx.warm();
     toast(r.hatched ? homeWords().adopted : `🤲 Мрр! ${r.warmers}/${r.need}`);
   }),
-  // Telegram 8.0+: the box that twitches with one line and a button; older apps get the text with the link
-  shareEgg: async () => {
+  // Telegram 8.0+: the box that twitches with one line and a button, made while it was on screen (prepareShare); else the text with the link
+  shareEgg: () => {
     const pair = S.state.chat?.kind === 'pair', name = S.state.pet.name;
-    if (tg?.shareMessage && tg.isVersionAtLeast?.('8.0')) {
-      try {
-        const r = await api('/api/box/share', { chat: S.chat });
-        if (r.dev) { toast('(тест) Коробка готова, бот без токена её не отправил'); return; }
-        return tg.shareMessage(r.id, (sent) => { if (sent) { hapticN('success'); toast('📣 Отправлено'); } });
-      } catch (e) { console.warn('box share failed, falling back', e); }
-    }
+    const id = takePrepared('/api/box/share');
+    if (id) return tg.shareMessage(id, (sent) => { if (sent) { hapticN('success'); toast('📣 Отправлено'); } });
     // a pair's link is the invite: the home itself would show the half «Это чужой котёнок на двоих»
     share(pair ? `💞 Котёнок «${name}» ждёт нас двоих — загляни в коробку 🐾` : `🥺 К нашему чату прибился котёнок «${name}»! Зайди приласкать — нужно, чтобы он решился остаться 🐈`,
       pair ? S.state.inviteLink : S.state.link);
@@ -1345,18 +1542,36 @@ const handlers = {
     }
     doAct(kind);
   },
+  // a ring under the room (Сытость … Здоровье): how to raise that need and the care that does it now (needs.js; the owner, 1.01:
+  // «можно было нажимать и узнавать, как это поправить»). A button in the sheet does what the same tile on the tab does.
+  need: (k) => guarded(async () => {
+    haptic();
+    try { localStorage.setItem(NEED_TIP, '1'); } catch {}
+    $app.querySelector('.need-tip')?.remove();
+    const { needSheet } = await lazy('./needs.js');
+    const { pet, me } = S.state;
+    openSheet(needSheet(k, { pet, lim: me.limits, pair: inPair() }), (el) => {
+      el.querySelectorAll('[data-do]').forEach((b) => {
+        b.onclick = () => { closeSheet(); const [a, v] = b.dataset.do.split(':'); handlers[a]?.(v); };
+      });
+    });
+  }),
   play: (game) => startGame(game),
+  lab: (id) => startLab(id), // «🧪 Лаборатория»: only the author sees its card
   // «🎮 Сыграть в мини-игру» on the play «мяу»: «Игры», scrolled to the «мяу» over the list (render)
   wantGames: () => { S.toWant = true; handlers.tab('games'); },
-  // «🏅 Мои рекорды»: a game opens its records and «▶ Играть» under its row, the one open before closes; a second tap closes it.
-  // In place, without render(), so the panel slides; S.gameOpen keeps it open through every redraw.
+  // «🏅 Мои рекорды»: «540 ▾» at the right of a game (its row itself plays, idea 26) opens its records and «▶ Играть» under the
+  // row, the one open before closes; a second tap closes it. In place, without render(), so the panel slides; S.gameOpen keeps
+  // it open through every redraw.
   gameOpen: (game) => {
     haptic();
-    S.gameOpen = S.gameOpen === game ? null : game;
+    // against the one open on the screen: a game started from its row has already set S.gameOpen for after it (startGame)
+    const shown = $app.querySelector('.game-item.open')?.dataset.game || null;
+    S.gameOpen = shown === game ? null : game;
     for (const item of $app.querySelectorAll('.game-item')) {
       const on = item.dataset.game === S.gameOpen, panel = item.querySelector('.game-panel');
       item.classList.toggle('open', on);
-      item.querySelector('.game-row').setAttribute('aria-expanded', on);
+      item.querySelector('.gi-rec').setAttribute('aria-expanded', on);
       panel.inert = !on;
       if (!on) continue;
       fillAvatars(panel, faceOf);
@@ -1431,9 +1646,11 @@ async function startGame(game) {
           el.querySelector('[data-x=again]').onclick = () => { closeSheet(); startGame(game); };
           el.querySelector('[data-x=share]').onclick = () => shareCard('brag', { game, score: r.score }, bragText(r, game, S.state.chat?.title));
         });
-        S.tour = null;
         S.state = await api(`/api/state?chat=${S.chat}`);
         render();
+        // the played row stays where it was, in sight (as a fold-out opens); the fresh tournament comes under the sheet
+        if (S.tab === 'games') $app.querySelector(`.game-item[data-game="${game}"]`)?.scrollIntoView({ block: 'nearest' });
+        loadTour();
       } catch (e) { toast(e.message); }
     },
   });

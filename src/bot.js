@@ -4,6 +4,7 @@ import { STAGES, BRANCHES, TRAITS, breedInfo, g } from '../public/shared.js';
 import { GameError, isPairId } from './util.js';
 import { log } from './log.js';
 import { handleFeedbackUpdate } from './feedback.js';
+import { handleWishChat } from './wishes.js';
 import { isAdmin } from './admin.js';
 import { statsLink } from './stats.js';
 import { sceneSVG, petView } from './scene.js';
@@ -260,6 +261,7 @@ const HELP = `📖 Как играть
 
 async function handleUpdate(game, u) {
   if (await handleFeedbackUpdate(game, u)) return;
+  if (await handleWishChat(game, u)) return; // «🎤 Голосом» from the game: a voice or a picture for the author
   if (u.pre_checkout_query) {
     const q = u.pre_checkout_query;
     const err = game.checkPurchase(q.invoice_payload, q.from.id, q.total_amount);
@@ -486,10 +488,35 @@ export async function verifyMembership(game, chatId, user) {
     }
     return m.status;
   } catch (err) {
-    // why a home did not open: «chat not found», «bot is not a member», «group chat was upgraded to a supergroup chat»
-    log.warn('member_check', { err: err.message });
+    // the group became a supergroup (an admin changed a setting): the home moves there if the bot missed the news, an old button
+    // is sent on (memberOf). The cat stays where it is if the new id already has one
+    const to = err.parameters?.migrate_to_chat_id;
+    if (to) {
+      if (game.getChat(chatId) && !game.getPet(to)) game.migrateChat(chatId, to); else game.noteMove(chatId, to);
+      log.info('member_check', { moved: true });
+      return false;
+    }
+    // why a home did not open: «chat not found», «bot is not a member»
+    const known = game.isMember(chatId, user.id);
+    log.warn('member_check', { err: err.message, supergroup: String(chatId).startsWith('-100'), known });
+    // Telegram did not answer (no network, too many requests, its own trouble), or could not look the person up in this chat
+    // (PARTICIPANT_ID_INVALID and the like: its server does not know them at the moment; someone who left comes as status
+    // «left», above): someone the game knows in this home is let in, not told «Ты не участник» (1.01: a player's two cats
+    // both «не открывается» with PARTICIPANT_ID_INVALID)
+    const unknown = /PARTICIPANT_ID_INVALID|USER_ID_INVALID|user not found/i.test(err.message);
+    if (!err.code || err.code === 429 || err.code >= 500 || unknown) return known ? 'member' : false;
     return false;
   }
+}
+
+/** verifyMembership for a home opened by id: an id known to have moved is asked under its new one, and so is an old id Telegram
+ *  says moved. Returns { chatId, status }: the id the home lives under, the status or false. */
+export async function memberOf(game, chatId, user) {
+  let id = game.movedTo(chatId) ?? chatId;
+  let status = await verifyMembership(game, id, user);
+  const to = !status && game.movedTo(id);
+  if (to) { id = to; status = await verifyMembership(game, id, user); }
+  return { chatId: id, status };
 }
 
 /** Is the person an admin of the group right now? Asks Telegram every time. DEV without a bot: everyone is. */

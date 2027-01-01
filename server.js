@@ -5,7 +5,7 @@ import { openDb } from './src/db.js';
 import { Game, GameError } from './src/game.js';
 import { fail } from './src/util.js';
 import { validateInitData, staleInitData, STALE_LOGIN, decodeChat, getBotUsername, appLink, inviteLink, boxLink } from './src/telegram.js';
-import { createIO, startBot, verifyMembership, checkGroupAdmin, isAdminStatus } from './src/bot.js';
+import { createIO, startBot, verifyMembership, memberOf, checkGroupAdmin, isAdminStatus } from './src/bot.js';
 import { tg } from './src/telegram.js';
 import { log, captureConsole } from './src/log.js';
 import { createTelemetry } from './src/telemetry.js';
@@ -15,7 +15,7 @@ import { statsRoute, statsToken, forgetStats } from './src/stats.js';
 import { createClientErrors, CLIENT_ERROR_LIMIT } from './src/client-error.js';
 import { askFeedback } from './src/feedback.js';
 import { sendLetters } from './src/broadcast.js';
-import { addWish, sortWishes, tellAdmins } from './src/wishes.js';
+import { addWish, sortWishes, tellAdmins, wishMedia, sendWishMedia } from './src/wishes.js';
 import { purrStats } from './src/clicker.js';
 import { avatar } from './src/avatar.js';
 import { serveStatic } from './src/static.js';
@@ -93,10 +93,11 @@ async function readSmall(req, limit) {
   return size > limit ? null : Buffer.concat(chunks).toString('utf8');
 }
 
-async function readBody(req) {
+const WISH_BODY = 6e6; // a wish with 3 pictures and a voice of a minute, in base64 (src/wishes.js WISH_MEDIA)
+async function readBody(req, limit = 64e3) {
   let size = 0;
   const chunks = [];
-  for await (const c of req) { size += c.length; if (size > 64e3) throw new GameError('Слишком большой запрос'); chunks.push(c); }
+  for await (const c of req) { size += c.length; if (size > limit) throw new GameError('Слишком большой запрос'); chunks.push(c); }
   if (!chunks.length) return {};
   try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new GameError('Плохой JSON'); }
 }
@@ -128,9 +129,11 @@ function rateLimited(userId) {
 
 const verified = new Map(); // `${chat}:${user}` -> expires
 async function requireChat(chatIdRaw, user) {
-  const chatId = Number(chatIdRaw);
+  let chatId = Number(chatIdRaw);
   if (!Number.isSafeInteger(chatId) || chatId >= 0) throw new GameError('Не выбран чат');
-  const key = `${chatId}:${user.id}`;
+  // a group that became a supergroup: its old buttons name the old id, the home answers under the new one (app.js loadState)
+  chatId = game.movedTo(chatId) ?? chatId;
+  let key = `${chatId}:${user.id}`;
   if ((verified.get(key) || 0) > Date.now()) return chatId;
   let ok = false;
   if (game.isPair(chatId)) {
@@ -142,9 +145,10 @@ async function requireChat(chatIdRaw, user) {
     // DEV without a bot: everyone may try the admin's settings, unless POST /api/dev/admin took them away
     if (!game.admins.has(key)) game.rememberGroupAdmin(chatId, user.id, true);
   } else {
-    const status = await verifyMembership(game, chatId, user);
-    ok = !!status;
-    game.rememberGroupAdmin(chatId, user.id, isAdminStatus(status)); // the chip «how often the cat writes» (state.freq)
+    const r = await memberOf(game, chatId, user);
+    if (r.chatId !== chatId) { chatId = r.chatId; key = `${chatId}:${user.id}`; }
+    ok = !!r.status;
+    game.rememberGroupAdmin(chatId, user.id, isAdminStatus(r.status)); // the chip «how often the cat writes» (state.freq)
   }
   if (!ok) throw new GameError('Ты не участник этого чата (или бота там нет)');
   game.touchMember(chatId, user);
@@ -243,6 +247,7 @@ const stateFor = (c, user) => ({ ...game.state(c, user.id), link: getBotUsername
 const routes = {
   'GET /api/me': async ({ user, startParam, q }) => ({
     user: { id: user.id, name: user.first_name },
+    admin: isAdmin(user.id), // the author (ADMIN_IDS): «🧪 Лаборатория» in «Игры» (public/lab.js)
     startChat: decodeChat(startParam),
     goPair: startParam === 'newpair',
     invite: (() => { const code = /^p([\w-]{4,20})$/.exec(startParam || '')?.[1] || (config.dev ? q.invite : null); return code ? game.invitePreview(code, user.id) && { code, ...game.invitePreview(code, user.id) } : null; })(),
@@ -267,7 +272,14 @@ const routes = {
     game.sendGift(GIFT_NOW);
     return { ...adminStats(db), gift: game.giftCampaign() };
   },
-  'POST /api/wish': async ({ user, body }) => { addWish(db, { user: user.id, chat: await requireChat(body.chat, user), text: body.text }); return { ok: true }; },
+  // a wish: words, up to 3 pictures and a voice (src/wishes.js); the pictures and the voice go to the author in the bot's chat
+  'POST /api/wish': async ({ user, body }) => {
+    const chat = await requireChat(body.chat, user);
+    const media = wishMedia(body);
+    const id = addWish(db, { user: user.id, chat, text: body.text, media });
+    if (config.botToken && (media.photos.length || media.voice)) sendWishMedia(id, String(body.text ?? '').trim(), media).catch((e) => log.warn('wish_media_failed', { err: e.message }));
+    return { ok: true };
+  },
   // «🗑 Удалить» in «Твои котики»: a group home one cannot get into leaves this person's list (game.hideHome). Telegram is
   // asked again rather than the 30-minute cache of requireChat; with the bot gone there is nothing to ask.
   'POST /api/chats/forget': async ({ user, body }) => {
@@ -334,7 +346,7 @@ const routes = {
     if (!pet) fail('Здесь пока нет кошки');
     const kind = String(body.kind || '');
     const card = cardText(kind, {
-      pet, title: game.getChat(c)?.title, chatLink: appLink(c), homeLink: appLink(null),
+      pet, title: game.getChat(c)?.title, chatLink: appLink(c), gamesLink: appLink(c, 'games'), homeLink: appLink(null),
       brag: kind === 'brag' ? game.bragFor(c, user.id, String(body.game || ''), body.score) : null,
     });
     if (!card) fail('Этим не поделиться');
@@ -541,7 +553,7 @@ const server = http.createServer(async (req, res) => {
         return send(res, 401, h.startsWith('tma ') && staleInitData(h.slice(4)) ? { error: STALE_LOGIN, stale: true } : { error: 'Открой игру из Telegram' });
       }
       if (rateLimited(a.user.id)) return send(res, 429, { error: 'Слишком быстро 🙂' });
-      const body = req.method === 'POST' ? await readBody(req) : {};
+      const body = req.method === 'POST' ? await readBody(req, url.pathname === '/api/wish' ? WISH_BODY : 64e3) : {};
       const result = await route({ ...a, body, q: Object.fromEntries(url.searchParams) });
       if (url.pathname === '/api/me') telemetry.open(a.user.id, decodeChat(a.startParam));
       return send(res, 200, result);
