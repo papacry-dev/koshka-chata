@@ -167,7 +167,7 @@ test('faces: one request per person for the list, the countdown and the result; 
 
 test('the result: up to five with a face, place and points; me marked; me below the five on a row of my own', () => {
   const card = recordsCard(rec());
-  assert.match(card, /<h4>🏆 Рекорды группы<\/h4>/);
+  assert.match(card, /<h4>🏆 Рекорды группы <small>за всё время<\/small><\/h4>/, 'all time: the week\'s record is the one above (idea 26)');
   assert.equal(card.match(/<li/g).length, 5);
   assert.match(card, /<li><span class="pos">👑<\/span><span class="ava" data-ava="2"[^>]*>А<\/span><span class="name">Аня<\/span><span class="sc">1240<\/span><\/li>/);
   assert.match(card, /<li class="me"><span class="pos">3<\/span><span class="ava" data-ava="1"[^>]*>В<\/span><span class="name">Вика<\/span><span class="sc">540<\/span><\/li>/);
@@ -185,7 +185,7 @@ test('the result: a new record of the group is said; a pair has no group', () =>
   const first = rec({ me: { rank: 1, user_id: 2, name: 'Аня', best: 1240 } });
   assert.match(recordsCard(first, { fresh: true }), /<p class="rec-new">👑 Новый рекорд группы!<\/p>/);
   const pair = recordsCard({ top: [{ user_id: 1, name: 'Ира', best: 300 }, { user_id: 2, name: 'Олег', best: 200 }], me: { rank: 1, user_id: 1, name: 'Ира', best: 300 } }, { pairs: true, fresh: true });
-  assert.match(pair, /<h4>🏆 Рекорды у вас<\/h4>/);
+  assert.match(pair, /<h4>🏆 Рекорды у вас <small>за всё время<\/small><\/h4>/);
   assert.match(pair, /👑 Новый рекорд у вас!/);
   assert.doesNotMatch(pair, /групп|чат/i);
 });

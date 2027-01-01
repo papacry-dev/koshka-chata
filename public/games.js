@@ -1327,11 +1327,36 @@ export function rewardsLine(left, pair = false) {
     : `${rewardDots(0)}<span>награды завтра</span><span class="to-tour">🏆 очки идут в турнир</span>`;
 }
 
-/** «Наши игроки»: the sum of the records in a column, each game's record small under the name (a long name gets «…», not the numbers). */
+// The tournament counts the five best of ours in each game (src/game.js weekRanking, «g.rn <= 5»); a pair is two people.
+const COUNTED = 5;
+/** Who of ours played the game this week: a record above zero (a game played for 0 holds no place among the five). */
+const playedBy = (players, k) => players.filter((p) => p[k] > 0);
+
+/** «Наши игроки»: the sum of the records in a column, each game's record small under the name (a long name gets «…», not the
+ *  numbers). A record lower than five of ours in its game goes nowhere: it is struck through, the rule in a form (idea 26). */
 export function playerRows(players, meId) {
   if (!players.length) return '<li class="muted">Пока никто</li>';
   const sum = (p) => Object.keys(GAMES).reduce((a, k) => a + (p[k] || 0), 0);
-  return players.map((p, i) => `<li${p.user_id === meId ? ' class="me"' : ''}><span class="pos">${i + 1}</span><span class="name">${esc(p.name)}<span class="lb-sub">${Object.entries(GAMES).filter(([k]) => p[k]).map(([k, gm]) => `<i>${gm.emoji} ${p[k]}</i>`).join(' ')}</span></span><span class="sc">${sum(p)}</span></li>`).join('');
+  const out = new Set(Object.keys(GAMES).flatMap((k) => playedBy(players, k).sort((a, b) => b[k] - a[k]).slice(COUNTED).map((p) => `${p.user_id}:${k}`)));
+  const rec = (p, k, gm) => `<i${out.has(`${p.user_id}:${k}`) ? ' class="out"' : ''}>${gm.emoji} ${p[k]}</i>`;
+  return players.map((p, i) => `<li${p.user_id === meId ? ' class="me"' : ''}><span class="pos">${i + 1}</span><span class="name">${esc(p.name)}<span class="lb-sub">${Object.entries(GAMES).filter(([k]) => p[k]).map(([k, gm]) => rec(p, k, gm)).join(' ')}</span></span><span class="sc">${sum(p)}</span></li>`).join('');
+}
+
+/** The games (of `games`, those open to the cat) where my points go to the chat whole this week (idea 26): I have not played
+ *  it yet and fewer than five of ours have, so whatever I score is added, nobody is pushed out. A pair: every game I have not
+ *  played. When it is so for every game (nobody played yet) none is marked: a mark on all of them says nothing. */
+export function wholeGames(t, games = Object.keys(GAMES)) {
+  const whole = games.filter((k) => !(t.myBest?.[k] > 0) && playedBy(t.players || [], k).length < COUNTED);
+  return whole.length < games.length ? whole : [];
+}
+
+/** The tournament card's button to the points that are missing (idea 26): of the games where mine go in whole the one that gives
+ *  the most (the biggest GAMES.par; the same par: the first), one tap to play. Not for the leader, nor when no game is marked. */
+export function tourGo(t, whole) {
+  if (!whole.length || !(t.mine?.rank > 1)) return '';
+  const k = whole.reduce((a, b) => (GAMES[b].par > GAMES[a].par ? b : a));
+  const def = GAMES[k];
+  return `<button class="btn secondary block tour-go" data-a="play" data-v="${k}"><span aria-hidden="true">▶</span><span class="tg-name">${def.emoji} ${def.short || def.name}</span><span class="tg-free">· всё в зачёт</span></button>`;
 }
 
 /** The rules card on the countdown, from GAMES[name].rules: an icon big or a word small, the points; a loss in red. */
@@ -1364,10 +1389,11 @@ export function recordSub(rec) {
   return p ? `<span class="game-crown">${avatar(p)}👑 <span class="who">${p.who}</span> ${p.best}</span>` : '';
 }
 
-/** On the result sheet: the five best of the group (a pair: the two of us), me marked; me lower than five on a row of my own. */
+/** On the result sheet: the five best of the group (a pair: the two of us), me marked; me lower than five on a row of my own.
+ *  «за всё время»: the record of the week is the one over the coin steps (idea 26). */
 export function recordsCard(rec, { pairs = false, fresh = false } = {}) {
   if (!rec?.top?.length) return '';
-  return `<div class="rs-records"><h4>🏆 Рекорды ${pairs ? 'у вас' : 'группы'}</h4>${fresh ? `<p class="rec-new">👑 Новый рекорд ${pairs ? 'у вас' : 'группы'}!</p>` : ''}${recordRows(rec)}</div>`;
+  return `<div class="rs-records"><h4>🏆 Рекорды ${pairs ? 'у вас' : 'группы'} <small>за всё время</small></h4>${fresh ? `<p class="rec-new">👑 Новый рекорд ${pairs ? 'у вас' : 'группы'}!</p>` : ''}${recordRows(rec)}</div>`;
 }
 
 /** The five (place, face, name, points), me marked; me lower than five on a row of my own. The result card and an opened game. */
@@ -1384,14 +1410,18 @@ export function gamePanel(rec, game, { pairs = false } = {}) {
   return `${list}<button class="btn block gp-play" data-a="play" data-v="${game}">▶ Играть</button>`;
 }
 
-/** A game in «🏅 Мои рекорды» (the owner, 31.12): the row opens (▾) its records and «▶ Играть» under it, one game at a time
- *  (app.js S.gameOpen). Closed, it keeps who holds the record and my best of the week; its panel is inert, out of reach. */
-export function gameItem(game, { rec, best = 0, open = false, pairs = false } = {}) {
+/** A game in «🏅 Мои рекорды»: the row starts it at once, ▶ on its tile, like the tile on «Кошка» (idea 26); its right part,
+ *  my best of the week «540 ▾» («—» not played yet), opens the records and «▶ Играть» under them, one game at a time (the owner,
+ *  31.12; app.js S.gameOpen). The row keeps who holds the record and, when my points would go to the chat whole (wholeGames),
+ *  «· всё в зачёт». A closed panel is inert, out of reach. */
+export function gameItem(game, { rec, best = 0, open = false, pairs = false, whole = false } = {}) {
   const def = GAMES[game];
-  return `<div class="game-item${open ? ' open' : ''}" data-game="${game}"><button class="fair-cat game-row" data-a="gameOpen" data-v="${game}" aria-expanded="${open}">`
-    + `<span class="game-tile" aria-hidden="true">${def.emoji}</span>`
-    + `<span class="info"><span class="nm">${def.name}</span>${recordSub(rec)}<span class="go"><span class="game-stat">${STAT_LABEL[def.stat]}</span></span></span>`
-    + `<span class="pts"><b>${best}</b></span><span class="chev" aria-hidden="true">▾</span></button>`
+  return `<div class="game-item${open ? ' open' : ''}" data-game="${game}"><div class="gi-line">`
+    + `<button class="fair-cat game-row" data-a="play" data-v="${game}" aria-label="Играть: ${def.name}">`
+    + `<span class="game-tile" aria-hidden="true">${def.emoji}<i class="gt-play">▶</i></span>`
+    + `<span class="info"><span class="nm">${def.name}</span>${recordSub(rec)}<span class="go"><span class="game-stat">${STAT_LABEL[def.stat]}</span>${whole ? '<span class="gi-free">· всё в зачёт</span>' : ''}</span></span></button>`
+    + `<button class="fair-cat gi-rec" data-a="gameOpen" data-v="${game}" aria-expanded="${open}" aria-label="Рекорды: ${def.name}">`
+    + `<span class="pts">${best > 0 ? `<b>${best}</b>` : '<b class="none">—</b>'}</span><span class="chev" aria-hidden="true">▾</span></button></div>`
     + `<div class="game-panel"${open ? '' : ' inert'}><div class="gp-in"><div class="gp-box">${gamePanel(rec, game, { pairs })}</div></div></div></div>`;
 }
 
@@ -1449,6 +1479,14 @@ export function chatLine(r) {
   return `${pairs ? 'Паре' : 'Чату'} <b>+${r.chatGain}</b> · <b>${r.chatRank}-е</b> ${ofLeague(r.chats, pairs)}${up}`;
 }
 
+/** Under the chat line, next to «🔁 Ещё раз» (idea 26): how far the next place is, «ещё 41 — и 2-е» (src/game.js finishGame
+ *  chatGap, counted as the tournament card's «Ещё 41 очко»); the leader reads its lead, «отрыв 710». Alone or level: nothing. */
+export function gapLine(r) {
+  if (!(r.chatRank > 0)) return '';
+  if (r.chatRank > 1) return r.chatGap > 0 ? `ещё ${r.chatGap} — и ${r.chatRank - 1}-е` : '';
+  return r.chatLead > 0 ? `отрыв ${r.chatLead}` : '';
+}
+
 /** The cat's play «мяу» and this game (r.want, src/life.js gameAnswersWant): answered, she is pleased; a game too short
  *  (a quit, no points) leaves her waiting. The forms {он|она} are resolved by the sheet (openSheet in app.js). */
 export function wantLine(w, pet = {}) {
@@ -1459,8 +1497,9 @@ export function wantLine(w, pet = {}) {
   return `<p class="rs-want">😻 ${name} довол{ен|ьна}: поиграли!${w.coins ? ` <span>+${w.coins} 🪙</span>` : ''}</p>`;
 }
 
-/** The result sheet: score, record, the cat's «мяу» it answered, coin steps (got filled, next dashed), rewards, the chat, games with
- *  a reward left, the buttons; under them the group's records (a short screen keeps both buttons in sight, the records are a scroll away). */
+/** The result sheet: score, record, the cat's «мяу» it answered, coin steps (got filled, next dashed), rewards, the chat and how far
+ *  its next place is, games with a reward left, the buttons; under them the group's records of all time (a short screen keeps both
+ *  buttons in sight, the records are a scroll away). */
 export function resultSheet(r, name, { left = 0, pet = {} } = {}) {
   const def = GAMES[name], rw = r.rewards;
   const { steps, at, next } = coinLadder(r.score, pet.traits?.includes('playful') ? TRAIT_PERKS.playfulGames : 1);
@@ -1471,7 +1510,7 @@ export function resultSheet(r, name, { left = 0, pet = {} } = {}) {
   const chips = rw ? [rw.coins > 0 ? `<span class="coin">+${rw.coins} 🪙</span>` : '', rw.purrs ? `<span class="purr">+${Number(rw.purrs).toLocaleString('ru-RU')} мурр${isPairs(r) ? ` · 💞×${PAIR_PURRS}` : ''}</span>` : '',
     rw.level ? `<span class="purr">⭐ уровень ${rw.level}!</span>` : '', // no «опыт»: it shows nowhere and grows nothing (idea 29)
     gain ? `<span>${gain} ${rw.stat === 'strength' ? '💪 силы' : '🐾 ловкости'}</span>` : '', rw.mood ? `<span>+${rw.mood} 😸</span>` : ''].join('') : '';
-  const chat = chatLine(r);
+  const chat = chatLine(r), gap = gapLine(r);
   const egg = pet.status === 'egg';
   return `<h3>${def.emoji} ${def.name}</h3>
     <div class="result-big">${r.score}</div>
@@ -1479,7 +1518,7 @@ export function resultSheet(r, name, { left = 0, pet = {} } = {}) {
     ${wantLine(r.want, pet)}
     ${rw ? `<div class="coin-steps">${steps.map(tile).join('')}</div><p class="coin-next">${next ? `ещё ${next.score - r.score} ${points(next.score - r.score)} — и 🪙 ${next.coins} за игру` : 'высшая ступень 🎉'}</p><div class="rewards">${chips}</div>` : ''}
     ${egg && rw?.coins > 0 ? '<p class="muted center">🪙 копятся в копилке котёнка: потратите, когда его приютят 🐾</p>' : ''}
-    ${chat ? `<p class="rs-chat">${chat}</p>` : ''}
+    ${chat ? `<p class="rs-chat">${chat}${gap ? `<span class="rs-gap">${gap}</span>` : ''}</p>` : ''}
     <p class="rs-left">${rewardDots(left)}${left > 0 ? `с наградой ещё ${left} из ${REWARDED_GAMES_PER_DAY}` : 'награды завтра'}</p>
     <div class="row rs-btns"><button class="btn" data-x="again">🔁 Ещё раз</button><button class="btn secondary" data-x="share">📣 Похвастаться</button></div>
     ${recordsCard(r.records, { pairs: isPairs(r), fresh: r.groupRecord })}`;
