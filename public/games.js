@@ -4,31 +4,59 @@
 // and the «Выставка» pieces that share the two leagues with the tournament (the show card, its prizes).
 
 import { catHeadSVG } from './pet.js';
+import { headPicture, pawPicture } from './cat-live.js';
 import { GAMES, GAME_COIN_STEPS, REWARDED_GAMES_PER_DAY, TRAIT_PERKS, WEEK_PRIZES, WEEK_PRIZE_REST, PAIR_LEAGUE_MEDALS_MIN, PAIR_PURRS, leagueMedals, plural, purrRule } from './shared.js';
 import { COLS, ROWS, WHITE, BLAST, newBoard, play, findMoves, adjacent, boardFrom, boardRows } from './match3.js';
 
-// The player's own cat (same fur, pattern and breed as on the main screen), pre-rendered to images
-function makeFace(pet) {
-  const img = (happy) => { const i = new Image(); i.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(catHeadSVG(pet, { size: 320, happy }))}`; return i; };
-  return { normal: img(false), happy: img(true) };
+// The player's own cat as in her room (cat-live.js): her head in her hat, glasses and collar, calm and happy, and her two front
+// paws. pet.js's spare head draws a kitten still in its box, and a cat whose picture the browser could not draw. Each picture
+// is decoded once a game and drawn from its SVG once more, into a canvas of the size it is shown at (baked): frames copy pixels.
+export function makeFace(pet) {
+  const face = { baked: {} };
+  const load = (svgs) => Promise.all(Object.values(svgs).map(picture)).then((ims) => { Object.keys(svgs).forEach((k, i) => { face[k] = ims[i]; }); });
+  const spare = () => load({ normal: catHeadSVG(pet, { size: 320 }), happy: catHeadSVG(pet, { size: 320, happy: true }) });
+  let live = null;
+  try {
+    if (pet.status !== 'egg' && pet.stage !== 0) live = { normal: headPicture(pet), happy: headPicture(pet, { happy: true }), pawL: pawPicture(pet, -1), pawR: pawPicture(pet, 1) };
+  } catch {}
+  face.ready = (live ? load(live).catch(spare) : spare()).catch(() => {}); // nothing loads: the plain stand-in stays
+  return face;
 }
-/** The countdown draws the cat once: wait (a moment at most) until both pictures are decoded, or a beige stand-in is drawn. */
-function faceReady(face, ms = 800) {
+/** A picture of SVG markup, decoded; it fails when the browser cannot draw it. */
+const picture = (svg) => new Promise((done, fail) => {
+  const im = new Image();
+  im.onload = () => Promise.resolve(im.decode?.()).catch(() => {}).then(() => done(im));
+  im.onerror = () => fail(new Error('picture'));
+  im.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+});
+/** The countdown draws the cat once: wait (a moment at most) until her pictures are decoded, or a beige stand-in is drawn. */
+export function faceReady(face, ms = 800) {
   if (!face) return Promise.resolve();
-  const one = (im) => new Promise((done) => {
-    if (im.complete && im.naturalWidth) return done();
-    im.addEventListener('load', done, { once: true });
-    im.addEventListener('error', done, { once: true });
-  }).then(() => im.decode?.()).catch(() => {});
-  return Promise.race([Promise.all([one(face.normal), one(face.happy)]), new Promise((done) => setTimeout(done, ms))]);
+  return Promise.race([face.ready, new Promise((done) => setTimeout(done, ms))]);
 }
-/** Draw the cat's head centred at (x, y) with radius r. Returns false if images are not ready yet. */
-function drawFace(ctx, face, x, y, r, happy = false) {
-  const im = face && (happy ? face.happy : face.normal);
-  if (!im || !im.complete || !im.naturalWidth) return false;
-  const k = r / 52; // head radius in the SVG is ~52 units; viewBox is -80..80 × -104..64
+/** Draw the cat's head centred at (x, y) with radius r. Returns false if the pictures are not ready yet. */
+export function drawFace(ctx, face, x, y, r, happy = false) {
+  const k = r / 52; // head radius in the picture is 52 units; its box is -80..80 × -104..64 (pet.js catHeadSVG, cat-live.js headPicture)
+  const normal = baked(face, 'normal', 160 * k, 168 * k), joy = baked(face, 'happy', 160 * k, 168 * k); // both at once: happy never waits
+  const im = happy ? joy : normal;
+  if (!im) return false;
   ctx.drawImage(im, x - 80 * k, y - 104 * k, 160 * k, 168 * k);
   return true;
+}
+/** A picture drawn from its SVG once, into a canvas of the size it is shown at; kept while the size stays. */
+function baked(face, key, w, h) {
+  const im = face?.[key];
+  if (!im || face.raw) return im || null;
+  const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
+  const pw = Math.max(1, Math.round(w * dpr)), ph = Math.max(1, Math.round(h * dpr));
+  const have = face.baked[key];
+  if (have?.width === pw && have.height === ph) return have;
+  try {
+    const c = document.createElement('canvas');
+    c.width = pw; c.height = ph;
+    c.getContext('2d').drawImage(im, 0, 0, pw, ph);
+    return (face.baked[key] = c);
+  } catch { face.raw = true; return im; } // no canvas to spare: the picture itself, as before
 }
 
 const haptic = (t = 'light') => { try { window.Telegram?.WebApp?.HapticFeedback?.impactOccurred(t); } catch {} };
@@ -383,9 +411,9 @@ function canvasXY(g, e) {
 }
 
 // The player's cat peeking from the bottom edge; eyes follow (lx, ly). paw: 0..1 raises the right paw.
-function peekCat(ctx, x, y, r, color, lx, ly, { paw = 0, happy = false, face = null } = {}) {
+export function peekCat(ctx, x, y, r, color, lx, ly, { paw = 0, happy = false, face = null } = {}) {
   ctx.save();
-  if (drawFace(ctx, face, x, y, r, happy)) { drawPaws(ctx, x, y, r, color, paw); ctx.restore(); return; }
+  if (drawFace(ctx, face, x, y, r, happy)) { drawPaws(ctx, x, y, r, color, paw, face); ctx.restore(); return; }
   catEars(ctx, x, y, r, color);
   ctx.fillStyle = color; ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.lineWidth = 4;
   ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -410,11 +438,14 @@ function peekCat(ctx, x, y, r, color, lx, ly, { paw = 0, happy = false, face = n
   ctx.restore();
 }
 
-function drawPaws(ctx, x, y, r, color, paw) {
-  // paws resting on the bottom edge
+function drawPaws(ctx, x, y, r, color, paw, face = null) {
+  // paws resting on the bottom edge: her own (cat-live.js pawPicture) with her head, else plain ones in her fur colour
+  const u = (r * 0.58) / 44; // the paw is ~44 of its 56 × 38 units wide: as wide as a plain one
+  const pics = [baked(face, 'pawL', 56 * u, 38 * u), baked(face, 'pawR', 56 * u, 38 * u)];
   for (const s of [-1, 1]) {
     const up = s === 1 ? paw : 0;
     const px = x + s * r * (0.62 + up * 0.45), py = y + r * 0.6 - up * r * 0.55;
+    if (pics[0] && pics[1]) { ctx.drawImage(pics[s < 0 ? 0 : 1], px - 28 * u, py - 20 * u, 56 * u, 38 * u); continue; }
     ctx.fillStyle = color; ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.lineWidth = 4;
     ctx.beginPath(); ctx.ellipse(px, py, r * 0.3, r * 0.24, 0, 0, 7); ctx.fill(); ctx.stroke();
     ctx.strokeStyle = 'rgba(0,0,0,.22)'; ctx.lineWidth = 2;

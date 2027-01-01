@@ -422,7 +422,6 @@ function bib(p) {
 
 function leg(l,p,s,cut) {
   const spot = p.tortie || p.pie;
-  const toe = p.tortie && s < 0 ? 'url(#@spot)' : 'url(#@paw)';
   return `<g data-part="leg${s}">
     ${cut ? sleeve(cut,s) : ''}
     <g transform="scale(${s} 1)">
@@ -432,18 +431,24 @@ function leg(l,p,s,cut) {
       ${l.pattern === 'tabby' || l.pattern === 'spots' ? `<path d="M-16 -53Q1 -58 12 -47L-17 -43M-16 -33Q4 -42 11 -32L-15 -26" fill="${p.mark}"/>` : ''}
       ${p.bare ? '' : `${wisps(9,-32,151,.51,p.tufts)}`}
       </g>`}
-      <g data-part="paw${s}"><g transform="scale(${p.paw ?? 1})">
-        <path d="M-19 -15C-16 -32 14 -32 20 -16Q27 2 1 2Q-24 3 -19 -15Z" fill="${toe}" stroke="${p.ink}" stroke-width="3"/>
-        <path d="M-15 -13Q-11 -23 2 -23" fill="none" stroke="${p.tufts}" opacity=".52" stroke-width="3.5"/>
-        <path d="M-7 0Q-11 -4 -7 -10Q-8 -3 -3 1M7 0Q4 -6 8 -10Q6 -3 11 -1" fill="${p.ink}" opacity=".78"/>
-        <g data-part="pads${s}" fill="url(#@toes)" stroke="${p.ink}" stroke-width="1.6">
-          <path d="M-10 -6Q-10 -10 -4 -13Q1 -19 6 -12Q13 -7 9 -3Q6 0 0 -3Q-9 1 -10 -6"/>
-          <ellipse cx="-11" cy="-16" rx="4" ry="4.7"/><ellipse cy="-21" rx="4.2" ry="4.7"/><ellipse cx="11" cy="-16" rx="4" ry="4.7"/>
-        </g>
-      </g></g>
+      ${paw(p,s)}
     </g>
     ${cut ? sleeve(cut,s,true) : ''}
   </g>`;
+}
+
+// A front paw as she stands on it: the foot of leg(), and alone in pawPicture(). draw() shows its pads when it is raised.
+function paw(p,s,pads = true) {
+  const toe = p.tortie && s < 0 ? 'url(#@spot)' : 'url(#@paw)';
+  return `<g data-part="paw${s}"><g transform="scale(${p.paw ?? 1})">
+        <path d="M-19 -15C-16 -32 14 -32 20 -16Q27 2 1 2Q-24 3 -19 -15Z" fill="${toe}" stroke="${p.ink}" stroke-width="3"/>
+        <path d="M-15 -13Q-11 -23 2 -23" fill="none" stroke="${p.tufts}" opacity=".52" stroke-width="3.5"/>
+        <path d="M-7 0Q-11 -4 -7 -10Q-8 -3 -3 1M7 0Q4 -6 8 -10Q6 -3 11 -1" fill="${p.ink}" opacity=".78"/>
+        ${pads ? `<g data-part="pads${s}" fill="url(#@toes)" stroke="${p.ink}" stroke-width="1.6">
+          <path d="M-10 -6Q-10 -10 -4 -13Q1 -19 6 -12Q13 -7 9 -3Q6 0 0 -3Q-9 1 -10 -6"/>
+          <ellipse cx="-11" cy="-16" rx="4" ry="4.7"/><ellipse cy="-21" rx="4.2" ry="4.7"/><ellipse cx="11" cy="-16" rx="4" ry="4.7"/>
+        </g>` : ''}
+      </g></g>`;
 }
 
 function tail(l,p) {
@@ -802,8 +807,8 @@ export const EMOTIONS = {
   },
 };
 
-/** emo: one of EMOTIONS, drawn over the pose; may also come as pet.emotion. */
-export function catSVG(pet, state = poseFor(pet), prefix = 'live', emo = pet.emotion ?? null) {
+/** emo: one of EMOTIONS, drawn over the pose; may also come as pet.emotion. motion: a moment of the rig (draw()), e.g. { blink: 1 }. */
+export function catSVG(pet, state = poseFor(pet), prefix = 'live', emo = pet.emotion ?? null, motion = {}) {
   const cat = model(pet);
   const { l, p, equipped, scale, cut } = cat;
   // Layers, back to front: clothes or costume, then the bag over them with its strap, the leash, and the
@@ -812,7 +817,7 @@ export function catSVG(pet, state = poseFor(pet), prefix = 'live', emo = pet.emo
   const E = emo ? EMOTIONS[emo] : null;
   if (E) state = E.base;
   const attrs = {};
-  draw(cat, weights(state), {}, (key, name, value) => {
+  draw(cat, weights(state), motion, (key, name, value) => {
     (attrs[key] ??= {})[name] = value;
   });
   if (E?.tweak) E.tweak(attrs, p);
@@ -840,6 +845,44 @@ export function catSVG(pet, state = poseFor(pet), prefix = 'live', emo = pet.emo
   return svg.replace('@EMOFACE@', E?.face ? E.face(p) : '').replace('@EMOHEAD@', E?.head ? E.head(p) : '')
     .replaceAll('@', 'cat-' + prefix.replace(/[^\w-]/g, '') + '-')
     .replace(/data-part="([^"]+)"/g, (match, key) => match + Object.entries(attrs[key] || {}).map(([n, v]) => ` ${n}="${v}"`).join(''));
+}
+
+/**
+ * Her head and chest as a picture of their own, for the mini-games (public/games.js): this very drawing, in her hat, glasses
+ * and collar; calm, or happy with her eyes shut in joy (^^, as pet.js's happy face had them). The frame is pet.js's head box
+ * (catHeadSVG: radius 52 in -80…80 × -104…64) laid over her head, so a game draws her where the spare head was, and her chest
+ * fades out under the chin. Whatever she feels in her room, she plays awake and calm; the tail by her cheek and a wise cat's
+ * glow are left out (cropped, both would be blots).
+ */
+export function headPicture(pet, { happy = false, size = 320 } = {}) {
+  const calm = { ...pet, sleeping: false, offended: false, surprised: false, want: null, emotion: null, health: 100, hunger: 100, mood: 90 };
+  const { x, y, r } = headAnchor(calm, 'idle'); // one frame for both: happy, her head bobs up in it
+  const k = r / 52, box = [x - 80 * k, y - 104 * k, 160 * k, 168 * k].map(number);
+  const id = happy ? 'game-joy' : 'game'; // catSVG's own ids all start with cat-
+  const fade = `<radialGradient id="${id}-fade" gradientUnits="userSpaceOnUse" cx="${x}" cy="${number(y - .35 * r)}" r="${number(1.55 * r)}">`
+    + '<stop offset=".8" stop-color="#fff"/><stop offset="1" stop-color="#000"/></radialGradient>'
+    + `<mask id="${id}-mask" maskUnits="userSpaceOnUse" x="${box[0]}" y="${box[1]}" width="${box[2]}" height="${box[3]}">`
+    + `<rect x="${box[0]}" y="${box[1]}" width="${box[2]}" height="${box[3]}" fill="url(#${id}-fade)"/></mask>`;
+  return standalone(catSVG(calm, happy ? 'happy' : 'idle', id, null, happy ? { blink: 1 } : {}))
+    .replace(/<ellipse[^>]*aura\)"\/>/, '') // as on the «мяу» sticker (src/scene.js)
+    .replace('data-part="tail"', 'data-part="tail" visibility="hidden"')
+    .replace(/viewBox="[^"]*"/, `viewBox="${box.join(' ')}" width="${size}" height="${number(size * 1.05)}"`)
+    .replace('</defs>', `${fade}</defs><g mask="url(#${id}-mask)">`)
+    .replace(/<\/svg>$/, '</g></svg>');
+}
+// A picture of its own (an image, a canvas) has no page to take CSS variables from, such as the room's light: each takes its fallback.
+const standalone = (svg) => svg.replace(/var\(--[\w-]+,\s*([^)]+)\)/g, '$1');
+
+/**
+ * One front paw in her colours: a mini-game puts two on the edge under her head (public/games.js). It rests, so no pads show.
+ * side -1 is the paw on the left (a tortie's is ginger, as in her room), 1 the right. The paw stands on y = 0 of the frame.
+ */
+export function pawPicture(pet, side = 1, { size = 56 } = {}) {
+  const { l, p } = model(pet);
+  const s = side < 0 ? -1 : 1;
+  return standalone(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-28 -33 56 38" width="${size}" height="${number(size * 38 / 56)}"
+    stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><defs>${paints(l,p)}</defs>
+    <g transform="scale(${s} 1)">${paw(p,s,false)}</g></svg>`).replaceAll('@', `cat-paw${s < 0 ? 'l' : 'r'}-`);
 }
 
 export function mountCat(host, pet, { onStroke, onError, prefix, onMove, onMoveEnd }) { // several cats on one page need different prefixes
