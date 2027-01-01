@@ -39,7 +39,7 @@ if (config.dev && !config.botToken) {
   const keep = (chatId, text) => { const l = devLog.get(chatId) || []; l.unshift({ text, at: Date.now() }); devLog.set(chatId, l.slice(0, 40)); };
   const { notify, edit } = io;
   // a sticker has no words in the chat: show its buttons instead (an event's sticker has one, with the news)
-  const shown = (text, opts) => (opts.sticker ? `🖼 стикер [${[...(opts.buttons || []).map((b) => b.text), opts.link].filter(Boolean).join(' | ')}]`
+  const shown = (text, opts) => (opts.sticker ? `🖼 стикер [${[...(opts.buttons || []).map((b) => b.text), opts.button && `🐾 ${opts.button}`, opts.link].filter(Boolean).join(' | ')}]`
     : opts.stickerButton ? `🖼 стикер [${opts.stickerButton}]` : text);
   // a pair's messages go to each of the two privately (linkChat is the pair): its home's log shows them, whose private chat first
   const home = (chatId, opts) => (opts.linkChat && opts.linkChat !== chatId ? [opts.linkChat, `💌 личка ${chatId}: `] : [chatId, '']);
