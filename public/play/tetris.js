@@ -1,4 +1,4 @@
-// «Котопад», a game of «🧪 Лаборатория» (public/lab.js; the owner, 1.01: «кошачий тетрис… механика чуть лучше, чем в обычном»).
+// «Котопад», a mini-game of «Игры» (GAMES.tetris in public/shared.js; first in «🧪 Лаборатория», open to all since 2.01; the owner, 1.01: «кошачий тетрис… механика чуть лучше, чем в обычном»).
 // Shapes of four cats fall into a cardboard box, a full row leaves. Kept from the classic: the seven shapes dealt from a bag of
 // seven, the next three on the shelf, a spare one in the basket («запас»), the shadow of where a piece lands, turns that push
 // off a wall (SRS kicks), half a second on the ground before a piece sets (15 moves at most). Its own: the cats come in five
@@ -7,7 +7,7 @@
 // were (and more rows may go: a cascade). The game is a row of rounds of 60 s (the owner, 2.01: «следующий раунд быстрее, потом
 // ещё быстрее»): the speed keeps within a round, each round has its goal in rows (5, then +2); met, the seconds left pay and the
 // next round falls faster on the same box; the minute out without it, the game is over. Points × the round. A full box does not
-// end the game, the top half of the cats run away. The box below has no DOM (test/lab-tetris.test.js plays it in node); play(g) draws it, takes the finger.
+// end the game, the top half of the cats run away. The box below has no DOM (test/tetris.test.js plays it in node); play(g) draws it, takes the finger.
 
 import { catHeadSVG } from '../pet.js';
 
@@ -377,7 +377,7 @@ export function loadRows(st, rows) {
   }));
   return st;
 }
-/** The board as such strings (test/lab-tetris.test.js). */
+/** The board as such strings (test/tetris.test.js). */
 export const boardRows = (st) => Array.from({ length: ROWS }, (_, r) => Array.from({ length: COLS }, (_, x) => {
   const c = st.cells[r * COLS + x];
   return !c ? '.' : c.k === 'yarn' ? 'ABCDE'[c.c] : c.k === 'sleepy' ? 'abcde'[c.c] : String(c.c);
@@ -417,7 +417,7 @@ export const def = {
   desc: 'Котики падают в коробку фигурами по четыре: собери ряд, и он уйдёт. Ряд одного окраса ×3, клубок уводит котиков своего окраса. Раунды по 60 секунд: собери нужные ряды, и следующий быстрее.',
   rules: [['ряд', '+10'], ['один окрас', '×3'], ['🧶 клубок', 'уводит окрас']],
   how: 'Тап — поворот, веди — сдвиг, смахни вниз — бросок',
-  par: 4500, // about what a careful player makes in about 5 rounds (test/lab-tetris.test.js plays it)
+  par: 4500, // about what a careful player makes in about 5 rounds (test/tetris.test.js plays it)
 };
 /** Its sounds (public/sfx/, loaded with it): a soft thump into the box and a row's purr of its own, the rest the other games'. */
 export const sfx = ['plop', 'murr', 'mew', 'chime', 'flip', 'swoosh', 'whoosh', 'harp', 'blub', 'powerup', 'hiss', 'fall', 'rustle', 'ding'];

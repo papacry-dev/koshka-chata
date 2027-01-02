@@ -4,7 +4,7 @@ import {
   config, HOUR, DAY, dayKey, localHour, WANTS_PER_DAY, FREQ_MODES, POTTY_DIRT, monthKey, weekKey, prevWeekKey, prevMonthKey, weekEndsAt, monthEndsAt,
 } from './config.js';
 import {
-  ITEMS, TRAITS, LIMITS, REWARDED_GAMES_PER_DAY, CARE_KINDS, CARE_PURRS, BRANCHES, GAMES, PLAY_GAMES, FAIR_WEIGHTS, WEEK_PRIZES, WEEK_PRIZE_REST, leagueMedals,
+  ITEMS, TRAITS, LIMITS, REWARDED_GAMES_PER_DAY, CARE_KINDS, CARE_PURRS, BRANCHES, GAMES, PLAY_GAMES, gamePoints, GAME_POINTS_MAX, FAIR_WEIGHTS, WEEK_PRIZES, WEEK_PRIZE_REST, leagueMedals,
   sanitizeLook, randomLook, randomName, randomGender, isStockName, rollBreed, breedInfo, g, gameCoins, nextCoinStep, TRAIT_PERKS, rewardLevel,
   fairSplit, fairCategoryName, PAIR_LEAGUE_MEDALS_MIN, plural,
 } from '../public/shared.js';
@@ -30,6 +30,9 @@ const itemOf = (id) => (Object.hasOwn(ITEMS, id) ? ITEMS[id] : v3Item(id));
 const FEED_THINGS = new Set(['buy', 'stars', 'play']);
 const WORLD_TOP = 10; // «🌍 Лучшие во всех чатах»: how many people a game shows
 const WORLD_TTL = 5 * 60e3; // the board of all chats is rebuilt after a game ends, else at most this often
+// weekRanking's SQL for gamePoints: a game with a scale counts its best over the scale, at most GAME_POINTS_MAX
+const TOUR_POINTS = `CASE g.game ${Object.entries(GAMES).filter(([, d]) => d.scale > 1)
+  .map(([k, d]) => `WHEN '${k}' THEN MIN(${GAME_POINTS_MAX}, g.best / ${d.scale})`).join(' ')} ELSE g.best END`;
 const feedRow = (f) => {
   if (!FEED_THINGS.has(f.kind) || Object.hasOwn(ITEMS, f.detail)) return f;
   const item = v3Item(f.detail);
@@ -910,8 +913,9 @@ export class Game {
         const perf = Math.min(1, score / GAMES[s.game].par);
         const stat = GAMES[s.game].stat;
         const gain = +(3 * perf * (1 - pet[stat] / 110)).toFixed(2);
-        const coins = Math.round(gameCoins(score, !!prev && score > prev.best) * (this.trait(pet, 'playful') ? TRAIT_PERKS.playfulGames : 1));
-        const xp = Math.min(25, 3 + Math.floor(score / 40));
+        const pts = gamePoints(s.game, score); // the common scale: a game with GAMES.scale pays by its points over the scale (shared.js gamePoints)
+        const coins = Math.round(gameCoins(pts, !!prev && score > prev.best) * (this.trait(pet, 'playful') ? TRAIT_PERKS.playfulGames : 1));
+        const xp = Math.min(25, 3 + Math.floor(pts / 40));
         pet[stat] = clamp(pet[stat] + gain);
         if (!inBox) {
           pet.mood = clamp(pet.mood + 8);
@@ -923,8 +927,8 @@ export class Game {
         this.addXp(pet, xp);
         this.savePet(pet);
         // as many purrs as points (the owner, 31.12: «столько же муров»), at least what a game gave before; a pair twice
-        const credited = this.creditCare(pet, userId, Date.now(), Math.max(CARE_PURRS, score));
-        rewards = { coins, xp, stat, gain, mood: inBox ? 0 : 8, next: nextCoinStep(score), purrs: credited.purrs, level: credited.level ? credited.level.to : null };
+        const credited = this.creditCare(pet, userId, Date.now(), Math.max(CARE_PURRS, pts));
+        rewards = { coins, xp, stat, gain, mood: inBox ? 0 : 8, next: nextCoinStep(pts) && nextCoinStep(pts) * (GAMES[s.game].scale || 1), purrs: credited.purrs, level: credited.level ? credited.level.to : null };
       }
       if (pet) this.logAction(pet, userId, 'game', `${s.game}:${score}`);
 
@@ -1006,12 +1010,13 @@ export class Game {
   }
 
   /**
-   * Chat tournament score = sum of the 5 best players' weekly records in each game. One league at a time: groups play
-   * groups, pairs «на двоих» play pairs (two people never reach a group's five; the owner, 30.12).
+   * Chat tournament score = sum of the 5 best players' weekly records in each game, each on the common scale (gamePoints:
+   * a game with GAMES.scale its best over the scale, GAME_POINTS_MAX at most; the old games as they are). One league at a time: groups
+   * play groups, pairs «на двоих» play pairs (two people never reach a group's five; the owner, 30.12).
    */
   weekRanking(week = weekKey(), league = 'groups') {
-    return this.db.prepare(`SELECT g.chat_id, c.title, SUM(g.best) AS score, COUNT(DISTINCT g.user_id) AS players
-      FROM (SELECT chat_id, user_id, best, ROW_NUMBER() OVER (PARTITION BY chat_id, game ORDER BY best DESC) rn
+    return this.db.prepare(`SELECT g.chat_id, c.title, SUM(${TOUR_POINTS}) AS score, COUNT(DISTINCT g.user_id) AS players
+      FROM (SELECT chat_id, user_id, game, best, ROW_NUMBER() OVER (PARTITION BY chat_id, game ORDER BY best DESC) rn
             FROM game_scores WHERE week = ? AND chat_id ${league === 'pairs' ? '<=' : '>'} ?) g
       JOIN chats c ON c.chat_id = g.chat_id
       WHERE g.rn <= 5 GROUP BY g.chat_id ORDER BY score DESC, g.chat_id`).all(week, PAIR_BASE);
@@ -1066,7 +1071,7 @@ export class Game {
         [league]: { top, total: ranking.length },
         [other]: { top: otherTop.map(row(this.weekCats(otherTop))), total: rankings[other].length },
       },
-      players: Object.values(byUser).sort((a, b) => Object.keys(GAMES).reduce((acc, k) => acc + b[k] - a[k], 0)),
+      players: Object.values(byUser).sort((a, b) => Object.keys(GAMES).reduce((acc, k) => acc + gamePoints(k, b[k]) - gamePoints(k, a[k]), 0)),
       myBest: byUser[userId] || Object.fromEntries(Object.keys(GAMES).map((k) => [k, 0])),
       records: this.gameRecords(chatId, userId), // «👑 Аня 1240» under each game: the group's records of all time
       world: this.worldRecords(userId), // «🌍 Лучшие во всех чатах»: people of every chat and pair
