@@ -855,7 +855,7 @@ export class Game {
       this.logAction(pet, p.user_id, 'stars', p.item);
       this.addAffinity(p.chat_id, p.user_id, 10);
       this.notify(p.chat_id, `⭐ Подарок от щедрого человека!\n${this.memberName(p.chat_id, p.user_id)} → ${pet.name}: ${got} 💛`, { button: 'Посмотреть', kind: 'always', moment: { kind: 'purchase' } });
-      return { got };
+      return { got, gender: pet.gender };
     });
   }
 
@@ -1394,7 +1394,8 @@ export class Game {
       };
       if (pet.status === 'egg') {
         const ws = this.eggWarmers(pet);
-        out.egg = { warmers: ws.map((x) => x.name || 'Кто-то'), need: config.hatchWarmers, iWarmed: ws.some((x) => x.user_id === userId) };
+        out.egg = { warmers: ws.map((x) => x.name || 'Кто-то'), need: config.hatchWarmers, iWarmed: ws.some((x) => x.user_id === userId),
+          purrs: this.clickRow(pet.id, Date.now()).purrs }; // the games' purrs wait in the kitten's piggy bank with its coins
       }
       out.favorites = this.favorites(chatId);
       if (pet.status === 'alive') {

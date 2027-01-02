@@ -81,3 +81,20 @@ test('the result in the box shows what the kitten got, where the coins wait, and
     assert.doesNotMatch(h, /начнутся, когда/);
   }
 });
+
+// Designer 31.12 (idea 23): «🪙 Монеты и мурр копятся котёнку» gave no number; the result says «+20 🪙», the box did not say
+// how much waits. The state now carries the box's purrs, the screen shows «в копилке 🪙 70 · 💗 1 420 мурр».
+test('the box says how much waits in the piggy bank: the coins and the purrs from the games', () => {
+  const game = box();
+  const caress = game.state(-1, 1).egg.purrs; // the caress itself purrs a little
+  assert.equal(caress, game.clickRow(game.getPet(-1).id, Date.now()).purrs);
+  const r = play(game, 1, 'catch', 600);
+  const s = game.state(-1, 1);
+  assert.equal(s.egg.purrs, caress + r.rewards.purrs);
+  assert.equal(s.pet.coins, game.getPet(-1).coins);
+  const src = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  const egg = src.slice(src.indexOf('function eggScreen()'), src.indexOf('function mainScreen()'));
+  assert.doesNotMatch(egg, /копятся котёнку/);
+  assert.match(egg, /в копилке/);
+  assert.match(egg, /egg\.purrs/);
+});

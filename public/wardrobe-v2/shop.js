@@ -7,7 +7,7 @@ import { visibleGear, thumbnail } from './render.js';
 import { choices } from './preview-data.js';
 import { LOOKS } from './looks.js';
 import { ITEMS, rewardLevel } from '../shared.js';
-import { SECTIONS, fittingTabs, tabOf, openTab, cardTag, nextPose, poseName, rewardNote, tryOn, swapOf, zoomView, bottomOf, basketTotals, buyAllLabel, ATELIER_CHOICES } from './fitting.js';
+import { SECTIONS, fittingTabs, tabOf, openTab, cardTag, nextPose, poseName, rewardNote, rewardStrip, REWARD_HINT, coinsShort, playAsk, PLAY_ASK, tryOn, swapOf, zoomView, bottomOf, basketTotals, buyAllLabel, ATELIER_CHOICES } from './fitting.js';
 
 // Price pictures instead of «мон.» and a black «★»: a gold coin and a Telegram-style gold star.
 const COIN='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="17" r="14" fill="#c8811c"/><circle cx="16" cy="15" r="14" fill="#ffc83a"/><circle cx="16" cy="15" r="10.5" fill="#ffdc6a" stroke="#e39b22" stroke-width="2"/><path d="M11 12.5c0-2 2.3-3.4 5-3.4s5 1.4 5 3.4" fill="none" stroke="#fff3b8" stroke-width="2.2" stroke-linecap="round"/><path d="M16 10.5v9" stroke="#d48a1d" stroke-width="2.6" stroke-linecap="round"/></svg>');
@@ -74,16 +74,23 @@ export function mountWardrobePreview(target,own,close,actions={}){
   '.colors{display:flex;gap:6px;margin:0 0 6px;padding:2px 2px 4px;overflow-x:auto;scrollbar-width:none}.colors::-webkit-scrollbar{display:none}.colors button{flex:0 0 44px;height:44px;padding:2px;border-radius:12px;box-shadow:0 2px 0 #e5d8c8}.colors img{width:36px;height:32px;object-fit:contain;display:block;margin:auto}'+
   '.cartlist{list-style:none;margin:6px 0 0;padding:0;max-height:22vh;overflow-y:auto}.cartlist li{display:flex;align-items:center;gap:6px;padding:3px 0;border-bottom:1px dashed #f0e6da}.cartlist li span:first-child{flex:1}.cartlist button{padding:2px 8px;box-shadow:none}'+
   '.cartbar{flex:0 0 auto;display:flex;align-items:center;gap:8px;margin-top:6px;padding:6px 6px 6px 12px;border-radius:16px;background:#fff3c4;font-weight:800}.cartbar .sum{flex:1;display:flex;gap:8px;align-items:center}.cartbar button{min-height:44px}'+
-  '.price{display:inline-flex;align-items:center;gap:3px;vertical-align:middle;font-weight:800}.price img{width:1.15em;height:1.15em;display:block}.card .price{font-size:12px;color:#62526d}';
+  '.price{display:inline-flex;align-items:center;gap:3px;vertical-align:middle;font-weight:800}.price img{width:1.15em;height:1.15em;display:block}.card .price{font-size:12px;color:#62526d}'+
+  // idea 32: a price the cat cannot pay yet is grey; the cat asks to play over its picture; a reward says how many purrs are left
+  '.card .price.short{color:#a9abbb}.price.short img{filter:grayscale(1);opacity:.55}'+
+  '.ask{position:absolute;left:8px;top:8px;max-width:calc(100% - 150px);min-height:44px;padding:6px 10px;border-radius:16px 16px 16px 4px;border:2px solid #ffc2d8;background:#fff;color:#c2185b;font-size:12px;font-weight:900;line-height:1.2;text-align:left;box-shadow:0 3px 0 #f3b5cc;animation:ask .3s ease-out}'+
+  '@keyframes ask{from{opacity:0;transform:translateY(4px) scale(.9)}}@media (prefers-reduced-motion:reduce){.ask{animation:none}}'+
+  '.deal .tapleft{display:block;width:100%;margin-top:6px;min-height:36px;padding:6px 10px;text-align:left;font-size:12px;color:#8a5a00;background:#fff3c4;border:0;box-shadow:0 2px 0 #f2d77c}';
  let eq={...pet.equipped},under=null,section=SECTIONS[0].id,picked=null,toy=null,pose='idle'; // opens on the sets, the New Year first
  let near=true; // a small thing picked: the picture comes close to it; a tap on the picture shows the whole cat and back
  const top=add('div','','top'),quit=add('button','Готово','close'),coins=add('span','','coins');
  top.append(add('b','Примерка'),coins,quit);
  const hero=add('div','','hero'),stage=add('div','','stage'),actor=add('div'),poseChip=add('button','','pose'),only=add('div','👁 видно только вам','only');
+ const ask=add('button',PLAY_ASK,'ask');ask.hidden=true; // short of coins: «Мур! Хочу такую 😻 Поиграем?», once a fitting
+ let asking={done:false,for:null};
  actor.style.cssText='position:absolute;inset:0;touch-action:pan-y';
  poseChip.title='Сменить позу';
  stage.append(actor); // the cat and a toy by her paws: the stage comes close to a small thing, the chips stay where they are
- hero.append(stage,poseChip,only);
+ hero.append(stage,poseChip,only,ask);
  const tabs=add('div','','tabs'),grid=add('div','','grid'),deal=add('div','','deal'),cartbar=add('div','','cartbar'),look=add('select','','look');
  tabs.setAttribute('aria-label','Разделы');
  deal.setAttribute('aria-live','polite');deal.hidden=true;cartbar.hidden=true;
@@ -154,12 +161,15 @@ export function mountWardrobePreview(target,own,close,actions={}){
    hero.classList.toggle('zoom',!!z);hero.classList.toggle('near',!!z&&near);
    stage.style.transform=z&&near?'translate('+z.x+'px,'+z.y+'px) scale('+z.k+')':'';
  }
- hero.onclick=e=>{if(!hero.classList.contains('zoom')||e.target.closest('.pose'))return;near=!near;frame()};
+ hero.onclick=e=>{if(!hero.classList.contains('zoom')||e.target.closest('.pose,.ask'))return;near=!near;frame()};
+ ask.onclick=()=>{dispose();actions.games()}; // to «Игры»: the fitting room closes, the game opens the tab
  function paint(){
    move()
    stage.querySelector(':scope>img')?.remove()
    if(toy){const t=image(toy);t.loading='eager';t.alt=toy.name;stage.append(t)}
    coins.textContent='🪙 '+pet.coins;
+   const short=!!actions.games&&!preset&&!showCart&&!!picked&&!has(picked)&&coinsShort(picked,pet.coins);
+   asking=playAsk(asking,picked,short);ask.hidden=!asking.for;
    for(const b of grid.querySelectorAll('.card'))b.setAttribute('aria-pressed',String(b.dataset.id?b.dataset.id===picked?.id:b.dataset.model===picked?.model));
    offer();
  }
@@ -252,7 +262,9 @@ export function mountWardrobePreview(target,own,close,actions={}){
      b.onclick=()=>run(()=>actions.equip(x.id,!worn),worn?'Снято':'Надето',!worn);
      row.append(b);
    }else if(rewardLevel(x.id)){
-     deal.append(add('div',rewardNote(rewardLevel(x.id),pet.gender),'was'));
+     const level=rewardLevel(x.id),clicker=actions.clicker?.(),strip=rewardStrip(level,clicker);
+     deal.append(add('div',rewardNote(level,pet.gender,!!clicker?.pair),'was'));
+     if(strip){const t=add('button','💗 '+strip,'tapleft');t.onclick=()=>say(REWARD_HINT);deal.append(t)} // a tap: where purrs come from
    }else if(x.gift){ // the server refuses to sell it as well
      deal.append(add('div','🎁 Новогодний подарок, не продаётся','was'));
    }else{
@@ -340,7 +352,9 @@ export function mountWardrobePreview(target,own,close,actions={}){
      const b=add('button','',groups&&x.atelier?'card set':'card');
      b.dataset.model=x.model;if(one)b.dataset.id=x.id;
      const tag=cardTag(ids,{on,cart,gender,mine:id=>has(byId(id)),toy:x.slot==='toy',gift:!!x.gift});
-     b.append(image(x),add('b',x.name.split(' · ')[0]),tag?add('span',tag.text,'tag '+tag.kind):priceOf(x));
+     const label=tag?add('span',tag.text,'tag '+tag.kind):priceOf(x);
+     if(!tag&&coinsShort(x,pet.coins))label.classList.add('short'); // not enough coins yet: a grey price
+     b.append(image(x),add('b',x.name.split(' · ')[0]),label);
      b.onclick=()=>choose(x);grid.append(b)
    }
    if(!grid.children.length)grid.append(add('div','Здесь пока ничего нет','empty'));

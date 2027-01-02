@@ -259,6 +259,12 @@ const HELP = `📖 Как играть
 
 Чтобы кошка слышала «кис-кис», боту нужен доступ к сообщениям (privacy mode off в @BotFather).`;
 
+/** The private-chat answer to a Stars payment; `r` is what completePurchase returned (its `gender` is the pet's). */
+export function paidText(r) {
+  if (r?.review) return '⭐ Оплата пришла, но подарок выдать не получилось (у чата сменилась кошка или заказ не совпал). Напишите /paysupport — вернём звёзды.';
+  return g(r?.gender, '⭐ Спасибо! Подарок уже у {кота|кошки} 😻');
+}
+
 async function handleUpdate(game, u) {
   if (await handleFeedbackUpdate(game, u)) return;
   if (await handleWishChat(game, u)) return; // «🎤 Голосом» from the game: a voice or a picture for the author
@@ -315,8 +321,7 @@ async function handleUpdate(game, u) {
   if (msg.successful_payment) {
     const sp = msg.successful_payment;
     const r = game.completePurchase(sp.invoice_payload, sp.telegram_payment_charge_id, msg.from.id, sp.total_amount);
-    const text = r?.review ? '⭐ Оплата пришла, но подарок выдать не получилось (у чата сменилась кошка или заказ не совпал). Напишите /paysupport — вернём звёзды.' : '⭐ Спасибо! Подарок уже у кошки 😻';
-    if (msg.chat.type === 'private') await tg('sendMessage', { chat_id: msg.chat.id, text }).catch(() => {});
+    if (msg.chat.type === 'private') await tg('sendMessage', { chat_id: msg.chat.id, text: paidText(r) }).catch(() => {});
     return;
   }
   if (msg.migrate_to_chat_id) { game.migrateChat(msg.chat.id, msg.migrate_to_chat_id); return; }

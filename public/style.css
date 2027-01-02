@@ -548,8 +548,31 @@ input { font: inherit; }
 .shop-later > div { display: flex; flex-wrap: wrap; gap: 8px 12px; }
 .shop-later button { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 48px; padding: 0; color: var(--muted); font-size: 12px; font-weight: 800; white-space: nowrap; }
 .shop-later button span { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 14px; background: #f4f1ee; font-size: 24px; line-height: 1; }
-.shop-coins { display: flex; flex-direction: column; align-items: center; width: 100%; min-height: 44px; margin: 2px 0 8px; padding: 8px 12px; border-radius: 16px; background: #fff6d6; color: #8a6100; font-size: 14px; }
-.shop-coins span { color: #a87400; font-size: 13px; font-weight: 800; }
+/* «🎮 Монетки за игры» under the shop's list (public/shop-earn.js; tiles and dots as «🎮 Мини-игры» on «Кошка», room.css) */
+.shop-earn { margin-bottom: 12px; padding: 14px 14px 12px; }
+.shop-earn .cg-head { align-items: center; flex-wrap: nowrap; margin-bottom: 10px; }
+.shop-earn .cg-head h3 { flex: none; margin: 0; font-size: 17px; white-space: nowrap; }
+.se-who { color: #a87400; font-size: 12.5px; font-weight: 900; white-space: nowrap; }
+.shop-earn .se-steps { margin: 12px 0 0; }
+.shop-earn .se-steps span { padding: 4px 2px 3px; font-size: 11.5px; }
+.shop-earn .se-steps b { font-size: 15px; }
+.shop-earn .se-steps span:not(.next) { background: #fff6d6; color: #b08a2e; }
+.shop-earn .se-steps.off span { background: #f4f1ee; color: #b5b3bd; filter: grayscale(1); }
+.se-scale { margin: 6px 0 0; text-align: center; color: #8d8a9c; font-size: 12px; font-weight: 800; }
+.se-need { margin: 8px 0 0; text-align: center; text-wrap: balance; color: #bc2459; font-size: 13px; font-weight: 800; line-height: 1.3; }
+.shop-earn .cg-foot { margin-top: 10px; }
+.shop-earn.flash { animation: seFlash 1.2s ease 1; }
+@keyframes seFlash { 0%, 100% { box-shadow: 0 0 0 0 #ffc83d00; } 30% { box-shadow: 0 0 0 4px #ffc83d; } }
+@media (prefers-reduced-motion: reduce) { .shop-earn.flash { animation: none; } }
+@media (max-width: 359px) {
+  .shop-earn { padding: 12px 10px 10px; }
+  .shop-earn .cg-head { flex-wrap: wrap; row-gap: 2px; }
+  .shop-earn .cg-head h3 { font-size: 16px; }
+  .se-who { font-size: 11.5px; }
+  .shop-earn .se-steps b { font-size: 14px; }
+  .shop-earn .cg-foot { font-size: 12px; }
+}
+.shop-stars { text-wrap: balance; }
 @media (max-width: 359px) {
   .shop-head { gap: 10px; padding: 10px; }
   .shop-pic { width: 64px; height: 64px; border-radius: 16px; }
@@ -623,6 +646,11 @@ input { font: inherit; }
 /* three games under the kitten while it waits (WAIT_GAMES): a tile each, emoji over the name, in one row down to 320 px */
 .wait-title { margin: 14px 0 0; color: var(--text); font-size: 15px; font-weight: 900; }
 .wait-note { margin: 2px 0 0; color: var(--muted); font-size: 13px; font-weight: 700; text-wrap: balance; }
+/* the kitten's piggy bank: what the games in the box have brought (designer 31.12, idea 23) */
+.wait-note .bank { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; padding: 5px 12px; border-radius: 99px; background: #fff6d6;
+  box-shadow: 0 2px 0 #f2d77c; color: #8a6100; font-size: 13.5px; font-weight: 800; white-space: nowrap; }
+.wait-note .bank b { color: #6b4a00; font-size: 15px; font-weight: 900; }
+.wait-note .bank .p b { color: #c8325e; }
 .wait-games { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
 .wait-play { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 72px; padding: 8px 4px;
   background: #fff; border: 2px solid var(--line); border-radius: 16px; box-shadow: 0 3px 0 #e5d8c8; color: var(--text);
@@ -631,6 +659,8 @@ input { font: inherit; }
 .wait-play:active { transform: translateY(2px); box-shadow: 0 1px 0 #e5d8c8; }
 @media (max-width: 359px) {
   .wait-note { font-size: 12px; } /* one line at 320 px */
+  .wait-note .bank { padding: 4px 10px; font-size: 12.5px; }
+  .wait-note .bank b { font-size: 14px; }
   .wait-games { gap: 6px; }
   .wait-play { font-size: 12px; }
   .restyle { gap: 6px; }
