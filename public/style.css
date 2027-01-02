@@ -615,6 +615,11 @@ input { font: inherit; }
 /* three games under the kitten while it waits (WAIT_GAMES): a tile each, emoji over the name, in one row down to 320 px */
 .wait-title { margin: 14px 0 0; color: var(--text); font-size: 15px; font-weight: 900; }
 .wait-note { margin: 2px 0 0; color: var(--muted); font-size: 13px; font-weight: 700; text-wrap: balance; }
+/* the kitten's piggy bank: what the games in the box have brought (designer 31.12, idea 23) */
+.wait-note .bank { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; padding: 5px 12px; border-radius: 99px; background: #fff6d6;
+  box-shadow: 0 2px 0 #f2d77c; color: #8a6100; font-size: 13.5px; font-weight: 800; white-space: nowrap; }
+.wait-note .bank b { color: #6b4a00; font-size: 15px; font-weight: 900; }
+.wait-note .bank .p b { color: #c8325e; }
 .wait-games { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
 .wait-play { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 72px; padding: 8px 4px;
   background: #fff; border: 2px solid var(--line); border-radius: 16px; box-shadow: 0 3px 0 #e5d8c8; color: var(--text);
@@ -623,6 +628,8 @@ input { font: inherit; }
 .wait-play:active { transform: translateY(2px); box-shadow: 0 1px 0 #e5d8c8; }
 @media (max-width: 359px) {
   .wait-note { font-size: 12px; } /* one line at 320 px */
+  .wait-note .bank { padding: 4px 10px; font-size: 12.5px; }
+  .wait-note .bank b { font-size: 14px; }
   .wait-games { gap: 6px; }
   .wait-play { font-size: 12px; }
   .restyle { gap: 6px; }

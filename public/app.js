@@ -664,7 +664,7 @@ function eggScreen() {
       <p class="warm-rule">${warmRule(egg.need, pair)}</p>
       ${egg.iWarmed ? '' : `<button class="btn block big-cta" data-a="warm">🤲 Приласкать</button>`}${eggCall(egg)}
       <p class="wait-title">🎮 Поиграть, пока ждём</p>
-      <p class="wait-note">🪙 Монеты и мурр копятся котёнку</p>
+      <p class="wait-note"><span class="bank">в копилке <span>🪙 <b>${pet.coins}</b></span>${egg.purrs ? `<span class="p">· 💗 <b>${egg.purrs.toLocaleString('ru-RU')}</b> мурр</span>` : ''}</span></p>
       <div class="wait-games">${WAIT_GAMES.map((k) => `<button class="wait-play" data-a="play" data-v="${k}"><span class="em">${GAMES[k].emoji}</span>${GAMES[k].name.replace(/ (\S{1,2}) /g, ' $1\u00a0')}</button>`).join('')}</div>
       <p class="restyle-title">Пока не приютили:</p>
       <div class="restyle">

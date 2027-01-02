@@ -1394,7 +1394,8 @@ export class Game {
       };
       if (pet.status === 'egg') {
         const ws = this.eggWarmers(pet);
-        out.egg = { warmers: ws.map((x) => x.name || 'Кто-то'), need: config.hatchWarmers, iWarmed: ws.some((x) => x.user_id === userId) };
+        out.egg = { warmers: ws.map((x) => x.name || 'Кто-то'), need: config.hatchWarmers, iWarmed: ws.some((x) => x.user_id === userId),
+          purrs: this.clickRow(pet.id, Date.now()).purrs }; // the games' purrs wait in the kitten's piggy bank with its coins
       }
       out.favorites = this.favorites(chatId);
       if (pet.status === 'alive') {
