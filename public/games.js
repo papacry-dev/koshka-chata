@@ -7,6 +7,7 @@ import { catHeadSVG } from './pet.js';
 import { headPicture, pawPicture } from './cat-live.js';
 import { GAMES, PLAY_GAMES, GAME_COIN_STEPS, gamePoints, gameCoinSteps, isNewGame, REWARDED_GAMES_PER_DAY, TRAIT_PERKS, WEEK_PRIZES, WEEK_PRIZE_REST, PAIR_LEAGUE_MEDALS_MIN, PAIR_PURRS, leagueMedals, plural, purrRule } from './shared.js';
 import { COLS, ROWS, WHITE, BLAST, newBoard, play, findMoves, adjacent, boardFrom, boardRows } from './match3.js';
+import * as art from './games-art.js';
 
 // The player's own cat as in her room (cat-live.js): her head in her hat, glasses and collar, calm and happy, and her two front
 // paws. pet.js's spare head draws a kitten still in its box, and a cat whose picture the browser could not draw. Each picture
@@ -217,6 +218,16 @@ function catchGame(g) {
   const DURATION = 30;
   let items = [], score = 0, combo = 0, px = g.W / 2, targetX = px, t0 = 0, last = 0, spawnAcc = 0, shake = 0, floaters = [];
   const R = 30;
+  // the look (public/games-art.js): the pond under a rainy sky, the sparks of a catch, the cat's little hop, the title
+  const back = art.backdrop(g), fx = art.sparks(), still = art.calm(), dpr = Math.min(2, window.devicePixelRatio || 1);
+  let sky = null, bump = 0, intro = null;
+  const scene = (ctx, dt) => {
+    const { W, H } = g;
+    if (!sky || sky.W !== W || sky.H !== H) sky = { ...art.pondSky(W, H), W, H };
+    back.draw(ctx, `${W}x${H}`, () => art.bakePond(W, H, dpr));
+    art.drawPondSky(ctx, sky, W, H, dt, still);
+  };
+  const SPARK = { star: ['#ffd60a', '#fff', '#ffb703'], food: ['#7fd3ff', '#fff', '#ffd6a5'], bomb: ['#6ab04c', '#a3d977', '#e63946'] };
 
   // relative control, like a trackpad: drag anywhere — the cat moves by the same distance, the finger never covers it
   let dragFrom = null, dragStart = 0;
@@ -233,8 +244,10 @@ function catchGame(g) {
 
   function drawPlayer() {
     const { ctx, H } = g;
-    const y = H - 150; // room below for the finger
-    if (drawFace(ctx, g.face, px, y, R * 1.25, combo >= 3)) return;
+    const y = H - 150 - Math.sin(Math.min(1, bump) * Math.PI) * 6; // room below for the finger; a little hop as she catches
+    const s = 1 + Math.sin(Math.min(1, bump) * Math.PI) * 0.08;
+    ctx.save(); ctx.globalAlpha = 0.22; ctx.fillStyle = '#5a3418'; ctx.beginPath(); ctx.ellipse(px, art.pondOf(H).deck + 6, R * 1.3, 5, 0, 0, 7); ctx.fill(); ctx.restore();
+    if (drawFace(ctx, g.face, px, y, R * 1.25 * s, combo >= 3)) return;
     ctx.save();
     catEars(ctx, px, y, R, g.color);
     ctx.fillStyle = g.color; ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.lineWidth = 4;
@@ -271,9 +284,14 @@ function catchGame(g) {
       it.y += it.v * dt; it.rot += dt * 2;
       if (!it.hit && Math.abs(it.x - px) < R + 14 && Math.abs(it.y - py) < R + 10) {
         it.hit = true;
-        if (it.type === 'bomb') { score = Math.max(0, score - 20); combo = 0; shake = 0.35; haptic('heavy'); floaters.push({ x: it.x, y: it.y, t: '-20', c: '#e63946', a: 1 }); g.sound('hiss', { vol: 0.9, rate: rnd(0.96, 1.06) }); }
-        else {
-          combo++;
+        if (it.type === 'bomb') {
+          score = Math.max(0, score - 20); combo = 0; shake = 0.35; haptic('heavy'); floaters.push({ x: it.x, y: it.y, t: '-20', c: '#e63946', a: 1 }); g.sound('hiss', { vol: 0.9, rate: rnd(0.96, 1.06) });
+          fx.burst(it.x, it.y, SPARK.bomb, 9, { kind: 'drop', speed: 190, g: 420, up: 60, size: 4.5 }); fx.ring(it.x, it.y, 'rgba(230,57,70,.8)', 12, 56, 0.35, 5);
+        } else {
+          combo++; bump = 0.0001;
+          fx.burst(it.x, it.y, SPARK[it.type === 'star' ? 'star' : 'food'], it.type === 'star' ? 10 : 6, { speed: it.type === 'star' ? 210 : 150, size: it.type === 'star' ? 6 : 4.5, max: 0.45 });
+          fx.ring(it.x, it.y, it.type === 'star' ? 'rgba(255,200,40,.9)' : 'rgba(255,255,255,.9)', 10, it.type === 'star' ? 60 : 40, 0.35, it.type === 'star' ? 5 : 3.5);
+          if (combo === 10 || combo === 20) fx.word(px, H - 225, `×${combo >= 20 ? 3 : 2}!`, '#ff7b00', 34, 0.6);
           const pts = (it.type === 'star' ? 25 : 10) * (combo >= 20 ? 3 : combo >= 10 ? 2 : 1);
           score += pts; haptic();
           floaters.push({ x: it.x, y: it.y, t: `+${pts}`, c: it.type === 'star' ? '#ffb703' : '#2a9d8f', a: 1 });
@@ -281,18 +299,22 @@ function catchGame(g) {
           else g.combo(combo, 'blub', { vol: 0.9 });
         }
       } else if (!it.hit && it.y > H + 30 && it.type !== 'bomb') combo = 0;
+      if (!it.hit && !it.wet && it.y > art.pondOf(H).water + 10) { it.wet = true; fx.burst(it.x, it.y - 4, ['#d7f1ff', '#fff'], 5, { kind: 'drop', speed: 90, up: 110, g: 500, size: 2.6, max: 0.5 }); fx.ring(it.x, it.y, 'rgba(255,255,255,.7)', 4, 22, 0.45, 2); }
     }
     items = items.filter((it) => !it.hit && it.y < H + 40);
 
     ctx.save();
     if (shake > 0) { shake -= dt; ctx.translate((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14); }
     ctx.clearRect(-20, -20, W + 40, H + 40);
+    scene(ctx, dt);
+    if (bump) bump = bump >= 1 ? 0 : bump + dt / 0.22;
     ctx.font = '34px system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (const it of items) { ctx.save(); ctx.translate(it.x, it.y); ctx.rotate(Math.sin(it.rot) * 0.3); ctx.fillText(it.e, 0, 0); ctx.restore(); }
     drawPlayer();
-    ctx.font = 'bold 22px system-ui, sans-serif';
-    for (const f of floaters) { f.y -= 50 * dt; f.a -= dt * 1.4; ctx.globalAlpha = Math.max(0, f.a); ctx.fillStyle = f.c; ctx.fillText(f.t, f.x, f.y); }
+    fx.draw(ctx, dt);
+    ctx.font = '900 23px system-ui, sans-serif'; ctx.lineJoin = 'round'; ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(255,255,255,.92)';
+    for (const f of floaters) { f.y -= 50 * dt; f.a -= dt * 1.4; ctx.globalAlpha = Math.max(0, f.a); ctx.fillStyle = f.c; ctx.strokeText(f.t, f.x, f.y); ctx.fillText(f.t, f.x, f.y); }
     ctx.globalAlpha = 1;
     floaters = floaters.filter((f) => f.a > 0);
     ctx.restore();
@@ -300,13 +322,40 @@ function catchGame(g) {
     g.hudL.textContent = `⭐ ${score}${combo >= 10 ? `  ×${combo >= 20 ? 3 : 2}` : ''}`;
     g.hudR.textContent = `⏱ ${Math.ceil(left)}`;
     g.clock(left);
-    if (left <= 0) return g.finish(score);
+    if (left <= 0) { back.release(); return g.finish(score); }
     requestAnimationFrame(frame);
   }
 
+  // ---- the title scene: the name over the rules, fish raining slowly into the pond, the cat on the jetty watching them
+  function introFrame(ts) {
+    if (!intro || g.isStopped()) { if (g.isStopped()) back.release(); return; }
+    const { ctx, W, H } = g, dt = Math.min(0.05, (ts - intro.last) / 1000 || 0), t = (performance.now() - intro.t0) / 1000;
+    intro.last = ts;
+    if (!intro.logo || intro.key !== `${W}x${H}`) { intro.key = `${W}x${H}`; intro.logo = art.bakeLogo(art.LOGOS.catch.lines, art.LOGOS.catch, W, art.introSlots(W, H, art.introRects(g)).logo, dpr); }
+    ctx.clearRect(0, 0, W, H);
+    scene(ctx, dt);
+    ctx.font = `30px ${EMOJI_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const P = art.pondOf(H);
+    for (const f of intro.fish) {
+      if (!still) { f.y += f.v * dt; f.rot += dt * 2; }
+      if (f.y > P.water + 12) { fx.burst(f.x, P.water + 8, ['#d7f1ff', '#fff'], 5, { kind: 'drop', speed: 80, up: 110, g: 500, size: 2.6 }); fx.ring(f.x, P.water + 12, 'rgba(255,255,255,.7)', 4, 22, 0.45, 2); Object.assign(f, { x: rnd(30, W - 30), y: -30, v: rnd(70, 110) }); }
+      ctx.save(); ctx.translate(f.x + Math.sin(t * 1.5 + f.ph) * 10, f.y); ctx.rotate(Math.sin(f.rot) * 0.3); ctx.fillText(f.e, 0, 0); ctx.restore();
+    }
+    art.drawLogo(ctx, intro.logo, t, still);
+    const near = intro.fish.reduce((a, f) => (f.y > a.y ? f : a), intro.fish[0]);
+    targetX = clamp(near.x, R, W - R); px += (targetX - px) * Math.min(1, dt * (still ? 0 : 1.6));
+    drawPlayer();
+    fx.draw(ctx, dt);
+    requestAnimationFrame(introFrame);
+  }
+
   return {
-    preview() { g.hudL.textContent = '⭐ 0'; g.hudR.textContent = `⏱ ${DURATION}`; drawPlayer(); },
-    start() { t0 = performance.now(); last = t0; requestAnimationFrame(frame); },
+    preview() {
+      g.hudL.textContent = '⭐ 0'; g.hudR.textContent = `⏱ ${DURATION}`;
+      intro = { t0: performance.now(), last: 0, fish: [0.2, 0.5, 0.8, 0.35].map((k, i) => ({ x: g.W * [0.2, 0.75, 0.45, 0.88][i], y: -30 + k * g.H * 0.8, v: rnd(70, 110), e: FOODS[i], rot: rnd(0, 6), ph: rnd(0, 6) })) };
+      requestAnimationFrame(introFrame);
+    },
+    start() { intro = null; px = targetX = g.W / 2; t0 = performance.now(); last = t0; requestAnimationFrame(frame); },
   };
 }
 
@@ -507,6 +556,21 @@ function laserGame(g) {
   };
   dot.x = g.W / 2; dot.y = (top() + bottom()) / 2; pick(false);
   const mult = () => (combo >= 12 ? 4 : combo >= 8 ? 3 : combo >= 4 ? 2 : 1);
+  // the look (public/games-art.js): the dusky room with its lamp, dust in the light, the sparks of a catch, the title
+  const back = art.backdrop(g), fx = art.sparks(), still = art.calm(), dpr = Math.min(2, window.devicePixelRatio || 1);
+  const dust = art.motes(14, 9);
+  let intro = null;
+  const scene = (ctx, dt, now) => {
+    const { W, H } = g;
+    back.draw(ctx, `${W}x${H}`, () => art.bakeDusk(W, H, FLOOR, dpr));
+    art.drawMotes(ctx, dust, { x0: 0, x1: W * 0.6, y0: H * 0.25, y1: H - FLOOR }, 'rgba(255,220,170,.9)', dt, now, still);
+  };
+  const drawDot = (ctx, x, y, pulse) => {
+    const gl = art.laserGlow(dpr), r = 34 * pulse;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(gl, x - r, y - r, r * 2, r * 2); ctx.restore();
+    ctx.fillStyle = '#ff1f1f'; ctx.beginPath(); ctx.arc(x, y, 8, 0, 7); ctx.fill();
+    ctx.fillStyle = '#ffd6d6'; ctx.beginPath(); ctx.arc(x - 2, y - 2, 3, 0, 7); ctx.fill();
+  };
 
   g.canvas.addEventListener('pointerdown', (e) => {
     e.preventDefault();
@@ -519,13 +583,15 @@ function laserGame(g) {
       score = Math.min(MAX, score + pts);
       floaters.push({ x: dot.x, y: dot.y - 30, t: `+${pts}`, c: mult() > 1 ? '#ff7b00' : '#2a9d8f', a: 1 });
       for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2 + rnd(0, 0.5); bursts.push({ x: p.x, y: p.y, vx: Math.cos(a) * 140, vy: Math.sin(a) * 140, rot: a + Math.PI / 2, a: 1, s: 13 }); }
+      fx.ring(dot.x, dot.y, 'rgba(255,90,90,.95)', 8, 44 + 6 * mult(), 0.32, 5); fx.burst(dot.x, dot.y, ['#ff4d4d', '#ffd6d6', '#fff'], 8, { speed: 200, size: 4.5, max: 0.4 });
       pawUp = 1; haptic(mult() > 2 ? 'medium' : 'light');
       g.combo(combo, 'pew', { vol: 0.85 });
-      if (mult() > was) g.sound('powerup', { vol: 0.85, rate: 2 ** ((mult() - 2) / 6) });
+      if (mult() > was) { g.sound('powerup', { vol: 0.85, rate: 2 ** ((mult() - 2) / 6) }); fx.word(clamp(dot.x, 60, g.W - 60), Math.max(110, dot.y - 70), `×${mult()}!`, '#ff7b00', 36, 0.6); }
       dot.cool = 0.3; dot.dash = 0.4; pick(true); // the dot runs away
     } else {
       combo = 0; missFlash = 0.15;
       bursts.push({ x: p.x, y: p.y, vx: 0, vy: 0, rot: 0, a: 0.7, s: 18, miss: true });
+      fx.ring(p.x, p.y, 'rgba(200,190,220,.6)', 6, 26, 0.3, 2.5);
       haptic('soft');
       g.sound('swoosh', { vol: 0.7, rate: rnd(0.9, 1.1) });
     }
@@ -550,22 +616,17 @@ function laserGame(g) {
   }
 
   function draw(dt) {
-    const { ctx, W, H } = g;
+    const { ctx, W, H } = g, now = performance.now();
     ctx.clearRect(0, 0, W, H);
-    if (missFlash > 0) { missFlash -= dt; ctx.fillStyle = 'rgba(230,57,70,.08)'; ctx.fillRect(0, 0, W, H); }
-    floorBand(ctx, W, H, FLOOR);
+    scene(ctx, dt, now);
+    if (missFlash > 0) { missFlash -= dt; ctx.fillStyle = 'rgba(230,57,70,.1)'; ctx.fillRect(0, 0, W, H); }
     // trail + dot
     for (let i = 0; i < trail.length; i++) {
-      const t = trail[i]; ctx.globalAlpha = (i / trail.length) * 0.35;
-      ctx.fillStyle = '#ff2d2d'; ctx.beginPath(); ctx.arc(t.x, t.y, 3 + (i / trail.length) * 5, 0, 7); ctx.fill();
+      const t = trail[i]; ctx.globalAlpha = (i / trail.length) * 0.45;
+      ctx.fillStyle = '#ff3b3b'; ctx.beginPath(); ctx.arc(t.x, t.y, 3 + (i / trail.length) * 5, 0, 7); ctx.fill();
     }
     ctx.globalAlpha = 1;
-    const pulse = 1 + Math.sin(performance.now() / 90) * 0.12;
-    const glow = ctx.createRadialGradient(dot.x, dot.y, 0, dot.x, dot.y, 30 * pulse);
-    glow.addColorStop(0, 'rgba(255,40,40,.9)'); glow.addColorStop(0.3, 'rgba(255,40,40,.45)'); glow.addColorStop(1, 'rgba(255,40,40,0)');
-    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(dot.x, dot.y, 30 * pulse, 0, 7); ctx.fill();
-    ctx.fillStyle = '#ff1f1f'; ctx.beginPath(); ctx.arc(dot.x, dot.y, 8, 0, 7); ctx.fill();
-    ctx.fillStyle = '#ffd6d6'; ctx.beginPath(); ctx.arc(dot.x - 2, dot.y - 2, 3, 0, 7); ctx.fill();
+    drawDot(ctx, dot.x, dot.y, 1 + Math.sin(now / 90) * 0.12);
     // paw-print bursts
     for (const b of bursts) {
       b.x += b.vx * dt; b.y += b.vy * dt; b.vx *= 0.9; b.vy *= 0.9; b.a -= dt * (b.miss ? 2 : 1.6);
@@ -576,9 +637,10 @@ function laserGame(g) {
     bursts = bursts.filter((b) => b.a > 0);
     pawUp = Math.max(0, pawUp - dt * 4);
     peekCat(ctx, W / 2, H - 48, 60, g.color, dot.x, dot.y, { paw: pawUp, happy: pawUp > 0.5, face: g.face });
+    fx.draw(ctx, dt);
     floaters = drawFloaters(ctx, floaters, dt);
     if (!running && el === 0) {
-      ctx.fillStyle = '#6c757d'; ctx.font = '17px system-ui, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillStyle = '#e9ddf5'; ctx.font = '17px system-ui, sans-serif'; ctx.textAlign = 'center';
       ctx.fillText('Тапай по красной точке!', W / 2, H - FLOOR - 70);
     }
     g.hudL.textContent = `🔴 ${score}${mult() > 1 ? `  ×${mult()}` : ''}`;
@@ -592,13 +654,41 @@ function laserGame(g) {
     el = (ts - t0) / 1000;
     update(dt); draw(dt);
     g.clock(DURATION - el);
-    if (el >= DURATION) { running = false; return g.finish(Math.min(MAX, score)); }
+    if (el >= DURATION) { running = false; back.release(); return g.finish(Math.min(MAX, score)); }
     requestAnimationFrame(frame);
   }
 
+  // ---- the title scene: the name over the rules, the dot drawing slow loops on the floor, the cat's eyes after it, a swipe now and then
+  function introFrame(ts) {
+    if (!intro || running || g.isStopped()) { if (g.isStopped()) back.release(); return; }
+    const { ctx, W, H } = g, now = performance.now(), dt = Math.min(0.05, (ts - intro.last) / 1000 || 0), t = still ? 0.8 : (now - intro.t0) / 1000;
+    intro.last = ts;
+    const S = art.introSlots(W, H, intro.rects);
+    if (!intro.logo || intro.key !== `${W}x${H}`) { intro.key = `${W}x${H}`; intro.logo = art.bakeLogo(art.LOGOS.laser.lines, art.LOGOS.laser, W, S.logo, dpr); }
+    ctx.clearRect(0, 0, W, H);
+    scene(ctx, dt, now);
+    const cy = (S.below.top + H - FLOOR - 30) / 2, ay = Math.max(14, (H - FLOOR - 30 - S.below.top) * 0.32);
+    const x = W / 2 + Math.sin(t * 0.9) * W * 0.34, y = cy + Math.sin(t * 1.8) * ay;
+    intro.trail.push({ x, y }); if (intro.trail.length > 14) intro.trail.shift();
+    intro.trail.forEach((p, i) => { ctx.globalAlpha = (i / intro.trail.length) * 0.45; ctx.fillStyle = '#ff3b3b'; ctx.beginPath(); ctx.arc(p.x, p.y, 3 + (i / intro.trail.length) * 5, 0, 7); ctx.fill(); });
+    ctx.globalAlpha = 1;
+    drawDot(ctx, x, y, 1 + Math.sin(now / 90) * 0.12);
+    art.drawLogo(ctx, intro.logo, t, still);
+    if (!still && (intro.swipe -= dt) <= 0) { intro.swipe = rnd(1.1, 1.8); pawUp = 1; fx.burst(x, y, ['#ff4d4d', '#ffd6d6', '#fff'], 6, { speed: 150, size: 4, max: 0.4 }); }
+    pawUp = Math.max(0, pawUp - dt * 4);
+    peekCat(ctx, W / 2, H - 48, 60, g.color, x, y, { paw: pawUp, happy: pawUp > 0.5, face: g.face });
+    fx.draw(ctx, dt);
+    requestAnimationFrame(introFrame);
+  }
+
   return {
-    preview() { draw(0); },
-    start() { running = true; t0 = performance.now(); last = t0; requestAnimationFrame(frame); },
+    preview() {
+      art.lightHud(g);
+      g.hudL.textContent = '🔴 0'; g.hudR.textContent = `⏱ ${DURATION}`;
+      intro = { t0: performance.now(), last: 0, swipe: 1.2, trail: [], rects: art.introRects(g) };
+      requestAnimationFrame(introFrame);
+    },
+    start() { intro = null; pawUp = 0; running = true; t0 = performance.now(); last = t0; requestAnimationFrame(frame); },
   };
 }
 
@@ -992,6 +1082,10 @@ function match3Game(g) {
   let score = 0, shown = 0, t0 = 0, last = 0, el = 0, running = false, ended = false, finished = false, busy = false;
   let selected = -1, drag = null, hint = null, idleSince = 0, shake = null, happyUntil = 0, pawUp = 0, look = null;
   const noted = new Set();
+  // the look (public/games-art.js): a cosy room round the board, the board on a wooden tray, dust in the window's light, the rim
+  // glowing warm on a cascade, the title
+  const back = art.backdrop(g), still = art.calm(), dust = art.motes(12, 4);
+  let tray = null, rim = 0, intro = null;
 
   // the five heads, normal and happy, decoded once
   let decoded = false, tiles = null;
@@ -1002,7 +1096,7 @@ function match3Game(g) {
   }));
   Promise.all(heads.flat().map((im) => (im.decode ? im.decode() : Promise.resolve()).catch(() => {}))).then(() => {
     decoded = true; tiles = null;
-    if (!running && !g.isStopped()) draw(0);
+    if (!running && !g.isStopped() && !intro) draw(0);
   });
 
   function layout() {
@@ -1073,6 +1167,7 @@ function match3Game(g) {
     if (blastPts > 0) { const bl = w.blasts[0]; floaters.push({ ...cellPx(L, bl.col, bl.row - 0.5), t: `+${blastPts}`, c: bl.c >= 0 ? M3_FURS[bl.c].ink : M3_YARN.ink, a: 1.4 }); }
     score += w.points;
     if (w.k >= 2) banner = { t: `Мурр ×${w.k}!`, t0: now, d: 950, c: '#f08427' };
+    if (w.k >= 2 || w.blasts.length) rim = Math.max(rim, w.k >= 3 || w.blasts.some((b) => b.kind === 'yarn' || b.kind === 'all') ? 1 : 0.6);
     const kinds = w.blasts.map((b) => b.kind);
     const yarn = kinds.includes('yarn') || kinds.includes('all');
     if (yarn) hapticN('success');
@@ -1343,15 +1438,17 @@ function match3Game(g) {
     const { ctx, W, H } = g, L = layout();
     if (!tiles || tiles.S !== L.S || tiles.decoded !== decoded) { tiles = bakeM3(L.S, dpr, decoded ? heads : null); tiles.decoded = decoded; }
     ctx.clearRect(0, 0, W, H);
-    floorBand(ctx, W, H, L.floor);
+    back.draw(ctx, `${W}x${H}:${L.S}`, () => art.bakeRoom(W, H, L.floor, dpr, L));
+    if (!tray || tray.key !== `${L.S}`) tray = { key: `${L.S}`, c: art.bakeTray(L, COLS, ROWS, dpr) };
+    art.drawMotes(ctx, dust, { x0: 0, x1: W, y0: 0, y1: H - L.floor }, 'rgba(255,244,215,.95)', dt, now, still);
     pawUp = Math.max(0, pawUp - dt * 2.5);
     const lk = look || { x: W / 2, y: L.y0 + L.bh / 2 };
     peekCat(ctx, W / 2, H - L.cat * 0.82, L.cat, g.color, lk.x, lk.y, { paw: pawUp, happy: now < happyUntil || finished, face: g.face });
     ctx.save();
     if (shake && now < shake.t0 + shake.d) { const k = shake.amp * (1 - (now - shake.t0) / shake.d); ctx.translate(rnd(-k, k), rnd(-k, k)); }
     const px0 = L.x0 - 7, py0 = L.y0 - 7, pw = L.bw + 14, ph = L.bh + 14;
-    ctx.fillStyle = 'rgba(150,90,40,.13)'; roundRect(ctx, px0, py0 + 5, pw, ph, 22); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,.78)'; roundRect(ctx, px0, py0, pw, ph, 22); ctx.fill();
+    ctx.drawImage(tray.c, px0, py0, pw, ph + 6);
+    if (rim > 0) { art.trayGlow(ctx, L, rim); rim = Math.max(0, rim - dt * 1.8); }
     const ids = {
       hint: new Set(hint ? hint.map((i) => board.cells[i]?.id) : []),
       picked: new Set([selected, drag && !drag.moved ? drag.i : -1].filter((i) => i >= 0 && !busy).map((i) => board.cells[i]?.id)),
@@ -1377,7 +1474,7 @@ function match3Game(g) {
     el = (now - t0) / 1000;
     const due = steps.filter((s) => s.at <= now);
     if (due.length) { steps = steps.filter((s) => s.at > now); due.sort((p, q) => p.at - q.at).forEach((s) => s.fn()); }
-    if (g.isStopped()) return;
+    if (g.isStopped()) return back.release();
     if (!ended && el >= DURATION) { ended = true; selected = -1; drag = null; hint = null; if (!busy) end(); }
     if (!busy && !ended && !hint && now - idleSince > HINT_MS) { const all = findMoves(board); hint = all.length ? all[Math.floor(Math.random() * all.length)] : null; }
     if (shown < score) shown = Math.min(score, shown + Math.max(1, Math.ceil((score - shown) * dt * 9)));
@@ -1397,9 +1494,47 @@ function match3Game(g) {
     };
   }
 
+  // ---- the title scene: the name over the rules, the five cats in a row on the floor bobbing in a wave, one hopping with a sparkle
+  // now and then, and her own cat peeking at them
+  let introFx = null;
+  function introFrame(ts) {
+    if (!intro || running || g.isStopped()) { if (g.isStopped()) back.release(); return; }
+    const { ctx, W, H } = g, L = layout(), now = performance.now(), dt = Math.min(0.05, (ts - intro.last) / 1000 || 0), t = still ? 0.8 : (now - intro.t0) / 1000;
+    intro.last = ts;
+    const S = art.introSlots(W, H, intro.rects);
+    if (!intro.logo || intro.key !== `${W}x${H}`) { intro.key = `${W}x${H}`; intro.logo = art.bakeLogo(art.LOGOS.match3.lines, art.LOGOS.match3, W, S.logo, dpr); }
+    const T = Math.round(clamp(W * 0.15, 40, 62));
+    if (!intro.tiles || intro.tiles.S !== T || intro.tiles.decoded !== decoded) { intro.tiles = bakeM3(T, dpr, decoded ? heads : null); intro.tiles.decoded = decoded; }
+    ctx.clearRect(0, 0, W, H);
+    back.draw(ctx, `${W}x${H}:intro`, () => art.bakeRoom(W, H, L.floor, dpr));
+    art.drawMotes(ctx, dust, { x0: 0, x1: W, y0: 0, y1: H - L.floor }, 'rgba(255,244,215,.95)', dt, now, still);
+    art.drawLogo(ctx, intro.logo, t, still);
+    const catTop = H - L.cat * 1.9, y0 = Math.min(catTop - T * 0.75, Math.max(S.below.top + T * 0.6, (S.below.top + catTop) / 2));
+    if (!still && (intro.hop -= dt) <= 0) { intro.hop = rnd(0.9, 1.5); intro.who = Math.floor(Math.random() * 5); intro.at = now; }
+    const gap = T * 1.06, x0 = W / 2 - gap * 2;
+    let lk = null;
+    for (let i = 0; i < 5; i++) {
+      const hop = intro.at && intro.who === i ? clamp((now - intro.at) / 450, 0, 1) : 1, up = Math.sin(hop * Math.PI) * T * 0.45;
+      const x = x0 + i * gap, y = y0 + (still ? 0 : Math.sin(t * 2.4 - i * 0.7) * T * 0.08) - up;
+      if (hop < 1 && !intro.sparked) { intro.sparked = true; introFx.burst(x, y, [M3_FURS[i].ring, '#fff', '#ffd60a'], 8, { speed: 150, size: 5, max: 0.5 }); }
+      if (hop >= 1 && intro.who === i) intro.sparked = false;
+      if (hop < 1) lk = { x, y };
+      ctx.save(); ctx.globalAlpha = 0.18; ctx.fillStyle = '#7a4320'; ctx.beginPath(); ctx.ellipse(x, y0 + T * 0.52, T * 0.36 * (1 - up / T * 0.6), 4, 0, 0, 7); ctx.fill(); ctx.restore();
+      ctx.drawImage(hop < 1 ? intro.tiles.happy[i] : intro.tiles.cat[i], x - T / 2, y - T / 2, T, T);
+    }
+    introFx.draw(ctx, dt);
+    peekCat(ctx, W / 2, H - L.cat * 0.82, L.cat, g.color, (lk || { x: W / 2 }).x, (lk || { y: y0 }).y, { happy: !!lk, face: g.face });
+    requestAnimationFrame(introFrame);
+  }
+
   return {
-    preview() { g.hudL.textContent = '⭐ 0'; g.hudR.textContent = `⏱ ${DURATION}`; draw(0); },
-    start() { running = true; t0 = performance.now(); last = t0; idleSince = t0; requestAnimationFrame(frame); },
+    preview() {
+      g.hudL.textContent = '⭐ 0'; g.hudR.textContent = `⏱ ${DURATION}`;
+      introFx = art.sparks();
+      intro = { t0: performance.now(), last: 0, hop: 0.9, who: -1, at: 0, sparked: false, rects: art.introRects(g) };
+      requestAnimationFrame(introFrame);
+    },
+    start() { intro = null; running = true; t0 = performance.now(); last = t0; idleSince = t0; requestAnimationFrame(frame); },
   };
 }
 
