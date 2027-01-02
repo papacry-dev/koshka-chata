@@ -12,7 +12,8 @@ export function botTurn(s, api, o = {}) {
   const at = (c, r) => r * COLS + c;
   const bodyIx = new Map();
   for (let i = 1; i <= n; i++) bodyIx.set(at(s.trail[i].c, s.trail[i].r), i);
-  const dogNear = (c, r) => s.dog && r === s.dog.r && Math.abs(c - s.dog.c) <= 1;
+  const near = (a, b, n) => { const x = Math.abs(a - b); return Math.min(x, n - x) <= 1; }; // the dog and the pigeon walk over the edges
+  const dogNear = (c, r) => (s.dog && r === s.dog.r && near(c, s.dog.c, COLS)) || (s.bird && c === s.bird.c && near(r, s.bird.r, ROWS));
   const kitAt = new Map(s.kittens.map((k) => [at(k.c, k.r), k]));
   const wrong = (k) => colours && n > 0 && k.fur !== front;
   const dirs = Object.keys(DIRS).filter((d) => s.waiting || !n || d !== OPP[s.dir]);
@@ -20,7 +21,7 @@ export function botTurn(s, api, o = {}) {
   const next = (cell, d, t) => {
     const x = lookAhead(s, d, cell);
     if (x.kind === 'door') return { c: x.c, r: x.r, door: true };
-    if (x.kind === 'wall' || x.kind === 'thing' || x.kind === 'dog') return null;
+    if (x.kind !== 'go' && x.kind !== 'self') return null;
     if (dogNear(x.c, x.r)) return null;
     const i = bodyIx.get(at(x.c, x.r));
     if (i !== undefined && i < n && t + 1 <= n - i) return null;
@@ -94,17 +95,22 @@ export function botTurn(s, api, o = {}) {
 }
 
 /** Plays a whole game with the bot in frames of dt, deciding once a step (just before it); returns the state at its end.
- *  o.lag: seconds between seeing and swiping (a beginner: the swipe lands where she was, not where she is). */
+ *  o.lag: a person's reaction, seconds between seeing and the swipe landing (each time 0.7–1.3 of it). A person looks ahead:
+ *  the swipe is meant for the next step and made `lag` before it; a step shorter than the reaction and it lands a step late
+ *  (the faster she walks, the more of them do). */
 export function botGame(api, seed, o = {}, dt = 1 / 60) {
-  const s = api.newGame(seed);
-  let guard = 0, pending = null, clock = 0;
+  const s = api.newGame(seed), rnd = o.random || Math.random;
+  let guard = 0, pending = null, clock = 0, lag = 0, seen = null;
   while (s.phase !== 'done' && guard++ < 200000) {
     clock += dt;
     if (pending && clock >= pending.at) { if (s.phase === 'play') api.turn(s, pending.d); pending = null; }
-    const due = s.waiting ? s.dizzy === 0 : !s.queue.length && s.stepAcc + dt * api.speed(s) >= 1;
+    if (o.lag && !lag) lag = o.lag * (0.7 + 0.6 * rnd());
+    // once a step (s.trail[0] is a new cell each step), as late as the swipe still lands before it
+    const due = s.waiting ? s.dizzy === 0 : !s.queue.length && seen !== s.trail[0] && s.stepAcc + (lag + 2 * dt) * api.speed(s) >= 1;
     if (s.phase === 'play' && due && !pending) {
+      seen = s.trail[0];
       const d = botTurn(s, api, o);
-      if (d && (s.waiting || d !== s.dir)) { if (o.lag) pending = { d, at: clock + o.lag }; else api.turn(s, d); }
+      if (d && (s.waiting || d !== s.dir)) { if (o.lag) { pending = { d, at: clock + lag }; lag = 0; } else api.turn(s, d); }
     }
     api.advance(s, dt);
   }

@@ -641,6 +641,20 @@
    "loop": false,
    "ok": true,
    "mono": true
+  },
+  {
+   "name": "flap",
+   "file": "flap.webm",
+   "files": [
+    "flap.webm",
+    "flap.mp3"
+   ],
+   "sound": "wings/flap",
+   "dur_s": 0.8,
+   "lufs_max": -15.0,
+   "loop": false,
+   "ok": true,
+   "mono": true
   }
  ]
 }
