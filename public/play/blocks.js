@@ -1,11 +1,11 @@
-// «Котики на пледе», a block puzzle of «🧪 Лаборатория» (the owner, 1.01: «Блокбласт… сделать что-то более-менее
+// «Котики на пледе», a block puzzle of «Игры» (GAMES.blocks; first in «🧪 Лаборатория», open to all since 2.01; the owner, 1.01: «Блокбласт… сделать что-то более-менее
 // оригинальное, сохранить классику, в нашем стиле, со звуками интересными»). The classic: an 8×8 plaid, three figures in the
 // tray, a figure dragged anywhere it fits (lifted over the finger), full rows and columns empty, a streak of clears multiplies.
 // Ours: the kittens of an emptied line jump out, a meow a step higher for every clear of the streak; a fish on the plaid gives
 // the clock seconds; every level drops boxes with a kitten inside; every 4th clear of a streak the player's cat gets a ball of
 // yarn that empties a row and a column. Nothing fits: the cat shakes the tray out for a few seconds. The clock: 60 seconds,
 // every new level +20 of them (the owner, 2.01: «старт 60 с, каждый новый уровень добавляет 20 с к часам»), the fish a few more.
-// The board and its rules: ./blocks-board.js (test/lab-blocks.test.js plays it in node). The room, the plaid, the title and
+// The board and its rules: ./blocks-board.js (test/blocks.test.js plays it in node). The room, the plaid, the title and
 // the ribbon: ./blocks-art.js (a new time of day and plaid every level, sceneFor).
 import { catHeadSVG } from '../pet.js';
 import { comboVoice } from '../games.js';

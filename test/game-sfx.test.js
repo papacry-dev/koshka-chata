@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
-import { GAME_SFX, COMBO_TOP, comboVoice, fanfareTier, waveCombo, runGame } from '../public/games.js';
+import { GAME_SFX, GAME_MODULES, COMBO_TOP, comboVoice, fanfareTier, waveCombo, runGame } from '../public/games.js';
 import { GAMES } from '../public/shared.js';
 
 // The owner, 1.01: «Сделай звуки поинтереснее в играх… звуки достаточно скромные. Если с рыбками связан какой-то рыбий звук,
@@ -24,8 +24,10 @@ const catNames = () => JSON.parse(src('sfx.js').match(/const NAMES = (\[[^\]]*\]
 
 test('games.js still imports in node (no browser API at its top level) and every game has its own sounds', () => {
   assert.equal(typeof runGame, 'function');
-  assert.deepEqual(Object.keys(GAME_FN).sort(), Object.keys(GAMES).sort());
-  assert.deepEqual(Object.keys(GAME_SFX).sort(), ['shell', ...Object.keys(GAMES)].sort());
+  // a game of its own module (GAME_MODULES) brings its sounds with it (test/game-lab.test.js checks them)
+  const drawnHere = Object.keys(GAMES).filter((k) => !GAME_MODULES[k]);
+  assert.deepEqual(Object.keys(GAME_FN).sort(), drawnHere.sort());
+  assert.deepEqual(Object.keys(GAME_SFX).sort(), ['shell', ...drawnHere].sort());
 });
 
 test('a game plays only what loads as it opens (its list and the shell\'s), and plays all of its own list', () => {

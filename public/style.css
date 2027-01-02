@@ -172,6 +172,7 @@ input { font: inherit; }
 .gt-play { position: absolute; right: -5px; bottom: -5px; display: grid; place-items: center; width: 20px; height: 20px; padding-left: 2px; box-sizing: border-box; border-radius: 50%; background: linear-gradient(135deg, var(--primary), var(--primary-2)); box-shadow: 0 0 0 2px #fff; color: #fff; font-size: 9px; font-style: normal; line-height: 1; }
 .fair-cat .pts b.none { color: #c9c3bd; font-weight: 800; }
 .gi-free { color: #1f9d63; font-weight: 900; white-space: nowrap; }
+.gi-new { display: inline-block; vertical-align: 2px; margin-left: 4px; padding: 1px 6px; border-radius: 8px; background: #ff7aa8; color: #fff; font-size: 11px; font-weight: 900; line-height: 16px; }
 /* «(face) 👑 Аня 1240» under a game's name: who holds the group's record (a long name gets «…», never the number) */
 .game-crown { display: flex; align-items: center; gap: 4px; margin-top: 1px; color: #a87400; font-size: 13px; font-weight: 800; line-height: 18px; white-space: nowrap; }
 .game-crown .ava { width: 18px; height: 18px; font-size: 10px; }

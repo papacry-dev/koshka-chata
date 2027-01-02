@@ -1,4 +1,4 @@
-// «Котики на пледе»: the plaid of public/lab/blocks.js without the DOM, so test/lab-blocks.test.js plays it in node.
+// «Котики на пледе»: the plaid of public/play/blocks.js without the DOM, so test/blocks.test.js plays it in node.
 // 8×8 cells row by row from the top left: i = row * SIZE + col. A cell is null (free), a kitten { id, fur } or a box
 // { id, box: hits left, fur } with a kitten inside. Three figures wait in the tray and go anywhere they fit, as they come
 // (no turning); the next three come when all three are down. Every full row and column empties at once: its kittens jump out.

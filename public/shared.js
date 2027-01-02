@@ -311,6 +311,16 @@ export function gameCoins(score, record = false) {
 /** The next step's score, or null at the top. */
 export const nextCoinStep = (score) => GAME_COIN_STEPS.find((x) => score < x.score)?.score ?? null;
 
+// Общая шкала очков (2.01, три игры из «🧪 Лаборатории»): в «Котопаде» и «Котиках на пледе» очки другого размера (хорошая партия
+// 4–5 тысяч, долгая десятки тысяч), поэтому GAMES.scale их очков дают одно очко общей шкалы. По общей шкале считаются турнир
+// (src/game.js weekRanking), монеты, мурры и опыт за игру; рекорды группы, мира и недели остаются в очках самой игры.
+// Больше GAME_POINTS_MAX одна игра одному человеку в турнир не даёт (потолок «Котиков в ряд», у старых игр ничего не меняется).
+export const GAME_POINTS_MAX = 8000;
+/** The points of the common scale a score of this game is worth. */
+export const gamePoints = (game, score) => Math.min(GAME_POINTS_MAX, Math.floor((Number(score) || 0) / (GAMES[game]?.scale || 1)));
+/** The coin steps in the game's own points: «Котопад» 1000+, 2000+… */
+export const gameCoinSteps = (game) => GAME_COIN_STEPS.map((x) => ({ ...x, score: x.score * (GAMES[game]?.scale || 1) }));
+
 // Все мини-игры открыты с первого дня (владелец 30.12: «не будем ждать, пока кошечка подрастёт»). par — результат «на отлично», max — потолок (античит), minSec — меньше нельзя.
 // rules и how — карточка правил на отсчёте 3-2-1: [значок или слово, очки], «−» в начале красным. Числа те же, что в коде
 // игры в public/games.js (сверяет test/games-screen.test.js). short — подпись плитки в блоке «🎮 Мини-игры» на «Кошке»
@@ -331,7 +341,29 @@ export const GAMES = {
     rules: [['🐭', '+10'], ['🐭⭐', '+30'], ['🐶', '−20']], how: 'Хватай, пока не спрятались' },
   memory: { retired: true, name: 'Кошачья память', short: 'Память', emoji: '🧠', stat: 'agility', day: 0, par: 800, max: 1200, minSec: 8, desc: 'Найди пары: чем быстрее и точнее, тем больше очков.',
     rules: [['✨', '8 пар'], ['ошибка', '−25']], how: 'Чем быстрее, тем больше очков' },
+  // Три игры из «🧪 Лаборатории» (владелец 2.01: открыть всем). Игра в своём модуле public/play/<id>.js (games.js GAME_MODULES),
+  // name, emoji, desc, rules, how и par те же, что в его def (сверяет test/new-games.test.js). Числа по ботам тестов
+  // (test/tetris.test.js, blocks.test.js, snake.test.js): par из def, max с большим запасом над лучшим ботом, который играет
+  // быстрее человека (партия идёт минуты, очки растут к концу), perSec вдвое-втрое выше его очков в секунду, minSec меньше
+  // самой короткой честной партии. scale: см. gamePoints. newUntil: до этого дня (по Москве) у игры пометка «новое».
+  // «Котопад»: раунды по 60 с, проигрыш раунда конец; аккуратный бот 5272 за 4,5 мин, быстрый 11 тыс., очень быстрый (0,4 с на
+  // фигуру) 104 тыс. за 13 мин при 131 очке в секунду.
+  tetris: { name: 'Котопад', short: 'Падают', emoji: '🙀', stat: 'strength', day: 0, par: 4500, max: 150000, minSec: 45, perSec: 250, scale: 5, newUntil: '2027-01-16',
+    desc: 'Котики падают в коробку фигурами по четыре: собери ряд, и он уйдёт. Ряд одного окраса ×3, клубок уводит котиков своего окраса. Раунды по 60 секунд: собери нужные ряды, и следующий быстрее.',
+    rules: [['ряд', '+10'], ['один окрас', '×3'], ['🧶 клубок', 'уводит окрас']], how: 'Тап — поворот, веди — сдвиг, смахни вниз — бросок' },
+  // «Котики на пледе»: 60 с на часах, уровень +20 с; хороший бот 2800 за 3,5 мин, быстрый (1 с на ход) 17,7 тыс.,
+  // очень быстрый (0,7 с) 41 тыс. за 15 мин при 46 очках в секунду; самая короткая партия новичка 40–50 с.
+  blocks: { name: 'Котики на пледе', short: 'Плед', emoji: '🧩', stat: 'strength', day: 0, par: 4500, max: 80000, minSec: 30, perSec: 150, scale: 5, newUntil: '2027-01-16',
+    desc: 'Укладывай котиков на плед: полная строка или столбец — котики выпрыгивают. На часах 60 с, новый уровень +20 с, рыбка ещё секунды.',
+    rules: [['линия', '+10'], ['новый уровень', '+20 с'], ['🐟', '+4 с']], how: 'Тащи фигуру из лотка на плед' },
+  // «Кошачий паровозик»: 120 с или до крыши; сильный бот 3400 (видит всё, не ошибается), крыша пройдена не раньше 69 с,
+  // 49 очков в секунду. Очки того же размера, что у старых игр: scale нет.
+  snake:  { name: 'Кошачий паровозик', short: 'Поезд', emoji: '🚂', stat: 'agility', day: 0, par: 800, max: 6000, minSec: 45, perSec: 100, newUntil: '2027-01-16',
+    desc: 'Змейка из котят без стен: за край — и с другой стороны. Веди котят к двери, не врезаясь в вещи и в свой хвост. Трое одного окраса подряд бегут домой. 4 комнаты.',
+    rules: [['🐱\uFE0F', '+10'], ['трое одного окраса', '+30'], ['🐟', '+25']], how: 'Свайпай в любую сторону или тапай, куда свернуть. За край можно: выйдешь с другой стороны' },
 };
+/** «новое» on the game's row in «Игры» until its newUntil (a day of Moscow time), then nothing. No message anywhere. */
+export const isNewGame = (game, now = Date.now()) => !!GAMES[game]?.newUntil && now < Date.parse(`${GAMES[game].newUntil}T00:00:00+03:00`);
 /** The games people can play now: GAMES without the retired ones. Lists and menus go over these; a lookup by id uses GAMES. */
 export const PLAY_GAMES = Object.fromEntries(Object.entries(GAMES).filter(([, x]) => !x.retired));
 // Games offered under the kitten while it waits in the box (the owner, 31.12: «ещё пару игр там из тех, что есть»):

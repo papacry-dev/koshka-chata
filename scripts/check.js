@@ -152,14 +152,18 @@ export function checkData(data, sources) {
   const games = sources['public/games.js'] || '';
   const map = /const draw0 = \{([^}]*)\}/.exec(games)?.[1] || '';
   const drawn = Object.fromEntries([...map.matchAll(/(\w+): (\w+)/g)].map((m) => [m[1], m[2]]));
+  // a game of its own module (GAME_MODULES: public/play/<id>.js, loaded as it opens) is drawn by that module's play
+  const mods = /const GAME_MODULES = \{([^}]*)\}/.exec(games)?.[1] || '';
+  const moduled = Object.fromEntries([...mods.matchAll(/(\w+): '\.\/([\w/.-]+\.js)'/g)].map((m) => [m[1], m[2]]));
   for (const [k, gm] of Object.entries(GAMES)) {
     need(gm.name && gm.emoji && gm.desc && ['strength', 'agility'].includes(gm.stat), `GAMES.${k}: name, emoji, desc, stat are required`);
     need(isNum(gm.day) && gm.par > 0 && gm.max > 0 && (gm.minSec > 0 || gm.perSec > 0), `GAMES.${k}: day, par, max and minSec or perSec are required`);
-    need(drawn[k] && games.includes(`function ${drawn[k]}(`), `GAMES.${k}: not in runGame's map in public/games.js (it would silently run «Рыбный дождь»)`);
+    need(moduled[k] ? fs.existsSync(path.join(ROOT, 'public', moduled[k])) && /export function play\(/.test(fs.readFileSync(path.join(ROOT, 'public', moduled[k]), 'utf8'))
+      : drawn[k] && games.includes(`function ${drawn[k]}(`), `GAMES.${k}: not in runGame's map in public/games.js nor in GAME_MODULES with a module exporting play (it would silently run «Рыбный дождь»)`);
     need(nonEmpty(gm.rules) && gm.rules.every((r) => Array.isArray(r) && r.length === 2 && r.every((x) => typeof x === 'string' && x)) && gm.how,
       `GAMES.${k}: rules [[icon or word, points], …] and how are required (the card on the countdown)`);
   }
-  for (const k of Object.keys(drawn)) need(GAMES[k], `public/games.js draws a missing game «${k}»`);
+  for (const k of [...Object.keys(drawn), ...Object.keys(moduled)]) need(GAMES[k], `public/games.js draws a missing game «${k}»`);
 
   for (const [id, b] of Object.entries(BREEDS)) {
     need(BREED_TIERS[b.tier] && b.tier !== 'none' && b.tier !== 'mix', `BREEDS.${id}: tier must be rare, veryrare or legendary`);

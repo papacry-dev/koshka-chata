@@ -1,4 +1,4 @@
-// «Кошачий паровозик», a game of «🧪 Лаборатория» (public/lab.js): the classic snake, of a cat and her kittens. The player's
+// «Кошачий паровозик», a mini-game of «Игры» (GAMES.snake; first in «🧪 Лаборатория», open to all since 2.01): the classic snake, of a cat and her kittens. The player's
 // cat walks a room cell by cell; a kitten she steps on joins the train right behind her and follows her steps. A room has no
 // walls: over an edge she comes in at the other one (left and right, top and bottom), the train after her. A bump into a thing,
 // the dog, the pigeon or her own train scatters the kittens over the floor. Three of one fur in a row behind her run home to
@@ -6,7 +6,7 @@
 // kitten is points, and on to the next room (shut, the door's cell is an edge like any other). Four rooms, each with one thing
 // more: the kitchen (the classic), the living room (two boxes: into one, out of the other), the garden (a dog walks its row),
 // the roof (a pigeon walks its column, over the edges too). Two minutes, at a pace a thumb on a phone keeps up with.
-// The rules are pure functions of a state (node plays them: test/lab-snake.test.js); play(g) draws them on the shell's canvas.
+// The rules are pure functions of a state (node plays them: test/snake.test.js); play(g) draws them on the shell's canvas.
 
 import { catHeadSVG } from '../pet.js';
 import { sceneOf, irisAt, logoLayout, paradeAt, bakeBackdrop, lightFloor, bakePortal, drawChevrons, makeDrift, drawDrift, heart, drawIris, bakeLogo, bakeIntro, FONT } from './snake-scene.js';
@@ -407,7 +407,7 @@ export function play(g) {
   // pictures: vis[j] is where along her path the head (0) and the j-th kitten are drawn; it runs to j (the rules' place)
   let vis = [0], floaters = [], parts = [], flyers = [], notes = [], banner = null, shake = null, bumpFx = null;
   let paws = [], kitFx = new Map(), boxFx = 0, doorFx = 0, fishFx = 0, happyUntil = 0, basketShown = 0, basketFurs = [], hinted = false, bumped = false;
-  // the scene (public/lab/snake-scene.js): the backdrop baked for a room and a size, what drifts in it, hearts and rings, the
+  // the scene (public/play/snake-scene.js): the backdrop baked for a room and a size, what drifts in it, hearts and rings, the
   // flash of three going home, the iris between rooms (openAt: when it last opened), the intro before the start
   let back = null, backUrl = null, drift = [], pops = [], flash = -1e9, openAt = -1e9, intro = null;
   const log = []; // DEV: the sounds played, for the browser check

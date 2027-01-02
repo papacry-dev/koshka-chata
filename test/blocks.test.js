@@ -1,14 +1,13 @@
-// «Котики на пледе» (🧪 Лаборатория): the plaid of public/lab/blocks-board.js played in node — the figures, lines, the streak,
+// «Котики на пледе» (GAMES.blocks, first in «🧪 Лаборатория»): the plaid of public/play/blocks-board.js played in node — the figures, lines, the streak,
 // the fish and the clock (60 s, +20 a level), boxes, the ball of yarn, levels, a stuck tray, the seed, and bots over whole games (what def.par is
-// chosen from). The lab's own contract (def, sfx files, play) is test/game-lab.test.js.
+// chosen from). The contract of a game module (def, sfx files, play) is test/game-lab.test.js.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
-import * as P from '../public/lab/blocks-board.js';
-import { def, sfx } from '../public/lab/blocks.js';
-import { sceneFor, ribbonX, windowBox, SKIES, PLAIDS, DETAILS } from '../public/lab/blocks-art.js';
-import { LAB_GAMES } from '../public/lab.js';
-import { GAME_SFX } from '../public/games.js';
+import * as P from '../public/play/blocks-board.js';
+import { def, sfx } from '../public/play/blocks.js';
+import { sceneFor, ribbonX, windowBox, SKIES, PLAIDS, DETAILS } from '../public/play/blocks-art.js';
+import { GAME_SFX, GAME_MODULES } from '../public/games.js';
 
 const E = '........';
 const at = (r, c) => r * P.SIZE + c;
@@ -309,15 +308,14 @@ test('whole games: every move legal, nothing left full; a good player plays 3–
   for (const g of fast) assert.ok(g.len <= 420, `a fast game of ${g.len.toFixed(0)} s`);
 });
 
-test('the lab card: its rules say the numbers of the game; it loads and plays its own sounds, all of them, small files', async () => {
-  const entry = LAB_GAMES.find((x) => x.id === 'blocks');
-  assert.ok(entry, 'in public/lab.js');
-  assert.equal((await entry.load()).def, def);
+test('the rules card: its rules say the numbers of the game; it loads and plays its own sounds, all of them, small files', async () => {
+  assert.equal(GAME_MODULES.blocks, './play/blocks.js', 'runGame loads it');
+  assert.equal((await import(new URL('../public/play/blocks.js', import.meta.url))).def, def);
   assert.deepEqual(def.rules, [['линия', `+${P.linePoints(1)}`], ['новый уровень', `+${P.LEVEL_SEC} с`], ['🐟', `+${P.FISH_SEC} с`]]);
   assert.match(def.desc, new RegExp(`${P.START_SEC} с`), 'the start of the clock');
   assert.match(def.desc, new RegExp(`уровень.*\\+${P.LEVEL_SEC} с`, 'i'));
   assert.ok(def.name && def.emoji && def.desc && def.how && def.par > 0);
-  const src = readFileSync(new URL('../public/lab/blocks.js', import.meta.url), 'utf8');
+  const src = readFileSync(new URL('../public/play/blocks.js', import.meta.url), 'utf8');
   const played = new Set([...src.matchAll(/\bsound\('([\w-]+)'|\bcombo\([^'\n]*?, '([\w-]+)'/g)].map((m) => m[1] || m[2]));
   const loaded = new Set([...sfx, ...GAME_SFX.shell]);
   for (const n of played) assert.ok(loaded.has(n), `plays «${n}», which does not load with it`);
@@ -329,7 +327,7 @@ test('the lab card: its rules say the numbers of the game; it loads and plays it
   }
 });
 
-// ---- the look (public/lab/blocks-art.js): the scene of a level, the ribbon's way, the window between the HUD's numbers
+// ---- the look (public/play/blocks-art.js): the scene of a level, the ribbon's way, the window between the HUD's numbers
 test('сцена уровня: 1 это утро на терракоте; соседние уровни другие; вещей в комнате больше, не больше пяти', () => {
   const one = sceneFor(1);
   assert.equal(one.sky.id, 'утро'); assert.equal(one.plaid.id, 'терракота'); assert.deepEqual(one.details, []);
