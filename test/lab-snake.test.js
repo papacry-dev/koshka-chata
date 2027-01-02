@@ -8,7 +8,7 @@ import * as snake from '../public/lab/snake.js';
 import { botGame } from './lab-snake-bot.js';
 
 const {
-  COLS, ROWS, DOOR_C, DURATION, PTS, ROOMS, DIZZY, ROOM_PAUSE, EXIT_SPEED, def, sfx,
+  COLS, ROWS, DOOR_C, DURATION, PTS, ROOMS, DIZZY, ROOM_PAUSE, EXIT_SPEED, SPEED_UP, def, sfx, swipeDir, tapDir,
   newGame, turn, step, advance, lookAhead, gathered, triplePoints, speed, timeLeft, body, dist, openSides,
 } = snake;
 const GINGER = 0, GREY = 1, WHITE = 3;
@@ -94,6 +94,37 @@ test('she waits for the first swipe; walking, a turn waits for the next step, tw
   assert.equal(s.train.length, 1);
   assert.equal(turn(s, 'right'), false, 'with a kitten behind her, not straight back');
   assert.equal(turn(s, 'up'), true);
+});
+
+// The owner: «чуть медленнее, с мобильника неудобно играть». The pace about 30% below the first one (5 / 5.6 / 6.2 / 6.8 and
+// 0.1 a kitten, in 90 s), tuned with the bots below.
+test('the pace: a thumb on a phone keeps up — a step is longer than a reaction, the rooms a little faster each', () => {
+  assert.deepEqual(ROOMS.map((R) => R.speed), [3.6, 4, 4.4, 4.8]);
+  assert.equal(SPEED_UP, 0.05);
+  assert.equal(DURATION, 120);
+  const s = fresh(3);
+  s.train = Array(20).fill(GREY);
+  assert.equal(speed(s), 4.8 + 12 * 0.05, 'twelve kittens at most make her faster');
+  assert.ok(1 / speed(s) > 0.18, 'the fastest step still longer than a quick reaction');
+});
+
+test('the finger: a swipe is its longer axis once past a few px, a tap turns her to its side of her way', () => {
+  assert.equal(swipeDir(9, 2, 10), null, 'shorter than the threshold: not yet');
+  assert.equal(swipeDir(11, -4, 10), 'right');
+  assert.equal(swipeDir(-3, -12, 10), 'up');
+  assert.equal(swipeDir(-14, 9, 10), 'left');
+  assert.equal(swipeDir(5, 30, 10), 'down');
+  assert.equal(tapDir(40, -10, 'up', true, 16), 'right', 'standing: toward the tap');
+  assert.equal(tapDir(-5, -90, 'up', true, 16), 'up');
+  assert.equal(tapDir(-40, -200, 'up', false, 16), 'left', 'walking up: the side of her');
+  assert.equal(tapDir(8, -200, 'up', false, 16), null, 'on her way: no turn');
+  assert.equal(tapDir(120, 30, 'left', false, 16), 'down', 'walking sideways: above or below');
+  // two quick swipes between two steps are both taken, in their order; a third one waits no more
+  const s = fresh();
+  start(s, 'up');
+  assert.ok(turn(s, 'left') && turn(s, 'down'));
+  step(s); assert.deepEqual(at(s), [4, 11]);
+  step(s); assert.deepEqual(at(s), [4, 12]);
 });
 
 test('a kitten she steps on joins right behind her; the train walks in her steps; her pace grows with it', () => {
@@ -369,7 +400,8 @@ test('the door: enough kittens gathered, it opens; out she goes, a kitten out is
   assert.equal(s.basket, 3);
 });
 
-test('the end: 90 seconds of play; the roof done sooner — every second left is points', () => {
+// The owner, on purpose: two minutes instead of 90 s (the walk is slower; DURATION - 50 below was 40).
+test('the end: two minutes of play; the roof done sooner — every second left is points', () => {
   const s = newGame(9);
   const ev = run(s, (x) => x.phase === 'done', DURATION + 1);
   assert.deepEqual(types(ev).at(-1), 'timeUp');
@@ -385,9 +417,9 @@ test('the end: 90 seconds of play; the roof done sooner — every second left is
   start(roof, 'down'); step(roof);
   const end = run(roof, (x) => x.phase === 'done', 3);
   const win = end.find((e) => e.type === 'win');
-  assert.equal(win.pts, 40 * PTS.time);
+  assert.equal(win.pts, (DURATION - 50) * PTS.time);
   assert.ok(roof.win);
-  assert.equal(roof.score, PTS.kitten + PTS.out + 4 * PTS.room + 40 * PTS.time);
+  assert.equal(roof.score, PTS.kitten + PTS.out + 4 * PTS.room + (DURATION - 50) * PTS.time);
 });
 
 test('the fish: now and then, for a few seconds, on a free cell far from her; eaten, points', () => {
@@ -426,7 +458,7 @@ test('par: past the kitchen and the living room, short of the garden done', () =
 // Bots of three skills, 30 games each. The strong one sees everything at once and never errs (no human does: it is the
 // ceiling); the decent one turns a step late now and then and takes a wrong way sometimes; the weak one takes the nearest kitten,
 // whatever its fur, and errs often. Bots play better than people (they never miss a swipe): only the order of them is checked.
-test('whole games: they end within 90 s of play, a better player scores more, triples and boxes come up in play', () => {
+test('whole games: they end within the two minutes of play, a better player scores more, triples and boxes come up in play', () => {
   const play = (o) => Array.from({ length: 30 }, (_, i) => {
     let x = (i + 1) * 7919;
     const random = () => { x = (x * 1103515245 + 12345) % 2147483648; return x / 2147483648; };
@@ -444,4 +476,8 @@ test('whole games: they end within 90 s of play, a better player scores more, tr
   assert.ok(strong.every((s) => s.stats.triples >= 3), 'triples come up in play');
   assert.ok(strong.filter((s) => s.stats.boxes >= 1).length >= 20, 'and the boxes, most games');
   assert.ok(strong.filter((s) => s.win).length >= 25, 'the roof can be done in time');
+  const endMed = (games) => { const v = games.map((s) => s.time).sort((x, y) => x - y); return v[Math.floor(v.length / 2)]; };
+  assert.ok(endMed(decent) > 80, `a decent game lasts longer than the first pace's 65 s: ${endMed(decent)}`);
+  const slow = play({ colours: false, late: 0.2, slip: 0.08, lag: 0.2 }); // the weak one, a fifth of a second to react
+  assert.ok(slow.filter((s) => s.stats.rooms >= 1).length >= 24, 'a slow thumb still gets through the kitchen, most games');
 });

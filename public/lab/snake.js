@@ -5,7 +5,7 @@
 // the basket. Enough kittens gathered (at home and in the train), the door in the bottom edge opens: the train walks out, a
 // kitten is points, and on to the next room (shut, the door's cell is an edge like any other). Four rooms, each with one thing
 // more: the kitchen (the classic), the living room (two boxes: into one, out of the other), the garden (a dog walks its row),
-// the roof (a pigeon walks its column, over the edges too). 90 seconds.
+// the roof (a pigeon walks its column, over the edges too). Two minutes, at a pace a thumb on a phone keeps up with.
 // The rules are pure functions of a state (node plays them: test/lab-snake.test.js); play(g) draws them on the shell's canvas.
 
 import { catHeadSVG } from '../pet.js';
@@ -22,7 +22,7 @@ export const def = {
 export const sfx = ['mew', 'harp', 'chime', 'toot', 'blub', 'splash', 'bom', 'hiss', 'woof', 'rustle', 'whoosh', 'ding', 'powerup', 'flip', 'swoosh', 'flap'];
 
 // ---------------------------------------------------------------- the rules
-export const COLS = 11, ROWS = 15, DOOR_C = 5, DURATION = 90;
+export const COLS = 11, ROWS = 15, DOOR_C = 5, DURATION = 120;
 /** A kitten; three of a fur (and `chain` more for each clean triple before it in a row, CHAIN_MAX at most); the fish; a kitten
  *  out of the door; a room (× its number: the rooms are what the game is about); a second left when the roof is done. */
 export const PTS = { kitten: 10, triple: 30, chain: 15, fish: 25, out: 10, room: 100, time: 10 };
@@ -32,23 +32,35 @@ export const triplePoints = (k) => PTS.triple + PTS.chain * (Math.min(Math.max(1
 /** Seconds: stunned after a bump; the fish on the floor; steps a second out of the door; the pause between rooms. */
 export const DIZZY = 0.8, FISH_LIFE = 5, EXIT_SPEED = 12, ROOM_PAUSE = 1.5;
 /** Each kitten in the train makes the walk a little faster (cells a second, 12 kittens at most). */
-export const SPEED_UP = 0.1;
+export const SPEED_UP = 0.05;
 export const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 export const OPP = { up: 'down', down: 'up', left: 'right', right: 'left' };
+/** A swipe of the finger by (dx, dy) px: the way it means, or null while shorter than `min` (the longer axis wins). */
+export function swipeDir(dx, dy, min) {
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < min) return null;
+  return Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
+}
+/** A tap (dx, dy) px from her head: standing, toward it; walking `cur`, the side of her it is on (left or right of her way up
+ *  or down; above or below it going sideways), null closer than `near` to her line (a tap on her way is not a turn). */
+export function tapDir(dx, dy, cur, waiting, near) {
+  if (waiting) return swipeDir(dx, dy, 0);
+  if (cur === 'up' || cur === 'down') return Math.abs(dx) < near ? null : dx > 0 ? 'right' : 'left';
+  return Math.abs(dy) < near ? null : dy > 0 ? 'down' : 'up';
+}
 const TRAIL_EXTRA = 6; // cells of her path kept behind the train: the pictures slide along them
 
 // Furs are M3_FURS' (public/games.js): 0 ginger, 1 grey, 2 black, 3 white, 4 siamese. A thing is [kind, col, row, w, h].
 export const ROOMS = [
-  { id: 'kitchen', name: 'Кухня', emoji: '🍳', furs: [0, 1, 3], goal: 7, speed: 5, kittens: 3, start: [5, 12],
+  { id: 'kitchen', name: 'Кухня', emoji: '🍳', furs: [0, 1, 3], goal: 7, speed: 3.6, kittens: 3, start: [5, 12],
     things: [['table', 4, 5, 3, 2], ['stove', 8, 0, 2, 1], ['bucket', 1, 10]],
     note: 'Трое одного окраса подряд бегут домой' },
-  { id: 'living', name: 'Гостиная', emoji: '🛋️', furs: [0, 1, 2, 3], goal: 11, speed: 5.6, kittens: 3, start: [5, 12],
+  { id: 'living', name: 'Гостиная', emoji: '🛋️', furs: [0, 1, 2, 3], goal: 11, speed: 4, kittens: 3, start: [5, 12],
     things: [['sofa', 4, 2, 4, 1], ['plant', 1, 6], ['coffee', 5, 7, 2, 1], ['chair', 9, 8], ['tv', 2, 11, 2, 1]],
     boxes: [[2, 2], [8, 12]], note: '📦 В одну коробку — из другой' },
-  { id: 'garden', name: 'Сад', emoji: '🌳', furs: [0, 1, 2, 4], goal: 14, speed: 6.2, kittens: 4, start: [5, 12],
+  { id: 'garden', name: 'Сад', emoji: '🌳', furs: [0, 1, 2, 4], goal: 14, speed: 4.4, kittens: 4, start: [5, 12],
     things: [['bush', 2, 2], ['bush', 8, 2], ['flowers', 4, 4, 3, 1], ['flowers', 4, 10, 3, 1], ['bush', 2, 12], ['bush', 8, 12]],
     dog: { r: 7, speed: 2.2 }, note: '🐶 Пёс гуляет — не наткнись' },
-  { id: 'roof', name: 'Крыша', emoji: '🏠', furs: [0, 1, 2, 3, 4], goal: 18, speed: 6.8, kittens: 4, start: [5, 12],
+  { id: 'roof', name: 'Крыша', emoji: '🏠', furs: [0, 1, 2, 3, 4], goal: 18, speed: 4.8, kittens: 4, start: [5, 12],
     things: [['chimney', 3, 2, 1, 2], ['chimney', 7, 2, 1, 2], ['antenna', 5, 6], ['chimney', 1, 9], ['chimney', 9, 9]],
     bird: { c: 8, speed: 2.6 }, note: '🕊️ Голубь гуляет по крыше — не спугни' },
 ];
@@ -534,9 +546,12 @@ export function play(g) {
     x.restore();
   }
 
-  // ---- the finger: a swipe anywhere turns her (a long drag can turn twice); a tap turns her toward it
+  // ---- the finger: a swipe anywhere on the screen turns her, a short one will do (a long L-shaped drag turns twice, the second
+  // leg a longer one: a wobbling thumb is not a turn); a quick flick seen only at its end is a swipe too; a tap turns her toward
+  // it. Two quick swipes between her steps both wait in the queue (turn); straight back is never a turn.
   let touch = null;
   const xy = (e) => { const r = g.canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  const swipeMin = () => clamp(layout().S * 0.4, 10, 18);
   function wantTurn(d) {
     if (!running || finished || s.phase !== 'play') return;
     const was = s.waiting;
@@ -547,25 +562,22 @@ export function play(g) {
     e.preventDefault();
     if (!running || finished || g.isStopped()) return;
     const p = xy(e);
-    touch = { id: e.pointerId, x: p.x, y: p.y, moved: false };
+    touch = { id: e.pointerId, x: p.x, y: p.y, x0: p.x, y0: p.y, turns: 0 };
     try { g.canvas.setPointerCapture(e.pointerId); } catch {}
   });
-  g.canvas.addEventListener('pointermove', (e) => {
-    if (!touch || e.pointerId !== touch.id) return;
-    const p = xy(e), dx = p.x - touch.x, dy = p.y - touch.y, T = clamp(layout().S * 0.5, 14, 24);
-    if (Math.max(Math.abs(dx), Math.abs(dy)) < T) return;
-    touch.x = p.x; touch.y = p.y; touch.moved = true;
-    wantTurn(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'));
-  });
+  const drag = (e) => {
+    const p = xy(e), d = swipeDir(p.x - touch.x, p.y - touch.y, swipeMin() * (touch.turns ? 1.8 : 1));
+    if (!d) return;
+    touch.x = p.x; touch.y = p.y; touch.turns++;
+    wantTurn(d);
+  };
+  g.canvas.addEventListener('pointermove', (e) => { if (touch && e.pointerId === touch.id) drag(e); });
   const up = (e) => {
     if (!touch || e.pointerId !== touch.id) return;
+    if (!touch.turns) drag(e); // a flick faster than the moves
     const t = touch; touch = null;
-    if (t.moved || !running || finished) return;
-    const L = layout(), h = segPos(L, vis[0]), dx = t.x - h.x, dy = t.y - h.y, cur = s.queue.at(-1) || s.dir;
-    let d = null;
-    if (s.waiting) d = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
-    else if (cur === 'up' || cur === 'down') d = Math.abs(dx) < L.S * 0.5 ? null : dx > 0 ? 'right' : 'left';
-    else d = Math.abs(dy) < L.S * 0.5 ? null : dy > 0 ? 'down' : 'up';
+    if (t.turns || !running || finished) return;
+    const L = layout(), h = segPos(L, vis[0]), d = tapDir(t.x0 - h.x, t.y0 - h.y, s.queue.at(-1) || s.dir, s.waiting, L.S * 0.5);
     if (d) wantTurn(d);
   };
   g.canvas.addEventListener('pointerup', up);

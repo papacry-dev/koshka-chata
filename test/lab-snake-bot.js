@@ -95,17 +95,22 @@ export function botTurn(s, api, o = {}) {
 }
 
 /** Plays a whole game with the bot in frames of dt, deciding once a step (just before it); returns the state at its end.
- *  o.lag: seconds between seeing and swiping (a beginner: the swipe lands where she was, not where she is). */
+ *  o.lag: a person's reaction, seconds between seeing and the swipe landing (each time 0.7–1.3 of it). A person looks ahead:
+ *  the swipe is meant for the next step and made `lag` before it; a step shorter than the reaction and it lands a step late
+ *  (the faster she walks, the more of them do). */
 export function botGame(api, seed, o = {}, dt = 1 / 60) {
-  const s = api.newGame(seed);
-  let guard = 0, pending = null, clock = 0;
+  const s = api.newGame(seed), rnd = o.random || Math.random;
+  let guard = 0, pending = null, clock = 0, lag = 0, seen = null;
   while (s.phase !== 'done' && guard++ < 200000) {
     clock += dt;
     if (pending && clock >= pending.at) { if (s.phase === 'play') api.turn(s, pending.d); pending = null; }
-    const due = s.waiting ? s.dizzy === 0 : !s.queue.length && s.stepAcc + dt * api.speed(s) >= 1;
+    if (o.lag && !lag) lag = o.lag * (0.7 + 0.6 * rnd());
+    // once a step (s.trail[0] is a new cell each step), as late as the swipe still lands before it
+    const due = s.waiting ? s.dizzy === 0 : !s.queue.length && seen !== s.trail[0] && s.stepAcc + (lag + 2 * dt) * api.speed(s) >= 1;
     if (s.phase === 'play' && due && !pending) {
+      seen = s.trail[0];
       const d = botTurn(s, api, o);
-      if (d && (s.waiting || d !== s.dir)) { if (o.lag) pending = { d, at: clock + o.lag }; else api.turn(s, d); }
+      if (d && (s.waiting || d !== s.dir)) { if (o.lag) { pending = { d, at: clock + lag }; lag = 0; } else api.turn(s, d); }
     }
     api.advance(s, dt);
   }
