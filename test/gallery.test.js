@@ -182,3 +182,19 @@ test('the heart of the home names the house: only them, no links; the top shows 
   assert.equal(game.weekCats([{ chat_id: CHAT }]).get(CHAT).house, 'Тёплая лежанка');
   assert.equal(game.setHouseName(CHAT, 2, '').house, null);
 });
+
+// Designer idea 36 (2.01): the lower wall holds medals 🎮 🔔 🧶 🧹, so the server names the holder of each
+// even when they are not among the first twelve people.
+test('the wall medals: 🎮 🔔 🧶 🧹 with the holder and the count, also for someone outside the first twelve', () => {
+  const { game, pet } = setup();
+  for (let u = 10; u < 24; u++) { game.touchMember(CHAT, { id: u, first_name: `Игрок ${u}` }); log(game, pet, u, 'feed', 30 + u); }
+  log(game, pet, 2, 'game', 28); log(game, pet, 1, 'want', 4);
+  log(game, pet, 3, 'litter', 1);
+  const gal = game.gallery(CHAT, 1);
+  assert.deepEqual(gal.medals.map((m) => m.kind), ['game', 'want', 'play', 'litter']);
+  assert.deepEqual(gal.medals.map((m) => [m.emoji, m.user_id, m.name, m.n]),
+    [['🎮', 2, 'Дима', 28], ['🔔', 1, 'Аня', 4], ['🧶', null, null, 0], ['🧹', 3, 'Лена', 1]]);
+  assert.ok(!gal.people.some((p) => p.user_id === 3), 'Лена is not among the twelve, her medal still hangs');
+  assert.equal(gal.medals[0].title, 'Звезда мини-игр');
+  assert.equal(game.gallery(CHAT, 1, { period: 'week' }).medals[0].n, 28);
+});
