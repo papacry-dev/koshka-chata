@@ -212,7 +212,7 @@ test('the screens: a pair reads «Лента дома», «на двоих», «
   assert.deepEqual([group.feed, pair.feed], ['📜 Лента чата', '📜 Лента дома']);
   // under the «мяу» after my own answer: the half has it in private already, nobody to call (the designer's idea 18, 31.12)
   assert.deepEqual([group.call, pair.call], ['Позови чат!', 'ждём половинку']);
-  assert.deepEqual([group.coins, pair.coins], ['🪙 Монетки общие для чата', '🪙 Монетки общие на двоих']);
+  // whose coins: the shop's card «🎮 Монетки за игры» says it now (test/shop-earn.test.js, designer 31.12 idea 21)
   assert.deepEqual(['m', 'f'].map((s) => g(s, pair.stars)), ['⭐ Звёзды — подарок коту от тебя, половинка увидит 💛', '⭐ Звёзды — подарок кошке от тебя, половинка увидит 💛']);
   assert.deepEqual(['m', 'f'].map((s) => g(s, group.stars)), ['⭐ Звёзды — подарок коту от тебя, чат увидит 💛', '⭐ Звёзды — подарок кошке от тебя, чат увидит 💛']);
   assert.deepEqual(['m', 'f'].map((s) => g(s, pair.adopted)), ['🏠 Приютили! Теперь это ваш кот', '🏠 Приютили! Теперь это ваша кошка']);
