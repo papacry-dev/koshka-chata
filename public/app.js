@@ -1,6 +1,6 @@
 import { petSVG } from './pet.js';
 import { catSVG, poseFor, emotionFor } from './cat-live.js';
-import { runGame, STAT_LABEL, leftTime, tourStatus, rewardsLine, playerRows, resultSheet, bragText, leagueTabs, leaguePrizes, gameItem, faceCache, fillAvatars, fairStatus, fairPrizes, catGames, wholeGames, tourGo } from './games.js';
+import { runGame, STAT_LABEL, leftTime, tourStatus, rewardsLine, playerRows, resultSheet, bragText, leagueTabs, leaguePrizes, gameItem, newFirst, faceCache, fillAvatars, fairStatus, fairPrizes, catGames, wholeGames, tourGo } from './games.js';
 import { createClicker, clickHud, clickRow } from './clicker.js';
 import { catSfx, sound } from './sfx.js';
 import {
@@ -896,7 +896,7 @@ function gamesTab() {
   <div class="card fair-score my-games">
     <div class="row between"><h3>🏅 Мои рекорды</h3><div class="fair-sum mg-sum"><b>${mine}</b><small>за неделю</small></div></div>
     <div class="games-bonus">${rewardsLine(S.state.me.limits.games, inPair())}</div>
-    ${open.map(([k]) => gameItem(k, { rec: t.records?.[k], world: t.world?.[k], best: t.myBest[k] || 0, open: S.gameOpen === k, pairs: own === 'pairs', whole: whole.includes(k) })).join('')}
+    ${newFirst(open.map(([k]) => k)).map((k) => gameItem(k, { rec: t.records?.[k], world: t.world?.[k], best: t.myBest[k] || 0, open: S.gameOpen === k, pairs: own === 'pairs', whole: whole.includes(k) })).join('')}
   </div>
   ${later.length ? `<div class="card shop-later"><b>🌱 Подрастёт — откроется</b><div>${later.map(([k, x]) => `<button data-a="soonGame" data-v="${k}"><span>${x.emoji}</span>${x.day - days} дн</button>`).join('')}</div></div>` : ''}
   ${labCard()}

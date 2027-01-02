@@ -1724,16 +1724,19 @@ export function gamePanel(rec, game, { pairs = false, world = null } = {}) {
   return `${list}${all}<button class="btn block gp-play" data-a="play" data-v="${game}">▶ Играть</button>`;
 }
 
+/** «🏅 Мои рекорды» in order: the games still «новое» first, the rest as they were (the owner, 2.01, idea 38). */
+export const newFirst = (keys, now = Date.now()) => [...keys.filter((k) => isNewGame(k, now)), ...keys.filter((k) => !isNewGame(k, now))];
+
 /** A game in «🏅 Мои рекорды»: the row starts it at once, ▶ on its tile, like the tile on «Кошка» (idea 26); its right part,
  *  my best of the week «540 ▾» («—» not played yet), opens the records and «▶ Играть» under them, one game at a time (the owner,
  *  31.12; app.js S.gameOpen). The row keeps who holds the record and, when my points would go to the chat whole (wholeGames),
  *  «· всё в зачёт». A closed panel is inert, out of reach. */
 export function gameItem(game, { rec, world = null, best = 0, open = false, pairs = false, whole = false, now = Date.now() } = {}) {
-  const def = GAMES[game];
+  const def = GAMES[game], fresh = isNewGame(game, now);
   return `<div class="game-item${open ? ' open' : ''}" data-game="${game}"><div class="gi-line">`
-    + `<button class="fair-cat game-row" data-a="play" data-v="${game}" aria-label="Играть: ${def.name}">`
-    + `<span class="game-tile" aria-hidden="true">${def.emoji}<i class="gt-play">▶</i></span>`
-    + `<span class="info"><span class="nm">${def.name}${isNewGame(game, now) ? ' <span class="gi-new">новое</span>' : ''}</span>${recordSub(rec)}<span class="go"><span class="game-stat">${STAT_LABEL[def.stat]}</span>${whole ? '<span class="gi-free">· всё в зачёт</span>' : ''}</span></span></button>`
+    + `<button class="fair-cat game-row" data-a="play" data-v="${game}" aria-label="Играть: ${def.name}${fresh ? ', новая игра' : ''}">`
+    + `<span class="game-tile" aria-hidden="true">${def.emoji}<i class="gt-play">▶</i>${fresh ? '<span class="gi-new">новое</span>' : ''}</span>`
+    + `<span class="info"><span class="nm">${def.name}</span>${recordSub(rec)}<span class="go"><span class="game-stat">${STAT_LABEL[def.stat]}</span>${whole ? '<span class="gi-free">· всё в зачёт</span>' : ''}</span></span></button>`
     + `<button class="fair-cat gi-rec" data-a="gameOpen" data-v="${game}" aria-expanded="${open}" aria-label="Рекорды: ${def.name}">`
     + `<span class="pts">${best > 0 ? `<b>${best}</b>` : '<b class="none">—</b>'}</span><span class="chev" aria-hidden="true">▾</span></button></div>`
     + `<div class="game-panel"${open ? '' : ' inert'}><div class="gp-in"><div class="gp-box">${gamePanel(rec, game, { pairs, world })}</div></div></div></div>`;

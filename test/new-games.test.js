@@ -10,7 +10,7 @@ import { openDb } from '../src/db.js';
 import { Game } from '../src/game.js';
 import { config, weekKey } from '../src/config.js';
 import { GAMES, PLAY_GAMES, GAME_COIN_STEPS, GAME_POINTS_MAX, CARE_PURRS, gamePoints, gameCoinSteps, isNewGame, gameCoins } from '../public/shared.js';
-import { GAME_MODULES, GAME_SFX, playerRows, tourGo, coinLadder, chatLine, gameItem, resultSheet } from '../public/games.js';
+import { GAME_MODULES, GAME_SFX, playerRows, tourGo, coinLadder, chatLine, gameItem, resultSheet, newFirst } from '../public/games.js';
 import { LAB_GAMES } from '../public/lab.js';
 
 const NEW = ['tetris', 'blocks', 'snake', 'yarn', 'line'];
@@ -172,4 +172,21 @@ test('«новое» on the three rows for the first two weeks, no chat message 
   assert.doesNotMatch(gameItem('snake', { now: at('2027-02-01') }), /gi-new/);
   assert.doesNotMatch(gameItem('catch', { now: at('2027-01-03') }), /gi-new/);
   assert.doesNotMatch(read('src/age.js') + read('src/life.js') + read('src/game.js'), /isNewGame|tetris|Котопад/, 'nothing posts about them');
+});
+
+test('«новое» is a badge on the game\'s tile, not in its name: the name keeps one line, every row the same height (designer, 2.01, idea 38)', () => {
+  const at = Date.parse('2027-01-03T12:00:00+03:00');
+  const h = gameItem('line', { now: at });
+  assert.match(h, /<span class="game-tile" aria-hidden="true">⭐<i class="gt-play">▶<\/i><span class="gi-new">новое<\/span><\/span>/);
+  assert.match(h, /<span class="nm">Одной лапкой<\/span>/, 'the name alone');
+  assert.match(h, /aria-label="Играть: Одной лапкой, новая игра"/, 'a screen reader still hears it');
+  assert.match(read('public/style.css'), /\.game-tile \.gi-new \{[^}]*position: absolute/);
+});
+
+test('the new games come first in «Мои рекорды», the rest in their order; after the «новое» days the order of before', () => {
+  const keys = Object.keys(PLAY_GAMES), at = (d) => Date.parse(`${d}T12:00:00+03:00`);
+  assert.deepEqual(newFirst(keys, at('2027-01-03')), [...NEW, 'match3', 'catch', 'laser']);
+  assert.deepEqual(newFirst(keys, at('2027-02-01')), keys);
+  assert.deepEqual(newFirst(['catch', 'line', 'match3'], at('2027-01-03')), ['line', 'catch', 'match3']);
+  assert.match(read('public/app.js'), /newFirst\(open\.map\(\(\[k\]\) => k\)\)\.map\(\(k\) => gameItem\(k,/, '«Игры» list them so');
 });
