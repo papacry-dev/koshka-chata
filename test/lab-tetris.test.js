@@ -347,3 +347,45 @@ test('a sleepy cat has her eyes shut: the open ones of catHeadSVG are replaced',
   assert.equal((shut.match(/Q-20 9|Q20 9/g) || []).length, 2, 'two lids');
   assert.match(T.sleepyHead(svg, true), /#efe6dd/, 'light lids on a black cat');
 });
+
+test('the look: the window\'s sky is the round\'s (morning, day, evening, night, the northern lights), each round new, the wall light', () => {
+  assert.deepEqual([1, 2, 3, 4, 5].map((r) => T.skyFor(r).key), ['morning', 'day', 'evening', 'night', 'aurora']);
+  for (const r of [0, -3, NaN, undefined, 1.7]) assert.equal(T.skyFor(r).key, 'morning', String(r));
+  for (let r = 2; r <= 12; r++) assert.notEqual(T.skyFor(r).key, T.skyFor(r - 1).key, `round ${r} looks like the one before`);
+  assert.equal(T.skyFor(9).key, T.skyFor(9).key);
+  const luma = (hex) => { const n = parseInt(hex.slice(1), 16); return ((n >> 16) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11) / 255; };
+  for (let r = 1; r <= 12; r++) {
+    const s = T.skyFor(r);
+    assert.ok(luma(s.wall) > 0.85, `round ${r}: the HUD is dark text on the wall`);
+    for (const k of ['top', 'mid', 'low', 'roofs']) assert.match(s[k], /^#[0-9a-f]{6}$/, `${r} ${k}`);
+  }
+  assert.ok(T.skyFor(1).sun && !T.skyFor(1).stars, 'a morning sun, no stars');
+  assert.ok(T.skyFor(4).moon && T.skyFor(4).stars > 10 && !T.skyFor(4).sun, 'a night of a moon and stars');
+  assert.ok(T.skyFor(5).aurora && T.skyFor(8).aurora);
+  assert.ok(T.SKIES.every((s) => s.stars <= 30 && s.clouds <= 3), 'a few dozen moving things at most');
+});
+
+test('the title scene: the name above the shell\'s countdown and rules card, the box below them, on a phone of 320 px and bigger', () => {
+  // the countdown and the card as they stand on the screen (style.css .game-center.intro), top of the one and bottom of the other
+  for (const [W, H, count, card] of [[320, 640, 165, 400], [393, 852, 270, 505], [360, 740, 215, 450]]) {
+    const I = T.introLayout(W, H);
+    assert.ok(I.logo.y >= 50, `${W}×${H}: under the HUD`);
+    assert.ok(I.logo.y + I.logo.h <= count, `${W}×${H}: the name ends over the countdown`);
+    assert.ok(I.logo.h >= 60, `${W}×${H}: room for big letters`);
+    assert.ok(I.box.y >= card + 60, `${W}×${H}: the box stands under the card, with room to fall`);
+    assert.ok(I.box.y + I.box.h <= H && I.box.x >= 0 && I.box.x + I.box.w <= W, `${W}×${H}: the box on the screen`);
+    assert.ok(I.fall < I.box.y && I.fall > card - 60, `${W}×${H}: the cats come from behind the card`);
+  }
+});
+
+test('the look stays cheap: baked layers, no shadowBlur or filter a frame, particles capped, the intro loop stops', () => {
+  const screen = src.slice(src.indexOf('export function play('));
+  assert.doesNotMatch(screen, /\.filter\s*=/, 'no canvas filter');
+  const blur = [...screen.matchAll(/shadowBlur/g)].map((m) => m.index);
+  const bakes = [screen.indexOf('function bakeIntro('), screen.indexOf('function introCat(')];
+  assert.ok(blur.length && blur.every((i) => i > bakes[0] && i < bakes[1]), 'shadowBlur only while baking the title letters');
+  assert.ok(Number(src.match(/const PARTS = (\d+)/)[1]) <= 48, 'a few dozen sparkles at most');
+  assert.match(screen, /if \(parts\.length >= PARTS\) return;/);
+  assert.match(screen, /if \(!intro \|\| running \|\| g\.isStopped\(\)\) \{ intro = null; return; \}/, 'the title loop ends at the start and when the game is closed');
+  assert.match(screen, /running = true; intro = null;/);
+});

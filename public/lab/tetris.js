@@ -383,6 +383,33 @@ export const boardRows = (st) => Array.from({ length: ROWS }, (_, r) => Array.fr
   return !c ? '.' : c.k === 'yarn' ? 'ABCDE'[c.c] : c.k === 'sleepy' ? 'abcde'[c.c] : String(c.c);
 }).join(''));
 
+// ================================================================ the look: the sky in the window, the title scene
+/** The window behind the box, a round each: morning, day, evening, night, then the northern lights. The wall stays light (the HUD is dark text on it). */
+export const SKIES = [
+  { key: 'morning', top: '#8fc8ee', mid: '#ffd3c4', low: '#ffe6c2', wall: '#fff4e4', glow: 'rgba(255,214,160,.55)', roofs: '#e9a98f', sun: { x: 0.22, y: 0.62, r: 0.16, c: '#ffd166' }, clouds: 2, stars: 0, dust: true },
+  { key: 'day', top: '#4fa8ec', mid: '#93d2fa', low: '#d9f1ff', wall: '#fdf7ee', glow: 'rgba(255,250,220,.6)', roofs: '#8fb3cf', sun: { x: 0.8, y: 0.26, r: 0.13, c: '#fff1a0' }, clouds: 3, stars: 0, dust: true },
+  { key: 'evening', top: '#5a5aa5', mid: '#f08a70', low: '#ffc27e', wall: '#fcebdc', glow: 'rgba(255,170,120,.5)', roofs: '#7e5477', sun: { x: 0.62, y: 0.9, r: 0.2, c: '#ff9550' }, clouds: 1, stars: 5, lights: true, lit: true },
+  { key: 'night', top: '#151f48', mid: '#273a78', low: '#40579a', wall: '#eee9f5', glow: 'rgba(170,185,255,.35)', roofs: '#121a3a', moon: { x: 0.76, y: 0.34, r: 0.13 }, clouds: 0, stars: 22, lights: true, lit: true, dark: true },
+  { key: 'aurora', top: '#0b1634', mid: '#18305c', low: '#22486a', wall: '#e8f0f2', glow: 'rgba(120,255,200,.3)', roofs: '#0c1830', clouds: 0, stars: 24, lights: true, lit: true, dark: true, aurora: ['#5ef2b0', '#7b8cff'] },
+];
+const AURORAS = [['#5ef2b0', '#7b8cff'], ['#b98cff', '#ff7bd5'], ['#7bf0ff', '#5ef2b0'], ['#ffd36e', '#ff7bd5']];
+/** The sky of a round; after the fifth the northern lights change colour each round, so every round still looks new. */
+export function skyFor(round) {
+  const r = Math.max(1, Math.floor(Number(round)) || 1);
+  if (r <= SKIES.length) return SKIES[r - 1];
+  const k = (r - SKIES.length) % AURORAS.length;
+  return { ...SKIES[SKIES.length - 1], key: `aurora${k}`, aurora: AURORAS[k] };
+}
+/** The title scene's places (css px) around the shell's countdown and rules card: the logo above them, the box below. */
+export function introLayout(W, H) {
+  const top = 54, count = H * 0.44 - 122, card = H * 0.44 + 118; // the shell centres them a bit above the middle
+  const floor = H - clamp(Math.round(H * 0.075), 30, 64);
+  const bw = Math.round(Math.min(W * 0.64, 270)), bh = Math.round(bw * 0.4);
+  const box = { x: Math.round((W - bw) / 2), y: floor - bh + Math.round(bh * 0.12), w: bw, h: bh };
+  const bottom = count - 10;
+  return { W, H, floor, box, card, logo: { y: top, h: Math.max(40, bottom - top), cy: (top + bottom) / 2 }, fall: card - 30, cat: clamp(Math.round(W * 0.12), 34, 52) };
+}
+
 // ================================================================ the screen
 export const def = {
   name: 'Котопад',
@@ -397,7 +424,9 @@ export const sfx = ['plop', 'murr', 'mew', 'chime', 'flip', 'swoosh', 'whoosh', 
 
 const EMOJI = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", system-ui, sans-serif';
 const FUR_NAMES = ['Рыжие', 'Серые', 'Чёрные', 'Белые', 'Сиамские'];
-const POP = 260; // ms a cleared cat takes to go
+const POP = 260; // ms a cleared cat takes to go (the board goes on then)
+const JUMP = 560; // ms the cleared cats are seen jumping out
+const PARTS = 40; // sparkles at most at a time
 const G = 90; // rows/s² of a fall
 const fallMs = (rows) => (rows > 0 ? Math.sqrt((2 * rows) / G) * 1000 : 0);
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
@@ -420,7 +449,7 @@ export function play(g) {
   let running = false, ended = false, finished = false, busy = false, t0 = 0, last = 0, el = 0;
   // the round's clock: `left` s; frozen from the piece that met the goal until the next round starts
   let left = ROUND_SEC, frozen = false, lastNow = 0, gone = null;
-  let sprites = new Map(), leaving = [], steps = [], parts = [], floaters = [], flashes = [], trails = [], rolls = [], notes = [];
+  let sprites = new Map(), leaving = [], steps = [], parts = [], floaters = [], flashes = [], trails = [], rolls = [], notes = [], puffs = [], flyers = [];
   let banner = null, shake = null, shown = 0, happyUntil = 0, pawUp = 0, look = null, vis = null, spin = 0, touch = null, keyOn = false;
   const noted = new Set();
   const dev = typeof location !== 'undefined' && /[?&]dev\b/.test(location.search) ? { sounds: [] } : null;
@@ -434,7 +463,7 @@ export function play(g) {
   const sleepy = F.map((f) => { const im = image(sleepyHead(catHeadSVG({ look: f.look }, { size: 240 }), isDark(f.look.fur))); return [im, im]; });
   Promise.all([...heads.flat(), ...sleepy.map((x) => x[0])].map((im) => (im.decode ? im.decode() : Promise.resolve()).catch(() => {}))).then(() => {
     decoded = true; tiles = null;
-    if (!running && !g.isStopped()) draw(0);
+    if (!running && !intro && !g.isStopped()) draw(0);
   });
 
   function layout() {
@@ -503,13 +532,15 @@ export function play(g) {
   }
 
   function burst(L, col, row, color) {
-    if (parts.length > 360) return;
-    const { x, y } = cellXY(L, col + 0.5, row + 0.5);
-    for (let i = 0; i < 4; i++) {
-      const a = rnd(0, Math.PI * 2), v = rnd(70, 170);
-      parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, life: 0, max: rnd(0.35, 0.6), c: i ? color : '#fff', s: rnd(2.5, 4.5), paw: false, rot: a });
-    }
-    if (Math.random() < 0.35) parts.push({ x, y, vx: rnd(-40, 40), vy: rnd(-130, -70), life: 0, max: 0.7, c: color, s: L.S * 0.2, paw: true, rot: rnd(-0.6, 0.6) });
+    if (parts.length >= PARTS) return;
+    const { x, y } = cellXY(L, col + 0.5, row + 0.5), a = rnd(-Math.PI, 0), v = rnd(90, 170);
+    parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, life: 0, max: rnd(0.4, 0.6), c: Math.random() < 0.4 ? '#fff' : color, s: rnd(3, 5), paw: false, rot: a });
+    if (Math.random() < 0.12) parts.push({ x, y, vx: rnd(-40, 40), vy: rnd(-130, -70), life: 0, max: 0.6, c: color, s: L.S * 0.2, paw: true, rot: rnd(-0.6, 0.6) });
+  }
+  /** Where the HUD's score is, on the canvas: a row's points fly there. */
+  function scoreAt() {
+    try { const r = g.hudL.getBoundingClientRect(), c = g.canvas.getBoundingClientRect(); if (r.width) return { x: r.left - c.left + 18, y: r.top - c.top + r.height / 2 }; } catch {}
+    return { x: 40, y: 26 };
   }
 
   /** A piece is down: its cats become the box's, then each wave of rows goes. */
@@ -552,7 +583,7 @@ export function play(g) {
   function roundUp(over) {
     busy = true; touch = null;
     const L = layout(), bonus = nextRound(st, left);
-    bannerOf(`Раунд ${st.round} — быстрее!`, '#3a86ff', ROUND_PAUSE * 1000);
+    bannerOf(`Раунд ${st.round} — быстрее!`, '#3a86ff', ROUND_PAUSE * 1000); banner.ribbon = true;
     if (bonus) floaters.push({ x: L.W / 2, y: L.y0 + L.bh * 0.52, t: `+${bonus} за скорость`, c: '#f08427', a: 1.6 });
     sound('powerup', { vol: 0.8, rate: 2 ** (Math.min(st.round - 2, 10) / 12) });
     sound('chord', { vol: 0.6, delay: 0.08 });
@@ -571,15 +602,20 @@ export function play(g) {
       const s = sprites.get(x.id);
       if (!s) continue;
       sprites.delete(x.id);
-      Object.assign(s, { pop: now, happy: true, tw: null, col: x.col, row: x.row });
+      Object.assign(s, { pop: now, happy: true, tw: null, col: x.col, row: x.row, jr: rnd(-1, 1) });
       leaving.push(s);
       burst(L, x.col, x.row, x.k === 'yarn' ? F[x.c].ink : F[x.c].ring);
+    }
+    for (const r of w.rows) { // a puff of fur over each row going, in the furs of its cats
+      if (puffs.length >= 4) puffs.shift();
+      const here = w.cleared.filter((x) => x.row === r);
+      puffs.push({ t0: now, tufts: here.filter((_, j) => j % 2 === 0).map((x) => ({ ...cellXY(L, x.col + 0.5, r + 0.5), vx: rnd(-30, 30), vy: rnd(-70, -30), r: L.S * rnd(0.16, 0.24), c: x.k === 'yarn' ? F[x.c].ring : F[x.c].look.fur })) });
     }
     const murr = new Map(w.murr.map((m) => [m.row, m.c]));
     for (const r of w.rows) flashes.push({ row: r, t0: now, c: murr.has(r) ? F[murr.get(r)].ring : null });
     const pts = w.points + (i === 0 ? res.comboPts + res.perfectPts : 0);
     const mid = (w.rows[0] + w.rows[n - 1]) / 2 + 0.5;
-    floaters.push({ ...cellXY(L, COLS / 2, mid), t: `+${pts}`, c: w.murr.length ? F[w.murr[0].c].ink : n >= 4 ? '#f08427' : '#2a9d8f', a: 1.25 });
+    flyers.push({ ...cellXY(L, COLS / 2, mid), to: scoreAt(), t: `+${pts}`, c: w.murr.length ? F[w.murr[0].c].ink : n >= 4 ? '#f08427' : '#2a9d8f', t0: now, big: n >= 4 || w.murr.length > 0 });
     // the banner: a «котопад» first, then a purring row, a cascade, a streak
     if (i === 0 && n >= 4) bannerOf(res.b2b ? 'Котопад подряд!' : 'КОТОПАД!', '#f08427', 1200);
     else if (w.murr.length) bannerOf(`Мурр-линия${w.murr.length > 1 ? ` ×${murrX(w.murr.length)}` : '!'}`, F[w.murr[0].c].ink, 1200);
@@ -744,21 +780,198 @@ export function play(g) {
   function unbind() { if (keyOn) { globalThis.removeEventListener?.('keydown', onKey); keyOn = false; } }
 
   // ---- drawing
+  // ---- the room and the box, baked: a layer is drawn once a size (and a round, for the sky) and then copied each frame
+  const canvasOf = (w, h) => {
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(w * dpr)); c.height = Math.max(1, Math.round(h * dpr));
+    const x = c.getContext('2d'); x.scale(dpr, dpr);
+    return [c, x];
+  };
+  const seeded = (n) => { let v = n * 7919 + 13; return () => ((v = (v * 16807) % 2147483647) / 2147483647); };
+  let room = null, roomOld = null, boxArt = null, glow = null;
+  const motes = Array.from({ length: 9 }, () => ({ x: Math.random(), y: Math.random(), v: rnd(3, 8), ph: rnd(0, 6.3), r: rnd(0.8, 1.7) }));
+
+  /** The window between the basket and the shelf, behind the cat: its sill goes behind the box. */
+  function windowOf(L) {
+    const x0 = L.hold.x + L.hold.w + 12, x1 = L.next[0].x - 16, y0 = 56, y1 = L.y0 - L.rim * 0.6 + 4;
+    return { x: x0, y: y0, w: Math.max(40, x1 - x0), h: Math.max(24, y1 - y0) };
+  }
+  function bakeRoom(L, sky) {
+    const { W, H } = L, Wn = windowOf(L), [c, x] = canvasOf(W, H);
+    const wall = x.createLinearGradient(0, 0, 0, H);
+    wall.addColorStop(0, sky.wall); wall.addColorStop(1, kit.shade(sky.wall, -0.07));
+    x.fillStyle = wall; x.fillRect(0, 0, W, H);
+    x.fillStyle = 'rgba(150,100,60,.045)'; for (let X = 10; X < W; X += 24) x.fillRect(X, 0, 8, H); // soft wallpaper stripes
+    const cx = Wn.x + Wn.w / 2, cy = Wn.y + Wn.h / 2, gl = x.createRadialGradient(cx, cy, 4, cx, cy, Math.max(Wn.w, 120) * 1.15);
+    gl.addColorStop(0, sky.glow); gl.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = gl; x.fillRect(0, 0, W, L.y0 + L.S * 2); // the window's light on the wall
+    // the floor the box stands on
+    const fy = L.y0 + L.bh + L.rim * 0.2, fl = x.createLinearGradient(0, fy, 0, H);
+    fl.addColorStop(0, '#efd6b6'); fl.addColorStop(1, '#e4c39c');
+    x.fillStyle = fl; x.fillRect(0, fy, W, H - fy);
+    x.fillStyle = 'rgba(150,100,60,.25)'; x.fillRect(0, fy, W, 2);
+    x.fillStyle = 'rgba(160,110,60,.13)'; for (let Y = fy + 11; Y < H; Y += 12) x.fillRect(0, Y, W, 1);
+    // the window: a frame, the sky, the sun or the moon, the roofs across the street
+    x.fillStyle = 'rgba(120,80,40,.12)'; kit.roundRect(x, Wn.x - 6, Wn.y - 4, Wn.w + 12, Wn.h + 12, 12); x.fill();
+    x.fillStyle = '#fffaf2'; kit.roundRect(x, Wn.x - 6, Wn.y - 6, Wn.w + 12, Wn.h + 12, 12); x.fill();
+    x.save(); kit.roundRect(x, Wn.x, Wn.y, Wn.w, Wn.h, 8); x.clip();
+    const sk = x.createLinearGradient(0, Wn.y, 0, Wn.y + Wn.h);
+    sk.addColorStop(0, sky.top); sk.addColorStop(0.62, sky.mid); sk.addColorStop(1, sky.low);
+    x.fillStyle = sk; x.fillRect(Wn.x, Wn.y, Wn.w, Wn.h);
+    const R = Math.min(Wn.w, Wn.h * 1.6);
+    if (sky.sun) {
+      const sx = Wn.x + Wn.w * sky.sun.x, sy = Wn.y + Wn.h * sky.sun.y, r = R * sky.sun.r, sg = x.createRadialGradient(sx, sy, r * 0.6, sx, sy, r * 3.2);
+      sg.addColorStop(0, 'rgba(255,245,200,.75)'); sg.addColorStop(1, 'rgba(255,245,200,0)');
+      x.fillStyle = sg; x.fillRect(Wn.x, Wn.y, Wn.w, Wn.h);
+      x.fillStyle = sky.sun.c; x.beginPath(); x.arc(sx, sy, r, 0, 7); x.fill();
+    }
+    if (sky.moon) {
+      const mx = Wn.x + Wn.w * sky.moon.x, my = Wn.y + Wn.h * sky.moon.y, r = R * sky.moon.r, mg = x.createRadialGradient(mx, my, r, mx, my, r * 3);
+      mg.addColorStop(0, 'rgba(220,230,255,.35)'); mg.addColorStop(1, 'rgba(220,230,255,0)');
+      x.fillStyle = mg; x.fillRect(Wn.x, Wn.y, Wn.w, Wn.h);
+      x.fillStyle = '#fff6d8'; x.beginPath(); x.arc(mx, my, r, 0, 7); x.fill();
+      x.fillStyle = sky.top; x.beginPath(); x.arc(mx + r * 0.45, my - r * 0.25, r * 0.85, 0, 7); x.fill();
+    }
+    const rnd2 = seeded(7), base = Wn.y + Wn.h;
+    x.fillStyle = sky.roofs; x.beginPath(); x.moveTo(Wn.x, base);
+    const lit = [];
+    for (let X = Wn.x - 4; X < Wn.x + Wn.w + 4;) {
+      const w = Wn.w * (0.16 + rnd2() * 0.14), h = Wn.h * (0.22 + rnd2() * 0.2), t = base - h;
+      x.lineTo(X, t + h * 0.18); x.lineTo(X + w / 2, t); x.lineTo(X + w, t + h * 0.18);
+      if (rnd2() < 0.5) lit.push([X + w * (0.3 + rnd2() * 0.3), t + h * 0.45]);
+      X += w;
+    }
+    x.lineTo(Wn.x + Wn.w + 4, base); x.closePath(); x.fill();
+    if (sky.lit) { x.fillStyle = '#ffd77a'; for (const [X, Y] of lit) x.fillRect(X, Y, 3.5, 4); }
+    x.restore();
+    // over the glass (copied after the stars and clouds move): the bars and little curtains
+    const [o, y] = canvasOf(Wn.w + 24, Wn.h + 14);
+    y.translate(12 - Wn.x, 8 - Wn.y);
+    y.fillStyle = '#fffaf2'; y.fillRect(Wn.x + Wn.w / 2 - 2, Wn.y, 4, Wn.h); y.fillRect(Wn.x, Wn.y + Wn.h * 0.42 - 2, Wn.w, 4);
+    y.strokeStyle = 'rgba(120,80,40,.18)'; y.lineWidth = 1; kit.roundRect(y, Wn.x, Wn.y, Wn.w, Wn.h, 8); y.stroke();
+    const cw = clamp(Wn.w * 0.12, 9, 18);
+    for (const s of [-1, 1]) {
+      const ex = s < 0 ? Wn.x - 4 : Wn.x + Wn.w + 4;
+      const cg = y.createLinearGradient(ex, 0, ex - s * cw, 0);
+      cg.addColorStop(0, '#f6b9a8'); cg.addColorStop(1, '#fbd7c9');
+      y.fillStyle = cg; y.beginPath(); y.moveTo(ex, Wn.y - 5);
+      y.quadraticCurveTo(ex - s * cw * 1.3, Wn.y + Wn.h * 0.35, ex - s * cw * 0.35, Wn.y + Wn.h + 8);
+      y.lineTo(ex, Wn.y + Wn.h + 8); y.closePath(); y.fill();
+    }
+    y.fillStyle = '#e9cfb4'; y.fillRect(Wn.x - 8, Wn.y - 7, Wn.w + 16, 3); // the curtain rail
+    const stars = [], rs = seeded(3);
+    for (let i = 0; i < sky.stars; i++) stars.push({ x: Wn.x + rs() * Wn.w, y: Wn.y + rs() * Wn.h * 0.62, s: rs() < 0.2 ? 2.4 : 1.3, ph: rs() * 6.3, v: 1.2 + rs() * 2 });
+    return { key: `${W}x${H}:${sky.key}`, W, H, c, over: o, Wn, sky, stars, t0: 0 };
+  }
+  /** What moves in the window: clouds by day, stars and the northern lights at night, the lights on the rail from the evening. */
+  function drawWindowLife(ctx, r, now, a = 1) {
+    const { Wn, sky } = r, t = now / 1000;
+    ctx.save(); kit.roundRect(ctx, Wn.x, Wn.y, Wn.w, Wn.h, 8); ctx.clip(); ctx.globalAlpha = a;
+    for (let i = 0; i < sky.clouds; i++) {
+      const w = Wn.w * (0.34 + i * 0.08), span = Wn.w + w * 2, X = Wn.x - w + ((t * (3 + i * 1.6) + i * span * 0.43) % span), Y = Wn.y + Wn.h * (0.18 + i * 0.16);
+      ctx.fillStyle = 'rgba(255,255,255,.78)';
+      ctx.beginPath(); ctx.ellipse(X + w * 0.5, Y + w * 0.1, w * 0.5, w * 0.13, 0, 0, 7); ctx.arc(X + w * 0.36, Y + w * 0.02, w * 0.15, 0, 7); ctx.arc(X + w * 0.6, Y - w * 0.02, w * 0.2, 0, 7); ctx.fill();
+    }
+    if (sky.aurora) {
+      sky.aurora.forEach((col, k) => {
+        const y0 = Wn.y + Wn.h * (0.1 + k * 0.14), th = Wn.h * 0.3, gr = ctx.createLinearGradient(0, y0, 0, y0 + th);
+        gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.5, col); gr.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.globalAlpha = a * (0.55 + 0.15 * Math.sin(t * 0.7 + k)); ctx.fillStyle = gr; ctx.beginPath();
+        for (let i = 0; i <= 10; i++) { const X = Wn.x + (Wn.w * i) / 10; ctx.lineTo(X, y0 + Math.sin(i * 0.8 + t * 0.6 + k * 2) * th * 0.25); }
+        for (let i = 10; i >= 0; i--) { const X = Wn.x + (Wn.w * i) / 10; ctx.lineTo(X, y0 + th + Math.sin(i * 0.8 + t * 0.6 + k * 2 + 0.6) * th * 0.25); }
+        ctx.fill();
+      });
+    }
+    ctx.fillStyle = '#fff';
+    for (const s of r.stars) { ctx.globalAlpha = a * (0.45 + 0.55 * Math.abs(Math.sin(t * s.v + s.ph))); ctx.fillRect(s.x - s.s / 2, s.y - s.s / 2, s.s, s.s); }
+    ctx.restore();
+    ctx.drawImage(r.over, Wn.x - 12, Wn.y - 8, Wn.w + 24, Wn.h + 14);
+    if (sky.lights) { // a string of little lights along the rail
+      if (!glow) { const [c, x] = canvasOf(24, 24), gr = x.createRadialGradient(12, 12, 1, 12, 12, 12); gr.addColorStop(0, 'rgba(255,230,160,.9)'); gr.addColorStop(1, 'rgba(255,230,160,0)'); x.fillStyle = gr; x.fillRect(0, 0, 24, 24); glow = c; }
+      const n = clamp(Math.round(Wn.w / 18), 5, 9), cols = ['#ffd166', '#ff8fa3', '#8fd3ff', '#b5f28f'];
+      ctx.save(); ctx.globalAlpha = a;
+      ctx.strokeStyle = 'rgba(90,70,50,.45)'; ctx.lineWidth = 1; ctx.beginPath();
+      for (let i = 0; i <= n; i++) { const X = Wn.x - 6 + ((Wn.w + 12) * i) / n; ctx.lineTo(X, Wn.y - 4 + Math.sin((i / n) * Math.PI) * 5); }
+      ctx.stroke();
+      for (let i = 0; i < n; i++) {
+        const X = Wn.x - 6 + ((Wn.w + 12) * (i + 0.5)) / n, Y = Wn.y - 2 + Math.sin(((i + 0.5) / n) * Math.PI) * 5, k = 0.55 + 0.45 * Math.sin(t * 2.2 + i * 1.7);
+        ctx.globalAlpha = a * k * 0.8; ctx.drawImage(glow, X - 9, Y - 9, 18, 18);
+        ctx.globalAlpha = a; ctx.fillStyle = cols[i % 4]; ctx.beginPath(); ctx.arc(X, Y, 2.2, 0, 7); ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+  function drawRoom(ctx, L, now, dt) {
+    const sky = skyFor(st.round), key = `${L.W}x${L.H}:${sky.key}`;
+    if (!room || room.key !== key) {
+      const old = room && room.W === L.W && room.H === L.H ? room : null;
+      room = bakeRoom(L, sky); roomOld = old; room.t0 = old ? now : 0;
+    }
+    const p = room.t0 ? clamp((now - room.t0) / 700, 0, 1) : 1;
+    if (p < 1 && roomOld) { ctx.drawImage(roomOld.c, 0, 0, L.W, L.H); drawWindowLife(ctx, roomOld, now); ctx.globalAlpha = p; }
+    else roomOld = null;
+    ctx.drawImage(room.c, 0, 0, L.W, L.H); ctx.globalAlpha = 1;
+    drawWindowLife(ctx, room, now, p);
+    if (sky.dust) { // dust in the window's light, over the wall
+      ctx.fillStyle = 'rgba(255,236,200,.8)';
+      for (const m of motes) {
+        m.y -= (m.v * dt) / L.H; if (m.y < 0) { m.y = 1; m.x = Math.random(); }
+        const X = (m.x * L.W + Math.sin(now / 1800 + m.ph) * 10 + L.W) % L.W, Y = 52 + m.y * (L.y0 - 52);
+        ctx.globalAlpha = 0.35 + 0.35 * Math.sin(now / 900 + m.ph); ctx.beginPath(); ctx.arc(X, Y, m.r, 0, 7); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  /** A strip of brown tape, a bit see-through, with torn ends. */
+  function tape(x, cx, cy, len, w, rot) {
+    x.save(); x.translate(cx, cy); x.rotate(rot);
+    x.fillStyle = 'rgba(214,170,110,.78)'; x.beginPath(); x.moveTo(-len / 2, -w / 2);
+    for (let i = 0; i <= 4; i++) x.lineTo(-len / 2 + (i % 2 ? 2.5 : 0), -w / 2 + (w * i) / 4);
+    for (let i = 0; i <= 4; i++) x.lineTo(len / 2 - (i % 2 ? 2.5 : 0), w / 2 - (w * i) / 4);
+    x.closePath(); x.fill();
+    x.fillStyle = 'rgba(255,240,210,.35)'; x.fillRect(-len / 2 + 3, -w / 2 + w * 0.18, len - 6, w * 0.18);
+    x.restore();
+  }
+  /** A kraft strip of soft stripes across a shape already clipped to. */
+  function kraft(x, X0, Y0, w, h) {
+    x.fillStyle = 'rgba(255,236,205,.16)'; for (let X = X0; X < X0 + w; X += 7) x.fillRect(X, Y0, 3, h);
+    x.fillStyle = 'rgba(120,70,30,.05)'; for (let X = X0 + 4; X < X0 + w; X += 13) x.fillRect(X, Y0, 1.5, h);
+  }
+  /** The cardboard box: kraft walls of soft stripes, open flaps on top, taped corners; inside it is calm and light. */
+  function bakeBox(L) {
+    const { x0, y0, bw, bh, rim, S } = L, ox = x0 - rim, ow = bw + rim * 2, oy = y0 - rim * 0.6, oh = bh + rim * 1.6;
+    const fh = clamp(Math.round(S * 0.48), 10, 19), top = oy - fh - 3, [c, x] = canvasOf(L.W, oh + fh + 16);
+    x.translate(0, -top);
+    x.fillStyle = 'rgba(110,65,30,.18)'; x.beginPath(); x.ellipse(L.W / 2, oy + oh, ow * 0.53, rim * 1.5 + 2, 0, 0, 7); x.fill(); // its shadow on the floor
+    for (const s of [-1, 1]) { // a flap each side, folded out (the basket and the shelf lie on them)
+      const e = s < 0 ? ox : ox + ow, fw = ow * 0.3;
+      const pts = [[e, oy + 2], [e - s * fw, oy + 2], [e - s * fw * 0.88, oy - fh], [e + s * rim * 0.4, oy - fh * 0.72]];
+      const fg = x.createLinearGradient(0, oy - fh, 0, oy); fg.addColorStop(0, '#e9bd87'); fg.addColorStop(1, '#d6a269');
+      x.save(); x.beginPath(); pts.forEach(([X, Y]) => x.lineTo(X, Y)); x.closePath(); x.fillStyle = fg; x.fill(); x.clip();
+      kraft(x, Math.min(e, e - s * fw) - rim, oy - fh, fw + rim * 2, fh + 2); x.restore();
+      x.strokeStyle = 'rgba(140,85,40,.35)'; x.lineWidth = 1; x.beginPath(); x.moveTo(e - s * fw, oy + 1); x.lineTo(e, oy + 1); x.stroke(); // the fold
+    }
+    const kr = x.createLinearGradient(0, oy, 0, oy + oh); kr.addColorStop(0, '#e2b07a'); kr.addColorStop(1, '#cc965b');
+    x.save(); kit.roundRect(x, ox, oy, ow, oh, rim * 1.3); x.fillStyle = kr; x.fill(); x.clip(); kraft(x, ox, oy, ow, oh); x.restore();
+    x.fillStyle = '#f3d6ad'; x.fillRect(ox + rim * 0.3, oy, ow - rim * 0.6, Math.max(1.5, rim * 0.28)); // the cut edge
+    x.fillStyle = '#fcf4e9'; x.fillRect(x0, y0, bw, bh);
+    const lg = x.createRadialGradient(x0 + bw / 2, y0 + bh * 0.45, S, x0 + bw / 2, y0 + bh * 0.45, bh * 0.7);
+    lg.addColorStop(0, 'rgba(255,252,246,.9)'); lg.addColorStop(1, 'rgba(255,252,246,0)');
+    x.fillStyle = lg; x.fillRect(x0, y0, bw, bh);
+    const sh = x.createLinearGradient(0, y0, 0, y0 + S * 1.4); sh.addColorStop(0, 'rgba(160,100,45,.24)'); sh.addColorStop(1, 'rgba(160,100,45,0)');
+    x.fillStyle = sh; x.fillRect(x0, y0, bw, S * 1.4);
+    for (const s of [0, 1]) { const sx = s ? x0 + bw : x0, sg = x.createLinearGradient(sx, 0, sx + (s ? -1 : 1) * S * 0.45, 0); sg.addColorStop(0, 'rgba(160,100,45,.10)'); sg.addColorStop(1, 'rgba(160,100,45,0)'); x.fillStyle = sg; x.fillRect(s ? sx - S * 0.45 : sx, y0, S * 0.45, bh); }
+    x.strokeStyle = 'rgba(176,122,69,.12)'; x.lineWidth = 1; x.beginPath();
+    for (let k = 1; k < COLS; k++) { x.moveTo(x0 + k * S + 0.5, y0); x.lineTo(x0 + k * S + 0.5, y0 + bh); }
+    for (let r = 1; r < ROWS; r++) { x.moveTo(x0, y0 + r * S + 0.5); x.lineTo(x0 + bw, y0 + r * S + 0.5); }
+    x.stroke();
+    tape(x, L.W / 2, oy + oh - rim * 0.55, bw * 0.4, rim * 1.7, 0); // the taped seam along the bottom
+    return { S, W: L.W, H: L.H, c, y: top, h: oh + fh + 16 };
+  }
   function drawBox(ctx, L) {
-    const { x0, y0, bw, bh, rim, S } = L;
-    ctx.fillStyle = 'rgba(120,70,30,.15)'; kit.roundRect(ctx, x0 - rim, y0 - rim * 0.6 + 6, bw + rim * 2, bh + rim * 1.6, rim * 1.3); ctx.fill();
-    const wall = ctx.createLinearGradient(0, y0, 0, y0 + bh);
-    wall.addColorStop(0, '#e5b884'); wall.addColorStop(1, '#d09c62');
-    ctx.fillStyle = wall; kit.roundRect(ctx, x0 - rim, y0 - rim * 0.6, bw + rim * 2, bh + rim * 1.6, rim * 1.3); ctx.fill();
-    ctx.fillStyle = '#c38c52'; ctx.fillRect(x0 - rim * 0.55, y0 - rim * 0.6, bw + rim * 1.1, Math.max(2, rim * 0.35)); // the top edge of the cardboard
-    ctx.fillStyle = '#fbf1e4'; ctx.fillRect(x0, y0, bw, bh);
-    const sh = ctx.createLinearGradient(0, y0, 0, y0 + S * 1.4);
-    sh.addColorStop(0, 'rgba(160,100,45,.22)'); sh.addColorStop(1, 'rgba(160,100,45,0)');
-    ctx.fillStyle = sh; ctx.fillRect(x0, y0, bw, S * 1.4);
-    ctx.strokeStyle = 'rgba(176,122,69,.14)'; ctx.lineWidth = 1; ctx.beginPath();
-    for (let c = 1; c < COLS; c++) { ctx.moveTo(x0 + c * S + 0.5, y0); ctx.lineTo(x0 + c * S + 0.5, y0 + bh); }
-    for (let r = 1; r < ROWS; r++) { ctx.moveTo(x0, y0 + r * S + 0.5); ctx.lineTo(x0 + bw, y0 + r * S + 0.5); }
-    ctx.stroke();
+    if (!boxArt || boxArt.S !== L.S || boxArt.W !== L.W || boxArt.H !== L.H) boxArt = bakeBox(L);
+    ctx.drawImage(boxArt.c, 0, boxArt.y, L.W, boxArt.h);
   }
 
   function drawSprite(ctx, L, s, now) {
@@ -769,10 +982,11 @@ export function play(g) {
       if (p >= 1) { s.row = s.tw.r1; s.tw = null; s.land = now; }
     }
     if (s.land) { const p = (now - s.land) / 160; if (p < 1) { const q = Math.sin(p * Math.PI) * 0.12; sx = 1 + q; sy = 1 - q; } else s.land = 0; }
-    if (s.pop) {
-      const p = (now - s.pop) / POP;
+    if (s.pop) { // a cleared cat jumps up out of the box, turning, glad, and fades
+      const p = (now - s.pop) / JUMP;
       if (p >= 1) return false;
-      sc = p < 0.3 ? 1 + p * 0.7 : 1.21 * (1 - (p - 0.3) / 0.7); a = p < 0.5 ? 1 : 1 - (p - 0.5) / 0.5;
+      oy = L.S * (-3.4 * p + 2.2 * p * p); rot = (s.jr || 0) * p * 0.8;
+      sc = 1 + 0.2 * Math.sin(Math.min(1, p * 3) * Math.PI / 2) - p * 0.3; a = p < 0.55 ? 1 : 1 - (p - 0.55) / 0.45;
     }
     if (s.run) {
       const t = Math.max(0, (now - s.run.t0) / 1000);
@@ -841,6 +1055,13 @@ export function play(g) {
       if (f.c) { ctx.globalAlpha = 1 - p; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.stroke(); }
     }
     ctx.globalAlpha = 1;
+    puffs = puffs.filter((f) => now - f.t0 < 500);
+    for (const f of puffs) { // soft tufts of fur, spreading and going
+      const p = (now - f.t0) / 500, t = p * 0.5;
+      ctx.globalAlpha = 0.5 * (1 - p) * (1 - p);
+      for (const q of f.tufts) { ctx.fillStyle = q.c; ctx.beginPath(); ctx.arc(q.x + q.vx * t, q.y + q.vy * t, q.r * (1 + p * 1.3), 0, 7); ctx.fill(); }
+    }
+    ctx.globalAlpha = 1;
     trails = trails.filter((t) => now - t.t0 < 220);
     for (const t of trails) { // a dropped piece leaves a streak down to where it landed
       const p = (now - t.t0) / 220;
@@ -877,17 +1098,18 @@ export function play(g) {
   function drawShelf(ctx, L, now) {
     const { hold: B } = L;
     // the basket: the spare piece («запас»), a tap here or a flick up swaps it
-    ctx.fillStyle = 'rgba(255,255,255,.72)'; kit.roundRect(ctx, B.x, B.y, B.w, B.h, 12); ctx.fill();
+    ctx.fillStyle = 'rgba(255,252,246,.9)'; kit.roundRect(ctx, B.x, B.y, B.w, B.h, 12); ctx.fill();
     ctx.strokeStyle = st.held ? 'rgba(176,122,69,.35)' : '#e0b98a'; ctx.lineWidth = 2; ctx.setLineDash([5, 4]); ctx.stroke(); ctx.setLineDash([]);
     if (st.hold) drawMini(ctx, st.hold, B, L.m, st.held ? 0.45 : 1);
     else { ctx.fillStyle = '#c9a57c'; ctx.font = `700 ${Math.round(L.m * 1.05)}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('⇡', B.x + B.w / 2, B.y + B.h / 2); }
     // the shelf: the next three, the nearest to the cat first
     const last = L.next[L.next.length - 1];
-    ctx.fillStyle = 'rgba(255,255,255,.55)'; kit.roundRect(ctx, L.next[0].x - 4, B.y, last.x + last.w - L.next[0].x + 8, B.h, 12); ctx.fill();
+    ctx.fillStyle = 'rgba(255,252,246,.85)'; kit.roundRect(ctx, L.next[0].x - 4, B.y, last.x + last.w - L.next[0].x + 8, B.h, 12); ctx.fill();
+    ctx.strokeStyle = 'rgba(176,122,69,.25)'; ctx.lineWidth = 1.5; ctx.stroke();
     st.queue.forEach((d, i) => { const R = L.next[i]; if (R) drawMini(ctx, d, R, R.s); });
-    ctx.fillStyle = '#9a7a5a'; ctx.font = `800 ${clamp(Math.round(L.m * 0.85), 10, 12)}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-    ctx.fillText('запас', B.x + B.w / 2, B.y + B.h + 2);
-    ctx.fillText('дальше', (L.next[0].x + last.x + last.w) / 2, B.y + B.h + 2);
+    ctx.font = `800 ${clamp(Math.round(L.m * 0.85), 10, 12)}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,248,238,.95)'; ctx.fillStyle = '#8a6646';
+    for (const [t, X] of [['запас', B.x + B.w / 2], ['дальше', (L.next[0].x + last.x + last.w) / 2]]) { ctx.strokeText(t, X, B.y + B.h + 2); ctx.fillText(t, X, B.y + B.h + 2); }
     // the cat on the rim of the box: she pushes each piece in, follows it with her eyes, is glad of rows and worried when it is full
     const p = st.piece, lk = look || (p ? cellXY(L, p.x + 1.5, p.y + 1) : { x: L.W / 2, y: L.y0 + L.bh / 2 });
     const worried = !ended && stackHeight(st.cells) >= ROWS - 4;
@@ -896,14 +1118,66 @@ export function play(g) {
     if (worried) { ctx.font = `${Math.round(L.cat * 0.6)}px ${EMOJI}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('💦', cx + L.cat * 1.05, L.catY - L.cat * 0.55); }
   }
 
+  /** The round's banner: a bold ribbon with folded tails; it slides in, stays, slides on out. */
+  function drawRibbon(ctx, L, b, now) {
+    const t = now - b.t0, fs = Math.round(clamp(L.S * 0.7, 20, 30));
+    const pin = clamp(t / 320, 0, 1), pout = clamp((t - (b.d - 340)) / 340, 0, 1);
+    const back = (q) => 1 + 2.2 * (q - 1) ** 3 + 1.2 * (q - 1) ** 2; // a little past, then back
+    const dx = (1 - back(pin)) * -L.W + pout * pout * L.W;
+    ctx.font = `900 ${fs}px system-ui, sans-serif`;
+    const tl = fs * 0.95, tw = Math.min(ctx.measureText(b.t).width, L.W - 16 - fs * 1.2 - tl * 2), w = tw + fs * 1.2, hb = fs * 1.6, d = hb * 0.26;
+    const c0 = b.c, c1 = kit.shade(c0, -0.22), c2 = kit.shade(c0, -0.45);
+    ctx.save(); ctx.translate(L.W / 2 + dx, L.y0 + L.bh * 0.36); ctx.rotate(-0.035);
+    ctx.globalAlpha = 1 - pout * 0.6;
+    for (const s of [-1, 1]) { // the tails behind, then the folds
+      const e = (s * w) / 2, i = e - s * fs * 0.35;
+      ctx.fillStyle = c1; ctx.beginPath();
+      ctx.moveTo(i, -hb / 2 + d); ctx.lineTo(e + s * tl, -hb / 2 + d); ctx.lineTo(e + s * tl * 0.62, d); ctx.lineTo(e + s * tl, hb / 2 + d); ctx.lineTo(i, hb / 2 + d); ctx.fill();
+      ctx.fillStyle = c2; ctx.beginPath(); ctx.moveTo(e, hb / 2); ctx.lineTo(i, hb / 2 + d); ctx.lineTo(i, hb / 2); ctx.fill();
+    }
+    const gr = ctx.createLinearGradient(0, -hb / 2, 0, hb / 2); gr.addColorStop(0, kit.shade(c0, 0.28)); gr.addColorStop(0.55, c0); gr.addColorStop(1, c1);
+    ctx.fillStyle = 'rgba(30,40,90,.18)'; kit.roundRect(ctx, -w / 2, -hb / 2 + 4, w, hb, 5); ctx.fill();
+    ctx.fillStyle = gr; kit.roundRect(ctx, -w / 2, -hb / 2, w, hb, 5); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]); kit.roundRect(ctx, -w / 2 + 4, -hb / 2 + 4, w - 8, hb - 8, 3); ctx.stroke(); ctx.setLineDash([]);
+    ctx.lineWidth = fs * 0.2; ctx.strokeStyle = c2; ctx.strokeText(b.t, 0, 1, tw); ctx.fillStyle = '#fff'; ctx.fillText(b.t, 0, 1, tw);
+    ctx.restore();
+    if (pin >= 1 && !b.popped) { // sparkles off its ends as it lands
+      b.popped = true;
+      const y = L.y0 + L.bh * 0.36;
+      for (let i = 0; i < 10 && parts.length < PARTS + 10; i++) { const s = i % 2 ? 1 : -1, a = rnd(-2.4, -0.7); parts.push({ x: L.W / 2 + (s * w) / 2, y, vx: s * Math.abs(Math.cos(a)) * rnd(80, 170), vy: Math.sin(a) * rnd(80, 170), life: 0, max: rnd(0.4, 0.6), c: i % 3 ? '#ffd166' : '#fff', s: rnd(3.5, 6), paw: false, rot: a }); }
+    }
+  }
+  /** A row's points: they pop at the row, then fly up into the score. */
+  function drawFlyers(ctx, L, now) {
+    flyers = flyers.filter((f) => now - f.t0 < 650);
+    if (!flyers.length) return;
+    ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+    for (const f of flyers) {
+      const p = (now - f.t0) / 650, fs = Math.round(clamp(L.S * (f.big ? 0.8 : 0.62), 18, 34));
+      let x = f.x, y = f.y, sc;
+      if (p < 0.3) sc = p < 0.15 ? 0.5 + (p / 0.15) * 0.75 : 1.25 - ((p - 0.15) / 0.15) * 0.25;
+      else {
+        const q = ((p - 0.3) / 0.7) ** 2, mx = (f.x + f.to.x) / 2, my = Math.min(f.y, f.to.y) + (f.y - f.to.y) * 0.1;
+        x = (1 - q) * (1 - q) * f.x + 2 * q * (1 - q) * mx + q * q * f.to.x; y = (1 - q) * (1 - q) * f.y + 2 * q * (1 - q) * my + q * q * f.to.y;
+        sc = 1 - q * 0.55;
+      }
+      ctx.globalAlpha = p > 0.85 ? (1 - p) / 0.15 : 1;
+      ctx.font = `900 ${Math.round(fs * sc)}px system-ui, sans-serif`;
+      ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.strokeText(f.t, x, y); ctx.fillStyle = f.c; ctx.fillText(f.t, x, y);
+    }
+    ctx.restore();
+  }
+
   function drawText(ctx, L, now, dt) {
     ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
     notes = notes.filter((n) => now < n.t0 + n.d);
+    let below = L.y0 + L.bh * 0.62; // two at once stand one above the other
     for (const n of notes) { // a word the first time a sleepy cat or a ball comes: low in the box, off the piece coming in
       const p = (now - n.t0) / n.d, fs = Math.round(clamp(L.S * 0.36, 13, 17));
       ctx.font = `900 ${fs}px system-ui, sans-serif`;
       const lines = ctx.measureText(n.t.join(' ')).width <= L.bw - 24 ? [n.t.join(' ')] : n.t; // two lines on a narrow box
-      const w = Math.max(...lines.map((t) => ctx.measureText(t).width)), lh = fs * 1.3, h = lh * lines.length + 12, y = L.y0 + L.bh * 0.62;
+      const w = Math.max(...lines.map((t) => ctx.measureText(t).width)), lh = fs * 1.3, h = lh * lines.length + 12, y = below;
+      below -= h + 8;
       ctx.globalAlpha = p > 0.85 ? (1 - p) / 0.15 : Math.min(1, p * 8);
       ctx.fillStyle = 'rgba(255,255,255,.93)'; kit.roundRect(ctx, L.W / 2 - w / 2 - 12, y - h / 2, w + 24, h, 15); ctx.fill();
       ctx.fillStyle = n.c;
@@ -913,6 +1187,7 @@ export function play(g) {
     if (banner) {
       const p = (now - banner.t0) / banner.d;
       if (p >= 1) banner = null;
+      else if (banner.ribbon) drawRibbon(ctx, L, banner, now);
       else {
         const s = p < 0.14 ? 0.6 + (p / 0.14) * 0.5 : p < 0.24 ? 1.1 - ((p - 0.14) / 0.1) * 0.1 : 1;
         ctx.globalAlpha = p > 0.75 ? (1 - p) / 0.25 : 1;
@@ -925,6 +1200,7 @@ export function play(g) {
     }
     ctx.restore();
     floaters = kit.drawFloaters(ctx, floaters, dt);
+    drawFlyers(ctx, L, now);
     // under the box: the round and its goal, the rows made of it and a bar filling up
     const goal = roundGoal(st.round), made = Math.min(goal, st.roundLines);
     const y = L.y0 + L.bh + L.rim + clamp((L.H - L.y0 - L.bh - L.rim) * 0.45, 9, 24);
@@ -957,7 +1233,7 @@ export function play(g) {
   function draw(dt, now = performance.now()) {
     const { ctx, W, H } = g, L = layout();
     if (!tiles || tiles.S !== L.S || tiles.decoded !== decoded) tiles = bake(L.S);
-    ctx.clearRect(0, 0, W, H);
+    drawRoom(ctx, L, now, dt); // the room stays still; the box and what is in it shake
     ctx.save();
     if (shake && now < shake.t0 + shake.d) { const k = shake.amp * (1 - (now - shake.t0) / shake.d); ctx.translate(rnd(-k, k), rnd(-k, k)); }
     drawBox(ctx, L);
@@ -971,6 +1247,127 @@ export function play(g) {
     drawPiece(ctx, L, now, dt);
     ctx.restore();
     drawText(ctx, L, now, dt);
+  }
+
+  // ---- the title scene: the name, and cats tumbling slowly into an open box (its own loop until start)
+  let intro = null;
+  const LETTERS = 'КОТОПАД';
+  function bakeIntro(I) {
+    const { W, H, box: B } = I, sky = SKIES[0];
+    const [bg, x] = canvasOf(W, H);
+    const wall = x.createLinearGradient(0, 0, 0, H); wall.addColorStop(0, sky.wall); wall.addColorStop(1, '#ffe9d2');
+    x.fillStyle = wall; x.fillRect(0, 0, W, H);
+    x.fillStyle = 'rgba(150,100,60,.045)'; for (let X = 10; X < W; X += 24) x.fillRect(X, 0, 8, H);
+    const beam = x.createLinearGradient(0, 0, W, H); // morning light from a window off to the left
+    beam.addColorStop(0, 'rgba(255,255,255,.55)'); beam.addColorStop(0.45, 'rgba(255,244,220,.22)'); beam.addColorStop(1, 'rgba(255,244,220,0)');
+    x.fillStyle = beam; x.beginPath(); x.moveTo(0, 0); x.lineTo(W * 0.55, 0); x.lineTo(W, H * 0.55); x.lineTo(W, I.floor); x.lineTo(W * 0.3, I.floor); x.lineTo(0, H * 0.35); x.fill();
+    const lg = x.createRadialGradient(W / 2, I.logo.cy, 10, W / 2, I.logo.cy, W * 0.55); lg.addColorStop(0, 'rgba(255,255,255,.7)'); lg.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = lg; x.fillRect(0, 0, W, I.logo.y + I.logo.h + 40);
+    const fl = x.createLinearGradient(0, I.floor, 0, H); fl.addColorStop(0, '#efd6b6'); fl.addColorStop(1, '#e2bf96');
+    x.fillStyle = fl; x.fillRect(0, I.floor, W, H - I.floor);
+    x.fillStyle = 'rgba(150,100,60,.25)'; x.fillRect(0, I.floor, W, 2);
+    x.fillStyle = 'rgba(160,110,60,.13)'; for (let Y = I.floor + 11; Y < H; Y += 12) x.fillRect(0, Y, W, 1);
+    x.fillStyle = 'rgba(110,65,30,.2)'; x.beginPath(); x.ellipse(W / 2, B.y + B.h, B.w * 0.56, 7, 0, 0, 7); x.fill();
+    // the box: its inside and the back flap (behind the cats), its front and side flaps (before them)
+    const d = B.h * 0.2, fh = B.h * 0.34, [back, b] = canvasOf(W, B.h + fh + d + 4), by = fh + d + 2;
+    const fw = B.w * 0.2;
+    const fl2 = b.createLinearGradient(0, by - d - fh, 0, by - d); fl2.addColorStop(0, '#e6b781'); fl2.addColorStop(1, '#cf9a60');
+    b.fillStyle = fl2; b.beginPath(); b.moveTo(B.x + B.w * 0.08, by - d); b.lineTo(B.x + B.w * 0.92, by - d); b.lineTo(B.x + B.w * 0.86, by - d - fh); b.lineTo(B.x + B.w * 0.14, by - d - fh); b.fill();
+    const ins = b.createLinearGradient(0, by - d, 0, by); ins.addColorStop(0, '#b27a43'); ins.addColorStop(1, '#8e5a2c');
+    b.fillStyle = ins; b.beginPath(); b.moveTo(B.x + B.w * 0.08, by - d); b.lineTo(B.x + B.w * 0.92, by - d); b.lineTo(B.x + B.w, by + 2); b.lineTo(B.x, by + 2); b.fill();
+    const [front, f] = canvasOf(W, B.h + fh + d + 4);
+    for (const s of [-1, 1]) {
+      const e = s < 0 ? B.x : B.x + B.w, i = s < 0 ? B.x + B.w * 0.08 : B.x + B.w * 0.92;
+      const sg = f.createLinearGradient(e - s * fw, 0, e, 0); sg.addColorStop(0, '#e9bd87'); sg.addColorStop(1, '#d4a067');
+      f.fillStyle = sg; f.beginPath(); f.moveTo(e, by); f.lineTo(i, by - d); f.lineTo(i + s * fw * 1.1, by - d - fh * 0.55); f.lineTo(e + s * fw, by - fh * 0.2); f.fill();
+    }
+    const kr = f.createLinearGradient(0, by, 0, by + B.h); kr.addColorStop(0, '#e2b07a'); kr.addColorStop(1, '#c98f55');
+    f.save(); kit.roundRect(f, B.x, by, B.w, B.h, 6); f.fillStyle = kr; f.fill(); f.clip(); kraft(f, B.x, by, B.w, B.h); f.restore();
+    f.fillStyle = '#f3d6ad'; f.fillRect(B.x + 2, by, B.w - 4, 2.5);
+    tape(f, B.x + B.w / 2, by + B.h * 0.26, B.h * 0.56, B.w * 0.11, Math.PI / 2);
+    f.globalAlpha = 0.32; kit.pawPrint(f, B.x + B.w * 0.8, by + B.h * 0.58, B.h * 0.16, '#6b3f1c', -0.3);
+    f.fillStyle = '#6b3f1c'; f.font = `900 ${Math.round(B.h * 0.2)}px system-ui, sans-serif`; f.textAlign = 'center'; f.textBaseline = 'middle'; f.fillText('↑↑', B.x + B.w * 0.2, by + B.h * 0.5); f.globalAlpha = 1;
+    // the name: each letter baked once (a gradient, a dark outline, a soft shadow), so they can bob on their own
+    const m = document.createElement('canvas').getContext('2d');
+    m.font = '900 100px system-ui, sans-serif';
+    const w100 = m.measureText(LETTERS).width + 100 * 0.04 * (LETTERS.length - 1);
+    const fs = Math.round(Math.min((W * 0.86 * 100) / w100, I.logo.h * 0.66, 88));
+    m.font = `900 ${fs}px system-ui, sans-serif`;
+    const pad = Math.ceil(fs * 0.22), gap = fs * 0.04;
+    const letters = [...LETTERS].map((ch, i) => {
+      const w = m.measureText(ch).width, [c, x] = canvasOf(w + pad * 2, fs * 1.2 + pad * 2);
+      x.font = `900 ${fs}px system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
+      const cx = w / 2 + pad, cy = fs * 0.6 + pad;
+      const gr = x.createLinearGradient(0, cy - fs * 0.45, 0, cy + fs * 0.45);
+      gr.addColorStop(0, '#ffe07a'); gr.addColorStop(0.5, i % 2 ? '#ff9f43' : '#ff8a3d'); gr.addColorStop(1, '#f0553b');
+      x.fillStyle = gr; x.fillText(ch, cx, cy);
+      x.globalCompositeOperation = 'source-atop'; x.fillStyle = 'rgba(255,255,255,.35)'; x.fillRect(0, 0, w + pad * 2, cy - fs * 0.08);
+      x.globalCompositeOperation = 'destination-over'; // the outline and the shadow go under the letter
+      x.shadowColor = 'rgba(90,40,10,.35)'; x.shadowBlur = fs * 0.12; x.shadowOffsetY = fs * 0.07;
+      x.lineJoin = 'round'; x.lineWidth = fs * 0.2; x.strokeStyle = '#6b3418'; x.strokeText(ch, cx, cy);
+      return { c, w, h: fs * 1.2 + pad * 2, pad };
+    });
+    const total = letters.reduce((a, l) => a + l.w, 0) + gap * (letters.length - 1);
+    let X = (W - total) / 2;
+    for (const l of letters) { l.x = X; X += l.w + gap; }
+    return { key: `${W}x${H}`, bg, back, front, by, d, fh, letters, fs };
+  }
+  function introCat(I, y) { return { x: I.box.x + I.box.w * rnd(0.16, 0.62), y: y ?? I.fall - 20, vy: rnd(36, 52), rot: rnd(0, 6.3), vr: rnd(-1.6, 1.6), c: Math.floor(Math.random() * F.length), s: I.cat * rnd(0.85, 1.1), ph: rnd(0, 6.3), t0: performance.now() }; }
+  function drawIntro(dt, now) {
+    const { ctx, W, H } = g, I = introLayout(W, H), t = (now - intro.t0) / 1000;
+    if (!intro.art || intro.art.key !== `${W}x${H}`) intro.art = bakeIntro(I);
+    const A = intro.art, B = I.box;
+    if (!tiles || tiles.decoded !== decoded) tiles = bake(layout().S);
+    ctx.drawImage(A.bg, 0, 0, W, H);
+    ctx.fillStyle = 'rgba(255,240,210,.85)'; // dust in the light
+    for (const m of motes) {
+      m.y -= (m.v * dt) / H; if (m.y < 0) { m.y = 1; m.x = Math.random(); }
+      ctx.globalAlpha = 0.3 + 0.35 * Math.sin(now / 900 + m.ph); ctx.beginPath(); ctx.arc((m.x * W + Math.sin(now / 1800 + m.ph) * 12 + W) % W, m.y * I.floor, m.r * 1.3, 0, 7); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    A.letters.forEach((l, i) => { // the name drops in letter by letter, then bobs
+      const q = clamp((t - 0.06 * i) / 0.42, 0, 1); if (!q) return;
+      const e = 1 + 2.4 * (q - 1) ** 3 + 1.4 * (q - 1) ** 2, bob = Math.sin(t * 2.2 - i * 0.6) * A.fs * 0.04, rot = Math.sin(t * 1.6 - i * 0.5) * 0.04;
+      ctx.save(); ctx.globalAlpha = Math.min(1, q * 3);
+      ctx.translate(l.x + l.w / 2, I.logo.cy + bob - (1 - e) * A.fs * 0.8); ctx.rotate(rot); ctx.scale(0.4 + 0.6 * e, 0.4 + 0.6 * e);
+      ctx.drawImage(l.c, -l.w / 2 - l.pad, -l.h / 2, l.w + l.pad * 2, l.h);
+      ctx.restore();
+    });
+    // the cats: a new one every so often, tumbling slowly down into the box
+    intro.spawn -= dt;
+    if (intro.spawn <= 0 && intro.cats.length < 7) { intro.cats.push(introCat(I)); intro.spawn = rnd(0.3, 0.5); }
+    const sq = intro.bounce ? clamp((now - intro.bounce) / 200, 0, 1) : 1, k = 1 - Math.sin(sq * Math.PI) * 0.045;
+    const top = B.y - A.by;
+    ctx.save(); ctx.translate(0, B.y + B.h); ctx.scale(1 / Math.sqrt(k), k); ctx.translate(0, -(B.y + B.h));
+    ctx.drawImage(A.back, 0, top, W, B.h + A.fh + A.d + 4);
+    ctx.restore();
+    let lowest = null;
+    intro.cats = intro.cats.filter((c) => {
+      c.y += c.vy * dt; c.rot += c.vr * dt;
+      if (c.y > B.y + c.s * 0.2) { intro.bounce = now; intro.paw = 1; for (let i = 0; i < 3; i++) intro.sparks.push({ x: c.x + rnd(-10, 10), y: B.y - 4, vx: rnd(-60, 60), vy: rnd(-120, -60), life: 0, max: 0.5, c: i ? F[c.c].ring : '#fff', s: rnd(3, 5), rot: rnd(0, 6) }); return false; }
+      if (!lowest || c.y > lowest.y) lowest = c;
+      const x = c.x + Math.sin(c.ph + t * 1.8) * 8, im = decoded ? heads[c.c][0] : tiles.cat[c.c];
+      ctx.save(); ctx.globalAlpha = clamp((now - c.t0) / 350, 0, 1); ctx.translate(x, c.y); ctx.rotate(c.rot);
+      ctx.drawImage(im, -c.s / 2, -c.s / 2, c.s, c.s); ctx.restore();
+      return true;
+    });
+    ctx.save(); ctx.translate(0, B.y + B.h); ctx.scale(1 / Math.sqrt(k), k); ctx.translate(0, -(B.y + B.h));
+    ctx.drawImage(A.front, 0, top, W, B.h + A.fh + A.d + 4);
+    ctx.restore();
+    intro.paw = Math.max(0, (intro.paw || 0) - dt * 2.5);
+    const lk = lowest ? { x: lowest.x, y: lowest.y } : { x: W / 2, y: B.y - 40 };
+    const pr = clamp(W * 0.095, 28, 40);
+    kit.peekCat(ctx, B.x + B.w * 0.8, B.y - pr * 0.55, pr, g.color, lk.x, lk.y, { paw: intro.paw, happy: intro.paw > 0.4, face: g.face });
+    intro.sparks = intro.sparks.filter((p) => (p.life += dt) < p.max);
+    for (const p of intro.sparks) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 300 * dt; ctx.globalAlpha = 1 - p.life / p.max; kit.sparkle(ctx, p.x, p.y, p.s, p.c, p.rot); }
+    ctx.globalAlpha = 1;
+  }
+  function introFrame(ts) {
+    if (!intro || running || g.isStopped()) { intro = null; return; }
+    const dt = Math.min(0.05, (ts - intro.last) / 1000 || 0);
+    intro.last = ts;
+    drawIntro(dt, performance.now());
+    requestAnimationFrame(introFrame);
   }
 
   function frame(ts) {
@@ -1007,9 +1404,15 @@ export function play(g) {
   }
 
   return {
-    preview() { g.hudL.textContent = '⭐ 0'; g.hudR.textContent = `⏱ ${ROUND_SEC}`; draw(0); },
+    preview() {
+      g.hudL.textContent = '⭐ 0'; g.hudR.textContent = `⏱ ${ROUND_SEC}`;
+      const I = introLayout(g.W, g.H);
+      intro = { t0: performance.now(), last: 0, spawn: 0.3, bounce: 0, paw: 0, sparks: [], art: null, cats: [0.7, 0.4, 0.12].map((k) => introCat(I, I.fall + (I.box.y - I.fall) * k)) };
+      drawIntro(0, performance.now());
+      requestAnimationFrame(introFrame);
+    },
     start() {
-      running = true; t0 = performance.now(); last = t0; lastNow = t0;
+      running = true; intro = null; t0 = performance.now(); last = t0; lastNow = t0;
       globalThis.addEventListener?.('keydown', onKey); keyOn = true;
       next();
       requestAnimationFrame(frame);
