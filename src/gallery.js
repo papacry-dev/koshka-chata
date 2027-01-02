@@ -18,6 +18,7 @@ const HEART = { kind: 'heart', emoji: '👑', title: 'Сердце дома', un
 const COUNTED = ['warm', ...AWARDS.map((a) => a.kind)];
 const PEOPLE_MAX = 12;
 const WALL = ['heart', 'feed', 'pet']; // centre, left, right
+const MEDALS = ['game', 'want', 'play', 'litter']; // the four panels under the wall, left to right (designer idea 36, 2.01)
 const PHOTO_MAX = 60000; // characters of the data: URL; a request body is at most 64 KB
 const PHOTO_GAP = 15e3;
 const POST_GAP = 20e3; // only against a double tap: the owner wants no other limit (2026-12-29)
@@ -72,6 +73,12 @@ export function installGallery(Game) {
         period: period === 'week' ? 'week' : 'all',
         photos,
         portraits: shown,
+        // who holds each medal, also when they are not among the first twelve people
+        medals: MEDALS.map((kind) => {
+          const a = AWARDS.find((x) => x.kind === kind);
+          const p = people.find((x) => x.awards.some((w) => w.kind === kind));
+          return { kind, emoji: a.emoji, title: a.title, user_id: p?.user_id ?? null, name: p?.name ?? null, n: p?.counts[kind] || 0 };
+        }),
         people: people.slice(0, PEOPLE_MAX).map((p) => ({ ...pick(p), counts: p.counts, total: p.total, awards: p.awards })),
         units: Object.fromEntries([HEART, ...AWARDS].map((a) => [a.kind, { emoji: a.emoji, unit: g(pet.gender, a.unit) }])),
       };

@@ -15,6 +15,48 @@ function letter(ch, bg) {
   return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 120"><rect width="100" height="120" fill="${bg}"/><text x="50" y="76" font-size="54" font-family="Georgia,serif" font-weight="700" text-anchor="middle" fill="#fff">${t}</text></svg>`);
 }
 
+// The four medals under the wall (designer idea 36, 2.01): how their count reads, and where each award grows.
+const COUNT = {
+  game: ['мини-игра', 'мини-игры', 'мини-игр'],
+  want: ['отклик на «мяу»', 'отклика на «мяу»', 'откликов на «мяу»'],
+  play: ['игра с игрушкой', 'игры с игрушкой', 'игр с игрушкой'],
+  litter: ['уборка лотка', 'уборки лотка', 'уборок лотка'],
+};
+const GO = { game: ['🎮 Сыграть', 'games'], want: ['🔔 К «мяу»', 'pet'], play: ['🧶 Поиграть', 'pet'], litter: ['🧹 Убрать лоток', 'pet'] };
+const plural = (n, [one, few, many]) => {
+  const d = n % 10, h = n % 100;
+  return d === 1 && h !== 11 ? one : d >= 2 && d <= 4 && (h < 12 || h > 14) ? few : many;
+};
+export const countText = (kind, n) => `${n} ${plural(n, COUNT[kind])}`;
+
+/** The plates and the open medal: the first name («Ты» for the one looking, «свободно» for nobody), what for, how many. */
+export function medalsView(data, me, period) {
+  const when = period === 'week' ? 'за неделю' : 'за всё время';
+  return (data.medals || []).map((m) => {
+    const free = !m.user_id, mine = !free && m.user_id === me;
+    return {
+      kind: m.kind, emoji: m.emoji, free, me: mine,
+      plate: free ? 'свободно' : mine ? 'Ты' : m.name.split(' ')[0],
+      title: free ? `${m.emoji} ${m.title}` : m.name,
+      note: free ? "Пока никто\nНачни, и медаль твоя" : `${m.emoji} ${m.title}\n${countText(m.kind, m.n)} ${when}`, // two lines, as in the mock
+      go: { text: GO[m.kind][0], tab: GO[m.kind][1] },
+    };
+  });
+}
+
+const MINE = {
+  heart: 'Ты сердце моего дома 💛', feed: 'Ты кормишь меня вкуснее всех 🍗', pet: 'Ты гладишь меня лучше всех 🤲',
+  game: 'Ты звезда моих мини-игр 🎮', want: 'Ты слышишь каждое моё «мяу» 🔔', play: 'Ты играешь со мной больше всех 🧶',
+  litter: 'Ты хранитель моего лотка 🧹', heal: 'Ты лечишь меня лучше всех 💊',
+};
+/** The bubble speaks to the one looking about their own award (the heart first); null when they have none. */
+export function watcherLine(data, me) {
+  const kinds = (data.people || []).find((p) => p.user_id === me)?.awards.map((a) => a.kind) || [];
+  for (const m of data.medals || []) if (m.user_id === me) kinds.push(m.kind);
+  const k = kinds.find((x) => MINE[x]);
+  return k ? MINE[k] : null;
+}
+
 let loading;
 function loadComponent() {
   return (loading ??= new Promise((done, fail) => {
@@ -66,6 +108,8 @@ export async function openGallery(ctx) {
   }
 
   function speech(data) {
+    const mine = watcherLine(data, ctx.me);
+    if (mine) return mine;
     const heart = data.portraits[0]?.user_id ? data.portraits[0] : null;
     if (!heart) return period === 'week' ? 'На этой неделе обо мне никто не заботился 😿' : 'Позаботьтесь обо мне — и вы на стене!';
     return `${[...heart.name].slice(0, 16).join('')} — сердце моего дома 💛`;
@@ -168,7 +212,9 @@ export async function openGallery(ctx) {
     museum = window.CatMuseum.mount(fit, {
       catSVG, mountCat, assetBase: BASE, emptyButton: false,
       pet: { ...pet, want: null, sleeping: false, emotion: null }, // the cat stands in the clothes the players put on
-      line: speech(data), onBack: close, exhibits,
+      line: speech(data), title: ctx.title, onBack: ctx.onHome || close, exhibits,
+      // the medals under the wall: a tap opens what it is for and a button to where it grows
+      medals: medalsView(data, ctx.me, period).map((m) => ({ ...m, extra: [{ text: m.go.text, onClick: () => ctx.goTab?.(m.go.tab) }] })),
       extra: (i) => {
         if (i >= 3) return ages[i - 3] ? [{ text: '↗ Поделиться', onClick: () => sharePhoto(ages[i - 3]) }] : [];
         const p = wall[i], out = [];

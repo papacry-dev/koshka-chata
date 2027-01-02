@@ -449,6 +449,7 @@ function openMuseum() {
     return openGallery({
       api, chat: S.chat, me: S.me.user.id, pair: S.state.chat?.kind === 'pair', pet: petData(S.state.pet), toast, haptic, share, homeLink: S.state.homeLink, tg,
       tab: true, handle: m,
+      title: S.state.chat?.title, onHome: () => handlers.switchChat(), goTab: (t) => handlers.tab(t),
       onClose: () => { if (museum !== m) return; museum = null; if (S.tab === 'gallery') { S.tab = beforeGallery; render(); } },
     });
   }).catch((e) => { if (museum === m) museum = null; toast(e.message); });
