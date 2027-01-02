@@ -1,11 +1,13 @@
 // «Кошачий паровозик» (🧪 Лаборатория, public/lab/snake.js): the rules played in node. The rooms are well built, she walks and
 // turns as a snake does, kittens join behind her, three of a fur run home, a bump scatters them, every edge of a room leads in
 // at the other one, the boxes, the dog, the roof's pigeon, the door and the way out, the clock, and whole games by bots of three
-// skills (what def.par is chosen from).
+// skills (what def.par is chosen from). The look's pure bits (public/lab/snake-scene.js): each room's scene, the iris between
+// rooms, the logo's size, the intro's road.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as snake from '../public/lab/snake.js';
 import { botGame } from './lab-snake-bot.js';
+import * as scene from '../public/lab/snake-scene.js';
 
 const {
   COLS, ROWS, DOOR_C, DURATION, PTS, ROOMS, DIZZY, ROOM_PAUSE, EXIT_SPEED, SPEED_UP, def, sfx, swipeDir, tapDir,
@@ -480,4 +482,60 @@ test('whole games: they end within the two minutes of play, a better player scor
   assert.ok(endMed(decent) > 80, `a decent game lasts longer than the first pace's 65 s: ${endMed(decent)}`);
   const slow = play({ colours: false, late: 0.2, slip: 0.08, lag: 0.2 }); // the weak one, a fifth of a second to react
   assert.ok(slow.filter((s) => s.stats.rooms >= 1).length >= 24, 'a slow thumb still gets through the kitchen, most games');
+});
+
+test('the scenes: every room has its own, and the day goes on with the rooms, into the night on the roof', () => {
+  const times = ROOMS.map((R) => scene.SCENES[R.id]?.time);
+  assert.deepEqual(times, ['morning', 'midday', 'afternoon', 'dusk']);
+  for (const R of ROOMS) {
+    const sc = scene.sceneOf(R.id);
+    assert.ok(sc.n <= 24, `${R.id}: a few dozen drifting things at most`);
+    assert.equal(sc.portal.length, 3);
+  }
+  assert.equal(scene.sceneOf('roof').dark, true, 'the roof is dark: its text and the HUD go light');
+  assert.ok(scene.sceneOf('roof').hud);
+  assert.equal(scene.sceneOf('nowhere'), scene.SCENES.kitchen);
+});
+
+test('the iris: it shuts at the end of the pause between rooms and opens on the new one', () => {
+  const { irisAt, IRIS_CLOSE, IRIS_OPEN } = scene;
+  assert.ok(IRIS_CLOSE < ROOM_PAUSE, 'the banner of the done room is seen first');
+  assert.equal(irisAt('play', 0, Infinity), 1);
+  assert.equal(irisAt('room', ROOM_PAUSE, Infinity), 1, 'the pause begins open');
+  assert.equal(irisAt('room', IRIS_CLOSE, Infinity), 1);
+  assert.ok(irisAt('room', IRIS_CLOSE / 2, Infinity) < 0.5);
+  assert.equal(irisAt('room', 0, Infinity), 0, 'shut when the room changes');
+  assert.equal(irisAt('play', 0, 0), 0, 'and it opens from there');
+  const mid = irisAt('play', 0, IRIS_OPEN / 2);
+  assert.ok(mid > 0.5 && mid < 1);
+  assert.equal(irisAt('play', 0, IRIS_OPEN), 1);
+  let k = -1; // opening never goes back
+  for (let t = 0; t <= IRIS_OPEN; t += 20) { const v = irisAt('play', 0, t); assert.ok(v >= k); k = v; }
+});
+
+test('the logo: two lines where there is height, one line on a short screen, always inside the width and the gap', () => {
+  const measure = (t, size) => t.length * size * 0.72; // about the width of heavy capitals
+  const tall = scene.logoLayout(393, 48, 224, measure);
+  assert.equal(tall.lines.length, 2);
+  assert.deepEqual(tall.lines.map((l) => l.t), scene.LOGO);
+  assert.ok(tall.lines[1].size > tall.lines[0].size, 'ПАРОВОЗИК is the big word');
+  const short = scene.logoLayout(320, 48, 90, measure);
+  assert.equal(short.lines.length, 1);
+  for (const [W, top, bottom] of [[393, 48, 224], [320, 48, 90], [320, 48, 130], [700, 48, 400], [360, 48, 60]]) {
+    const lay = scene.logoLayout(W, top, bottom, measure);
+    assert.ok(lay.height <= bottom - top + 0.01, `${W}: fits the gap`);
+    for (const l of lay.lines) {
+      assert.ok(measure(l.t, l.size) <= W - 28 + 1, `${W}: ${l.t} fits the width`);
+      assert.ok(l.y - l.size * 0.62 >= top - 1 && l.y + l.size * 0.62 <= bottom + 1, `${W}: ${l.t} is between ${top} and ${bottom}`);
+    }
+  }
+});
+
+test('the intro\'s road winds within its band and leans the way it goes', () => {
+  const W = 393, y0 = 700, amp = 20;
+  for (let x = -40; x <= W + 40; x += 7) {
+    const p = scene.paradeAt(x, W, y0, amp), q = scene.paradeAt(x + 0.5, W, y0, amp);
+    assert.ok(Math.abs(p.y - y0) <= amp + 1e-9);
+    assert.ok(Math.abs(Math.tan(p.a) - (q.y - p.y) / 0.5) < 0.05, 'the lean is the slope');
+  }
 });
