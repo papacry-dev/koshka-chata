@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { choices } from '../public/wardrobe-v2/preview-data.js';
 import { POSES, headAnchor } from '../public/cat-live.js';
-import { BREEDS, CLICK_REWARDS, rewardLevel } from '../public/shared.js';
-import { SECTIONS, FIT_POSES, nextPose, poseName, fittingTabs, tabOf, openTab, cardTag, rewardNote, tryOn, swapOf, zoomView, ZOOM, FACE, bottomOf, basketTotals, buyAllLabel, ATELIER_CHOICES } from '../public/wardrobe-v2/fitting.js';
+import { BREEDS, CLICK_REWARDS, CLICK_LEVELS, rewardLevel } from '../public/shared.js';
+import { SECTIONS, FIT_POSES, nextPose, poseName, fittingTabs, tabOf, openTab, cardTag, rewardNote, rewardStrip, REWARD_HINT, coinsShort, playAsk, PLAY_ASK, tryOn, swapOf, zoomView, ZOOM, FACE, bottomOf, basketTotals, buyAllLabel, ATELIER_CHOICES } from '../public/wardrobe-v2/fitting.js';
 
 // The fitting room of «Гардероб» as the designer drew it (round 4, idea 1): sections as a row of tabs,
 // «✓ Моё» with every bought thing, a word instead of the price on a card, one pose chip for all 8 poses,
@@ -234,4 +234,63 @@ test('picking any thing closes the open basket: the panel of the thing comes wit
   }
   const shop = readFileSync(new URL('../public/wardrobe-v2/shop.js', import.meta.url), 'utf8');
   assert.match(shop, /aria-label','Скрыть корзину'/, 'the head of the open basket has its ✕');
+});
+
+// Idea 32 (designer 01.01, the owner's softer variant): short of coins, the price on the card is grey, «Купить за …» stays grey,
+// and once a fitting the cat asks to play over its picture; a tap on the ask closes the fitting room and opens «Игры».
+// A tapping reward says how many purrs are left; a pair is not told to tap «всем чатом».
+test('short of coins: only a thing for coins the cat cannot pay; a gift, a reward, a Stars thing are never short', () => {
+  const hat = item('hats_02_01');
+  assert.equal(hat.currency, 'coins');
+  assert.equal(coinsShort(hat, hat.price - 1), true);
+  assert.equal(coinsShort(hat, hat.price), false);
+  const stars = ATELIER_CHOICES.find((x) => x.currency === 'XTR' && !x.gift);
+  assert.equal(coinsShort(stars, 0), false);
+  const gift = ATELIER_CHOICES.find((x) => x.gift);
+  if (gift) assert.equal(coinsShort(gift, 0), false);
+  const reward = item(CLICK_REWARDS[3][0]);
+  assert.equal(coinsShort(reward, 0), false, 'a reward is not sold');
+  assert.equal(coinsShort(null, 0), false);
+});
+
+test('the ask to play: once a fitting, only for a thing the cat cannot pay, gone with another pick', () => {
+  assert.equal(PLAY_ASK, 'Мур! Хочу такую 😻 Поиграем?');
+  const a = item('hats_02_01'), b = item('hats_02_02');
+  let ask = { done: false, for: null };
+  ask = playAsk(ask, a, false);
+  assert.deepEqual(ask, { done: false, for: null }, 'enough coins: no ask');
+  ask = playAsk(ask, a, true);
+  assert.deepEqual(ask, { done: true, for: a.id }, 'the first thing short of coins: the cat asks');
+  assert.equal(playAsk(ask, a, true).for, a.id, 'the same pick keeps it (a paint after a pose)');
+  ask = playAsk(ask, b, true);
+  assert.deepEqual(ask, { done: true, for: null }, 'another short thing: no second ask');
+  assert.equal(playAsk(ask, a, true).for, null, 'back to the first one: still once');
+  assert.equal(playAsk(ask, null, false).for, null);
+});
+
+test('a tapping reward: how many purrs are left, in real numbers; a pair hears no «всем чатом»', () => {
+  assert.equal(rewardNote(3, 'm', true), '🏆 Награда за 3-й уровень тапов, не продаётся');
+  assert.equal(rewardNote(3, 'f', true), '🏆 Награда за 3-й уровень тапов, не продаётся');
+  assert.match(rewardNote(3, 'm', false), /Тапайте кота всем чатом!$/, 'a group keeps its line');
+  const from = CLICK_LEVELS[2].from;
+  assert.equal(rewardStrip(3, { level: 1, total: from - 41010 }), 'ур. 1 → 3 · ещё 41 010 мурр');
+  assert.equal(rewardStrip(3, { level: 2, total: from - 5 }), 'ур. 2 → 3 · ещё 5 мурр');
+  assert.equal(rewardStrip(3, { level: 3, total: from }), null, 'the level is there: no strip');
+  assert.equal(rewardStrip(3, null), null, 'no clicker numbers: no strip');
+  assert.equal(REWARD_HINT, 'мурр дают тапы и мини-игры');
+});
+
+test('the fitting room draws it: a grey price, the ask over the cat, the strip with its hint; app.js gives «Игры» and the taps', () => {
+  const shop = readFileSync(new URL('../public/wardrobe-v2/shop.js', import.meta.url), 'utf8');
+  assert.match(shop, /coinsShort\(/);
+  assert.match(shop, /\.price\.short\{/, 'a grey price on the card');
+  assert.match(shop, /PLAY_ASK/);
+  assert.match(shop, /actions\.games/, 'the ask opens «Игры» through the game');
+  assert.match(shop, /rewardStrip\(/);
+  assert.match(shop, /REWARD_HINT/);
+  const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  const preview = app.slice(app.indexOf('previewWardrobe: ()'), app.indexOf('pickChat: (v)'));
+  assert.match(preview, /games: \(\) =>/);
+  assert.match(preview, /clicker: \(\) =>/);
+  assert.match(preview, /pair: inPair\(\)/);
 });

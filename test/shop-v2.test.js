@@ -12,13 +12,14 @@ test('food: 🍗 satiety, 😸 mood, ❤️ health, ⚡ energy, the feast (no «
   assert.deepEqual(itemEffects(ITEMS.kibble), [`🍗 +${ITEMS.kibble.hunger}`]);
 });
 
-test('toys: mood, agility and strength, how many games a purchase gives', () => {
-  assert.deepEqual(itemEffects({ kind: 'toy', mood: 15, agility: 0.2, uses: 20 }), ['😸 +15', '🐾 +0.2', 'на 20 игр']);
-  assert.deepEqual(itemEffects({ kind: 'toy', mood: 16, agility: 0.25, uses: 21 }), ['😸 +16', '🐾 +0.25', 'на 21 игру']);
-  assert.deepEqual(itemEffects({ kind: 'toy', mood: 9, uses: 3 }), ['😸 +9', 'на 3 игры']);
+// «20 раз», not «на 20 игр»: «игры» are the mini-games now, and a toy is not needed for them (designer 31.12, idea 22)
+test('toys: mood, agility and strength, how many times a purchase plays', () => {
+  assert.deepEqual(itemEffects({ kind: 'toy', mood: 15, agility: 0.2, uses: 20 }), ['😸 +15', '🐾 +0.2', '20 раз']);
+  assert.deepEqual(itemEffects({ kind: 'toy', mood: 16, agility: 0.25, uses: 21 }), ['😸 +16', '🐾 +0.25', '21 раз']);
+  assert.deepEqual(itemEffects({ kind: 'toy', mood: 9, uses: 3 }), ['😸 +9', '3 раза']);
   assert.deepEqual(itemEffects({ kind: 'toy', mood: 35, agility: 0.8, strength: 0.4, uses: 0 }), ['😸 +35', '🐾 +0.8', '💪 +0.4', 'навсегда']);
   assert.deepEqual(itemEffects(ITEMS.paper), [`😸 +${ITEMS.paper.mood}`]);
-  assert.ok(itemEffects(ITEMS.mouse).includes(`на ${ITEMS.mouse.uses} игр`));
+  assert.ok(itemEffects(ITEMS.mouse).includes(`${ITEMS.mouse.uses} раз`));
 });
 
 test('trays: how much less often the box needs cleaning; the filler also says for how long', () => {
