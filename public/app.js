@@ -5,7 +5,7 @@ import { createClicker, clickHud, clickRow } from './clicker.js';
 import { catSfx, sound } from './sfx.js';
 import {
   LOOK, LOOK_LABELS, randomLook, randomName, randomGender, g, MOVE, ITEMS, SHOP_TABS, RARITY, WANTS, LIMITS, STAGES, HABITS, habitName, GAMES, PLAY_GAMES, gamePoints, GROW_DAYS, breedInfo, FAIR_CATEGORIES, FAIR_WEIGHTS, fairCategoryName, plural, itemEffects, CLICK_REWARD_COINS,
-  homeRow, warmRule, WAIT_GAMES, purrRule,
+  homeRow, warmRule, WAIT_GAMES, purrRule, toyTimes,
 } from './shared.js';
 import { V3_TOYS } from './wardrobe-v2/toys.js';
 import { thumbnail } from './wardrobe-v2/render.js';
@@ -1062,7 +1062,7 @@ function voteBlock() {
 /** What the cat already has of this thing (green, next to the effects). */
 function ownedInfo(pet, id, it) {
   if (it.kind === 'food') return pet.inv[id] ? `в запасе ${pet.inv[id]}` : '';
-  if (it.kind === 'toy') return pet.toys[id] > 0 ? `ещё на ${pet.toys[id]} ${plural(pet.toys[id], 'игру', 'игры', 'игр')}` : '';
+  if (it.kind === 'toy') return pet.toys[id] > 0 ? `осталось ${pet.toys[id]}` : '';
   if (it.kind === 'boost') return pet.boosts[id] > Date.now() ? `ещё ${fmtLeft(pet.boosts[id] - Date.now())}` : '';
   if (it.kind === 'wear') return pet.equipped[it.slot] === id ? 'надето' : '';
   return '';
@@ -1082,7 +1082,7 @@ const hyphenate = (text) => (/[а-яё]{13,}/i.test(text || '') ? 'hy' : '');
 
 const SHOP_WHY = {
   food: '{Кот запоминает, кто его|Кошка запоминает, кто её} угостил 💛',
-  toy: 'С игрушкой веселее, а ловкость растёт быстрее',
+  toy: 'Для «🧶 Играть»: с игрушкой веселее, и ловкость растёт',
   tray: 'Меньше «мяу, уберите!» и испорченных тапок',
   home: 'Мебель остаётся навсегда',
 };
@@ -1530,7 +1530,7 @@ const handlers = {
         v3.sort(([a], [b]) => (b === pet.activeToy) - (a === pet.activeToy));
         list.unshift(...v3);
       }
-      const cnt = (id) => (id === free ? '∞' : kind === 'feed' ? `×${pet.inv[id]}` : pet.toys[id] === -1 ? '∞' : `${pet.toys[id]}\u00a0${plural(pet.toys[id], 'игра', 'игры', 'игр')}`);
+      const cnt = (id) => (id === free ? '∞' : kind === 'feed' ? `×${pet.inv[id]}` : pet.toys[id] === -1 ? '∞' : toyTimes(pet.toys[id]).replace(' ', '\u00a0'));
       openSheet(`<h3>${kind === 'feed' ? `Что съест ${esc(pet.name)}?` : `С чем поиграет ${esc(pet.name)}?`}</h3>${list.map(([id, it]) => `<button class="food" data-it="${id}"><span class="em">${it.icon ? `<img src="${it.icon}" alt="" width="30" height="30" onerror="this.replaceWith('${it.emoji}')">` : it.emoji}</span><div style="flex:1"><b>${it.name}</b><div class="muted">${esc(it.desc || '')}</div></div><span class="muted">${cnt(id)}</span></button>`).join('')}
         <button class="btn secondary block" data-shop="1" style="margin-top:6px">🛍️ ${kind === 'feed' ? 'Деликатесы' : 'Игрушки'} в магазине</button>
         <p class="muted center">Осталось сегодня: ${S.state.me.limits[kind]}/${LIMITS[kind]}</p>`,

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { openDb } from '../src/db.js';
 import { Game } from '../src/game.js';
 import { config, DAY } from '../src/config.js';
-import { ITEMS, g, plural } from '../public/shared.js';
+import fs from 'node:fs';
+import { ITEMS, g, plural, toyTimes } from '../public/shared.js';
 
 test('the number agrees with the word: 1 игра, 3 игры, 5 игр', () => {
   const games = (n) => `${n} ${plural(n, 'игра', 'игры', 'игр')}`;
@@ -36,4 +37,13 @@ test('the Stars invoice opens the gender forms of the description', () => {
     assert.doesNotMatch(description, /[{|}]/);
     assert.match(description, gender === 'm' ? /сутки кот / : /сутки кошка /);
   }
+});
+
+// Designer 31.12 (idea 22): «на 20 игр», «ещё на 20 игр», «20 игр» read as mini-games, and the toys look like them (🔴 «Лазер»).
+test('toys count times, not games: «20 раз» in the shop and the «Играть» sheet, «осталось 20» for a bought one', () => {
+  const app = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(app, /plural\([^)]*'игр'\)/, 'no toy counts in «игр» left on the screens');
+  assert.match(app, /toy: 'Для «🧶 Играть»: с игрушкой веселее, и ловкость растёт'/);
+  assert.match(app, /`осталось \$\{pet\.toys\[id\]\}`/);
+  assert.deepEqual([1, 2, 5, 20, 21, 22].map(toyTimes), ['1 раз', '2 раза', '5 раз', '20 раз', '21 раз', '22 раза']);
 });
