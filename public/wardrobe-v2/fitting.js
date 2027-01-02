@@ -1,6 +1,6 @@
 /* The fitting room without the DOM: its tabs, what a card says instead of the price, the poses, trying a thing on
    and what the bottom shows. shop.js draws it; test/wardrobe-fitting.test.js checks it. */
-import { g } from '../shared.js';
+import { g, rewardLevel, CLICK_LEVELS } from '../shared.js';
 import { visibleGear } from './render.js';
 import { atelierItems, atelierItem } from './atelier.js';
 
@@ -67,8 +67,28 @@ const poseAt = (pose) => FIT_POSES.findIndex(([key]) => key === pose);
 export const nextPose = (pose) => FIT_POSES[(poseAt(pose) + 1) % FIT_POSES.length][0];
 export const poseName = (pose) => (FIT_POSES[poseAt(pose)] || FIT_POSES[0])[1];
 
-/** A thing for a tapping level is not sold: the line on its panel, in the pet's gender. */
-export const rewardNote = (level, gender) => g(gender, `🏆 Награда за ${level}-й уровень тапов, не продаётся. Тапайте {кота|кошку} всем чатом!`);
+/** A thing for a tapping level is not sold: the line on its panel, in the pet's gender. A pair has no chat to tap with (idea 32). */
+export const rewardNote = (level, gender, pair = false) => g(gender, `🏆 Награда за ${level}-й уровень тапов, не продаётся${pair ? '' : '. Тапайте {кота|кошку} всем чатом!'}`);
+
+/** Under a reward: «ур. 1 → 3 · ещё 41 010 мурр» from the cat's clicker (state.clicker: level, total), or null when the level
+ *  is reached or the numbers are unknown. A tap on it says where purrs come from (REWARD_HINT). */
+export function rewardStrip(level, clicker) {
+  if (!clicker?.level || clicker.level >= level) return null;
+  const left = Math.max(0, (CLICK_LEVELS[level - 1]?.from ?? 0) - clicker.total);
+  return left ? `ур. ${clicker.level} → ${level} · ещё ${left.toLocaleString('ru-RU').replace(/\s/g, '\u00a0')} мурр` : null;
+}
+export const REWARD_HINT = 'мурр дают тапы и мини-игры';
+
+/** A thing for coins the cat cannot pay yet: its price on the card is grey (a gift, a reward, a Stars thing never are). */
+export const coinsShort = (x, coins) => !!x && x.currency === 'coins' && !x.gift && !rewardLevel(x.id) && !!x.price && coins < x.price;
+
+/** Short of coins, the cat asks to play over its picture, once a fitting (the owner's softer variant of idea 32): a tap on it
+ *  closes the fitting room and opens «Игры». ask: { done, for } — for is the id the ask stands over, null when it is hidden. */
+export const PLAY_ASK = 'Мур! Хочу такую 😻 Поиграем?';
+export function playAsk(ask, picked, short) {
+  if (!ask.done && picked && short) return { done: true, for: picked.id };
+  return { done: ask.done, for: picked && ask.for === picked.id ? ask.for : null };
+}
 
 const hiddenSlots = (eq) => { const shown = visibleGear(eq); return Object.keys(eq).filter((slot) => !shown[slot]); };
 // a costume or an atelier set goes over the whole cat: it may hide the other things

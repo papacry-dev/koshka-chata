@@ -1208,6 +1208,9 @@ const handlers = {
       },
       equip: async (item, on) => after(await api('/api/equip', { chat: S.chat, item, on })),
       toy: async (toy) => after(await api('/api/toy', { chat: S.chat, toy })),
+      // idea 32: the cat's ask to play opens «Игры»; a tapping reward shows the purrs left by the cat's clicker
+      games: () => { closeSheet(); handlers.tab('games'); },
+      clicker: () => ({ level: S.state?.clicker?.level, total: S.state?.clicker?.total, pair: inPair() }),
       ...(DEV ? { devToys: async () => after(await api('/api/dev/v3toys', { chat: S.chat })) } : { devLooks: false }),
     };
     openSheet('<div data-wd-preview></div>', el => {
