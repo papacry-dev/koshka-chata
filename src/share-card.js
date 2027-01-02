@@ -72,6 +72,10 @@ const PROPS = {
     <rect x="116" y="58" width="62" height="86" rx="10" fill="#ff8787" stroke="#c92a2a" stroke-width="5"/>
     <rect x="130" y="72" width="34" height="26" rx="6" fill="#d0ebff" stroke="#c92a2a" stroke-width="4"/>
     ${[52, 102, 154].map((x) => `<circle cx="${x}" cy="156" r="20" fill="#343a40"/><circle cx="${x}" cy="156" r="7" fill="#ced4da"/>`).join('')}`,
+  // «Клубочки»: two balls of one colour and the thread between them
+  yarn: () => `<path d="M52 56 H100 V144 H150" fill="none" stroke="#f06595" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+    ${[[50, 56], [150, 144]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="30" fill="#f783ac" stroke="#c2255c" stroke-width="5"/>
+    <path d="M${x - 22} ${y - 8} Q${x} ${y + 14} ${x + 22} ${y - 10} M${x - 18} ${y + 14} Q${x + 2} ${y - 4} ${x + 20} ${y + 16}" fill="none" stroke="#c2255c" stroke-width="4" opacity=".55"/>`).join('')}`,
 };
 
 // the part of the 200 × 200 square a prop takes, where it is not the whole square: the row of tiles is wide and low

@@ -43,7 +43,7 @@ test('data: each broken link between tables and code is reported', () => {
   spoil((d) => { delete d.WANTS.door; }, /missing want «door»/);
   spoil((d) => { d.HABITS.push({ id: 'late', day: 1, name: 'x', emoji: 'x' }); }, /keep the list sorted/);
   spoil((d) => { d.HABITS = d.HABITS.filter((h) => h.id !== 'gifts'); }, /missing habit «gifts»/);
-  spoil((d) => { d.GAMES.yarn = { ...d.GAMES.catch }; }, /GAMES\.yarn: not in runGame/);
+  spoil((d) => { d.GAMES.knot = { ...d.GAMES.catch }; }, /GAMES\.knot: not in runGame/);
   spoil((d) => { delete d.GAMES.memory; }, /draws a missing game «memory»/);
   spoil((d) => { delete d.GAMES.laser.rules; }, /GAMES\.laser: rules/);
   spoil((d) => { d.GAMES.mice.rules = [['🐭', 10]]; }, /GAMES\.mice: rules/);
