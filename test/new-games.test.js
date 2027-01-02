@@ -13,7 +13,7 @@ import { GAMES, PLAY_GAMES, GAME_COIN_STEPS, GAME_POINTS_MAX, CARE_PURRS, gamePo
 import { GAME_MODULES, GAME_SFX, playerRows, tourGo, coinLadder, chatLine, gameItem, resultSheet } from '../public/games.js';
 import { LAB_GAMES } from '../public/lab.js';
 
-const NEW = ['tetris', 'blocks', 'snake', 'line'];
+const NEW = ['tetris', 'blocks', 'snake', 'yarn', 'line'];
 const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 
 function home() {
@@ -60,7 +60,7 @@ test('out of the lab: its card hides, the modules load only as a game opens', ()
   assert.deepEqual(LAB_GAMES, []);
   const app = read('public/app.js'), games = read('public/games.js');
   assert.doesNotMatch(app + games, /^import .*play\//m, 'no static import of a game module');
-  assert.match(games, /export const GAME_MODULES = \{ tetris: '\.\/play\/tetris\.js', blocks: '\.\/play\/blocks\.js', snake: '\.\/play\/snake\.js', line: '\.\/play\/line\.js' \};/);
+  assert.match(games, /export const GAME_MODULES = \{ tetris: '\.\/play\/tetris\.js', blocks: '\.\/play\/blocks\.js', snake: '\.\/play\/snake\.js', yarn: '\.\/play\/yarn\.js', line: '\.\/play\/line\.js' \};/);
   assert.match(app, /load: lazy,/, 'through lazy(): a failed load after an update is tried again');
   for (const k of NEW) assert.ok(!(k in GAME_SFX), `${k}: its sounds come with its module, into GAME_SFX as it opens`);
 });
@@ -97,7 +97,7 @@ test('anti-cheat: too quick is nothing, the points a second and the ceiling cut'
 });
 
 test('the common scale: five points of «Котопад» and «Котики на пледе» are one, three of «Одной лапкой», the old games as they were', () => {
-  assert.deepEqual(NEW.map((k) => GAMES[k].scale || 1), [5, 5, 1, 3]);
+  assert.deepEqual(NEW.map((k) => GAMES[k].scale || 1), [5, 5, 1, 1, 3]);
   for (const k of ['match3', 'catch', 'laser', 'power', 'mice', 'memory']) {
     assert.equal(GAMES[k].scale, undefined, k);
     assert.equal(gamePoints(k, GAMES[k].max), GAMES[k].max, `${k}: untouched`);

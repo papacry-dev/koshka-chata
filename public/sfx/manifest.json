@@ -657,6 +657,79 @@
    "mono": true
   },
   {
+   "name": "yarn-pull",
+   "file": "yarn-pull.webm",
+   "files": [
+    "yarn-pull.webm",
+    "yarn-pull.mp3"
+   ],
+   "sound": "swipe/cloth",
+   "dur_s": 0.16,
+   "lufs_max": -17.8,
+   "loop": false,
+   "ok": true
+  },
+  {
+   "name": "yarn-join",
+   "file": "yarn-join.webm",
+   "files": [
+    "yarn-join.webm",
+    "yarn-join.mp3"
+   ],
+   "sound": "note/harp",
+   "dur_s": 0.655,
+   "lufs_max": -14,
+   "loop": false,
+   "ok": true,
+   "pitch": "F5"
+  },
+  {
+   "name": "yarn-cut",
+   "file": "yarn-cut.webm",
+   "files": [
+    "yarn-cut.webm",
+    "yarn-cut.mp3"
+   ],
+   "sound": "scissors/cut",
+   "dur_s": 0.36,
+   "lufs_max": -15.1,
+   "loop": false,
+   "ok": true,
+   "member": {
+    "n": 1,
+    "of": 3,
+    "recording": "recording 1 of 3"
+   },
+   "note": "trimmed to the snip (0.6–0.96 s of scissors/cut), -4 dB"
+  },
+  {
+   "name": "yarn-done",
+   "file": "yarn-done.webm",
+   "files": [
+    "yarn-done.webm",
+    "yarn-done.mp3"
+   ],
+   "sound": "success/rise",
+   "dur_s": 1.2,
+   "lufs_max": -14,
+   "loop": false,
+   "ok": true,
+   "pitch": "F4"
+  },
+  {
+   "name": "yarn-pop",
+   "file": "yarn-pop.webm",
+   "files": [
+    "yarn-pop.webm",
+    "yarn-pop.mp3"
+   ],
+   "sound": "pop/bubble",
+   "dur_s": 0.286,
+   "lufs_max": -18.8,
+   "loop": false,
+   "ok": true
+  },
+  {
    "name": "line-star",
    "file": "line-star.webm",
    "files": [
