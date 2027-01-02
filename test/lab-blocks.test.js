@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
 import * as P from '../public/lab/blocks-board.js';
 import { def, sfx } from '../public/lab/blocks.js';
+import { sceneFor, ribbonX, windowBox, SKIES, PLAIDS, DETAILS } from '../public/lab/blocks-art.js';
 import { LAB_GAMES } from '../public/lab.js';
 import { GAME_SFX } from '../public/games.js';
 
@@ -325,5 +326,46 @@ test('the lab card: its rules say the numbers of the game; it loads and plays it
   for (const n of sfx) {
     assert.ok(manifest.has(n), `«${n}» in manifest.json`);
     for (const ext of ['webm', 'mp3']) { const size = statSync(new URL(`../public/sfx/${n}.${ext}`, import.meta.url)).size; assert.ok(size > 500 && size < 20_000, `${n}.${ext}: ${size}`); }
+  }
+});
+
+// ---- the look (public/lab/blocks-art.js): the scene of a level, the ribbon's way, the window between the HUD's numbers
+test('сцена уровня: 1 это утро на терракоте; соседние уровни другие; вещей в комнате больше, не больше пяти', () => {
+  const one = sceneFor(1);
+  assert.equal(one.sky.id, 'утро'); assert.equal(one.plaid.id, 'терракота'); assert.deepEqual(one.details, []);
+  for (const bad of [0, -3, NaN, undefined, 'x']) assert.equal(sceneFor(bad).level, 1, String(bad));
+  assert.equal(sceneFor(2.7).level, 2);
+  let had = 0;
+  for (let L = 1; L <= 40; L++) {
+    const a = sceneFor(L), n = sceneFor(L + 1);
+    assert.notEqual(a.sky.id, n.sky.id, `sky ${L}`); assert.notEqual(a.plaid.id, n.plaid.id, `plaid ${L}`);
+    assert.ok(a.details.length >= had && a.details.length <= DETAILS.length, `details ${L}`); had = a.details.length;
+  }
+  assert.equal(sceneFor(6).details.length, DETAILS.length);
+  const lamp = (id) => SKIES.find((s) => s.id === id).lamp;
+  assert.ok(lamp('ночь') > lamp('день') && lamp('сумерки') > lamp('утро'), 'the lamp is brighter at night');
+});
+
+test('плед: клетки светлые у каждого цвета (котики на них главное)', () => {
+  const lum = (hex) => { const v = parseInt(hex.slice(1), 16); return (0.2126 * (v >> 16) + 0.7152 * ((v >> 8) & 255) + 0.0722 * (v & 255)) / 255; };
+  for (const p of PLAIDS) for (const c of p.cell) assert.ok(lum(c) > 0.88, `${p.id} ${c}`);
+});
+
+test('лента «Уровень N!»: въезжает из-за левого края, стоит в середине, уезжает за правый', () => {
+  for (const [W, w] of [[320, 230], [393, 280]]) {
+    assert.ok(ribbonX(0, W, w) + w / 2 < 0, 'starts off the left edge');
+    assert.equal(ribbonX(0.5, W, w), W / 2);
+    assert.ok(ribbonX(1, W, w) - w / 2 > W, 'ends off the right edge');
+    let prev = -Infinity;
+    for (let p = 0.84; p <= 1.0001; p += 0.02) { const x = ribbonX(p, W, w); assert.ok(x >= prev); prev = x; }
+    for (let p = 0; p <= 1; p += 0.01) assert.ok(Number.isFinite(ribbonX(p, W, w)));
+  }
+});
+
+test('окно: между счётом и часами HUD, подоконник у спинки дивана', () => {
+  for (const [W, sofaTop] of [[320, 75], [393, 136], [430, 160]]) {
+    const w = windowBox({ W, sofaTop });
+    assert.ok(w.x >= 100, `${W}: clear of the score`); assert.ok(w.x + w.w <= W - 110, `${W}: clear of the clock`);
+    assert.equal(w.sill, sofaTop - 3); assert.ok(w.h >= 16 && w.y + w.h <= w.sill);
   }
 });
