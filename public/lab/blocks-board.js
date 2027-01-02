@@ -2,7 +2,8 @@
 // 8×8 cells row by row from the top left: i = row * SIZE + col. A cell is null (free), a kitten { id, fur } or a box
 // { id, box: hits left, fur } with a kitten inside. Three figures wait in the tray and go anywhere they fit, as they come
 // (no turning); the next three come when all three are down. Every full row and column empties at once: its kittens jump out.
-// What is ours: a fish on the plaid gives the clock FISH_SEC when a line through it empties; at a new level boxes drop and
+// What is ours: the clock starts at START_SEC and every new level adds LEVEL_SEC, so good play plays longer; a fish on the
+// plaid gives the clock FISH_SEC when a line through it empties; at a new level boxes drop and
 // each opens after BOX_HITS lines through it; clears at least every GRACE moves make a streak that multiplies the points,
 // and every YARN_EVERY-th clear of it gives the cat a ball of yarn that empties its row and its column wherever it lands.
 // Nothing fits: the cat shakes out a new tray and the clock pays STUCK_SEC. Every random choice comes from the board's own
@@ -11,16 +12,17 @@
 export const SIZE = 8, N = SIZE * SIZE, FURS = 5;
 const FULL = (1 << SIZE) - 1;
 
-/** The clock: START_SEC at the start, a fish and an emptied plaid add, a stuck tray takes (the game counts the seconds). */
-export const START_SEC = 75, FISH_SEC = 4, PERFECT_SEC = 5, STUCK_SEC = 5;
+/** The clock: START_SEC at the start, a new level LEVEL_SEC, a fish and an emptied plaid add, a stuck tray takes (the game counts the seconds). */
+export const START_SEC = 60, LEVEL_SEC = 20, FISH_SEC = 4, PERFECT_SEC = 5, STUCK_SEC = 5;
 /** A streak waits GRACE moves for its next clear; its multiplier stops at MULT_MAX; every YARN_EVERY-th clear of it: a ball. */
 export const GRACE = 3, MULT_MAX = 5, YARN_EVERY = 4;
 /** A box opens after BOX_HITS lines through it (one a move); its kitten and an emptied plaid are bonuses on top. */
 export const BOX_HITS = 2, BOX_PTS = 50, PERFECT_PTS = 300;
 /** A kitten put down is a point; n lines at once 10·(1+2+…+n): 10, 30, 60, 100, all × the streak's multiplier. */
 export const linePoints = (n) => (10 * n * (n + 1)) / 2;
-/** Lines for level L: 0, 3, 7, 12, 18, 25, … (three more, then one more each level). */
-export const levelLines = (L) => ((L - 1) * (L + 4)) / 2;
+/** Lines for level L: 0, 3, 7, 12, 18, 25, then 35, 48, 64, 83, … (a level takes 3, 4, 5, 6, 7 lines, from level 6 on three
+ *  more each: 10, 13, 16…, so the LEVEL_SEC of a level costs more and more lines and even a fast game ends). */
+export const levelLines = (L) => ((L - 1) * (L + 4)) / 2 + (L > 6 ? (L - 6) * (L - 5) : 0);
 export const levelOf = (lines) => { let L = 1; while (levelLines(L + 1) <= lines) L++; return L; };
 /** Boxes that drop on the plaid as level L begins. */
 export const boxesAt = (L) => (L < 2 ? 0 : Math.min(3, L - 1));
@@ -283,7 +285,10 @@ function settle(b, { rows, cols }, placePts) {
     if (b.cells.every((x) => !x)) { ev.perfect = true; ev.bonus += PERFECT_PTS; ev.seconds += PERFECT_SEC; b.perfects++; }
     if (b.streak % YARN_EVERY === 0 && !b.yarn) { b.yarn = true; ev.yarnGot = true; }
     const L = levelOf(b.lines);
-    if (L > b.level) { ev.level = { from: b.level, to: L }; b.level = L; ev.dropped = dropBoxes(b, boxesAt(L)); }
+    if (L > b.level) {
+      ev.level = { from: b.level, to: L, sec: LEVEL_SEC * (L - b.level) };
+      ev.seconds += ev.level.sec; b.level = L; ev.dropped = dropBoxes(b, boxesAt(L));
+    }
   } else if (b.streak) {
     b.grace--;
     if (b.grace <= 0) { ev.broke = b.streak; b.streak = 0; b.grace = 0; }
