@@ -855,7 +855,7 @@ export class Game {
       this.logAction(pet, p.user_id, 'stars', p.item);
       this.addAffinity(p.chat_id, p.user_id, 10);
       this.notify(p.chat_id, `⭐ Подарок от щедрого человека!\n${this.memberName(p.chat_id, p.user_id)} → ${pet.name}: ${got} 💛`, { button: 'Посмотреть', kind: 'always', moment: { kind: 'purchase' } });
-      return { got };
+      return { got, gender: pet.gender };
     });
   }
 
