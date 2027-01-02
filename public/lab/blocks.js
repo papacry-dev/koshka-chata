@@ -3,27 +3,32 @@
 // tray, a figure dragged anywhere it fits (lifted over the finger), full rows and columns empty, a streak of clears multiplies.
 // Ours: the kittens of an emptied line jump out, a meow a step higher for every clear of the streak; a fish on the plaid gives
 // the clock seconds; every level drops boxes with a kitten inside; every 4th clear of a streak the player's cat gets a ball of
-// yarn that empties a row and a column. Nothing fits: the cat shakes the tray out for a few seconds. 75 seconds and the fish.
-// The board and its rules: ./blocks-board.js (test/lab-blocks.test.js plays it in node).
+// yarn that empties a row and a column. Nothing fits: the cat shakes the tray out for a few seconds. The clock: 60 seconds,
+// every new level +20 of them (the owner, 2.01: «старт 60 с, каждый новый уровень добавляет 20 с к часам»), the fish a few more.
+// The board and its rules: ./blocks-board.js (test/lab-blocks.test.js plays it in node). The room, the plaid, the title and
+// the ribbon: ./blocks-art.js (a new time of day and plaid every level, sceneFor).
 import { catHeadSVG } from '../pet.js';
 import { comboVoice } from '../games.js';
 import {
-  SIZE, SHAPES, START_SEC, FISH_SEC, STUCK_SEC, PERFECT_SEC, PERFECT_PTS, GRACE, MULT_MAX, levelLines, newGame, boardFrom, boardRows, place, throwYarn,
+  SIZE, SHAPES, START_SEC, LEVEL_SEC, FISH_SEC, STUCK_SEC, PERFECT_SEC, PERFECT_PTS, GRACE, MULT_MAX, levelLines, newGame, boardFrom, boardRows, place, throwYarn,
   preview, usable, unstick, fits, spots,
 } from './blocks-board.js';
+import { sceneFor, bakeRoom, bakePlaid, bakeLogo, makeMotes, drawAmbient, drawRibbon, drawSleeper, ribbonX, tint } from './blocks-art.js';
 
 export const def = {
   name: 'Котики на пледе', emoji: '🧩',
-  desc: 'Укладывай котиков на плед: полная строка или столбец — котики выпрыгивают. Рыбка даёт секунды.',
-  rules: [['линия', '+10'], ['подряд', 'до ×5'], ['🐟', `+${FISH_SEC} с`]],
+  desc: `Укладывай котиков на плед: полная строка или столбец — котики выпрыгивают. На часах ${START_SEC} с, новый уровень +${LEVEL_SEC} с, рыбка ещё секунды.`,
+  rules: [['линия', '+10'], ['новый уровень', `+${LEVEL_SEC} с`], ['🐟', `+${FISH_SEC} с`]],
   how: 'Тащи фигуру из лотка на плед',
-  par: 1000,
+  par: 4500,
 };
 /** Its own sounds (public/sfx/), loaded as it opens; the shell's (count, tick, sparkle, chord, wow, fanfare…) come anyway. */
 export const sfx = ['pled', 'mew', 'flip', 'swoosh', 'blub', 'ding', 'rustle', 'harp', 'powerup', 'whoosh', 'hiss', 'litter', 'bom', 'land'];
 
 const EMOJI_FONT = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", system-ui, sans-serif';
 const rnd = (a, b) => a + Math.random() * (b - a);
+const PARTS = 70; // sparkles and fluff on the screen at most
+const NAPPER = 1; // the fur of the kitten asleep on the floor
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const haptic = (t = 'light') => { try { window.Telegram?.WebApp?.HapticFeedback?.impactOccurred(t); } catch {} };
 const hapticN = (t) => { try { window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred(t); } catch {} };
@@ -37,7 +42,7 @@ const NOTES = {
 };
 
 export function play(g) {
-  const { peekCat, roundRect, drawFloaters, sparkle, floorBand, pawPrint, bakeM3, M3_FURS } = g.kit;
+  const { peekCat, roundRect, drawFloaters, sparkle, pawPrint, bakeM3, M3_FURS } = g.kit;
   const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
   const dev = typeof location !== 'undefined' && /[?&]dev\b/.test(location.search);
   let b = newGame();
@@ -46,6 +51,7 @@ export function play(g) {
   let land = new Map(), pops = new Map(), boxFx = new Map(), born = [0, 0, 0], shakeTray = 0, happyUntil = 0, pawUp = 0, look = null;
   let yarnAt = 0, fishAt = 0, said = new Set();
   const log = dev ? [] : null; // DEV: what it played, for a test
+  let shake = null, flash = null, intro = null, ilast = 0;
 
   const sound = (id, o) => { log?.push({ t: Math.round(performance.now()), id, rate: o?.rate }); g.sound(id, o); };
   const combo = (n, id, o) => { log?.push({ t: Math.round(performance.now()), id: `combo:${id}`, n }); g.combo(n, id, o); };
@@ -74,6 +80,49 @@ export function play(g) {
       return c;
     }));
   }
+  // ---- the look (./blocks-art.js): the room and the plaid baked once per size and level; at a new level the old picture fades
+  let scene = sceneFor(1), sceneWait = false, bake = null, oldBake = null, fadeT0 = 0, motes = null;
+  function bakeFor(L) {
+    const key = `${L.W}x${L.H}:${scene.level}`;
+    if (!bake || bake.key !== key) {
+      if (oldBake && oldBake.key.split(':')[0] !== key.split(':')[0]) oldBake = null; // resized while fading: no old picture
+      const room = bakeRoom(L, scene, dpr), plaid = bakePlaid(L, scene, dpr);
+      const both = document.createElement('canvas'); // the room with the plaid on it: one picture a frame while nothing shakes
+      both.width = room.width; both.height = room.height;
+      const bx = both.getContext('2d');
+      bx.drawImage(room, 0, 0); bx.scale(dpr, dpr); bx.drawImage(plaid, plaid.ox, plaid.oy, plaid.w, plaid.h);
+      bake = { key, room, plaid, both };
+      motes = makeMotes(L);
+    }
+    return bake;
+  }
+  function setScene(level) { sceneWait = false; if (scene.level !== level) { oldBake = bake; fadeT0 = performance.now(); scene = sceneFor(level); } }
+  /** The old level's picture under the new one, fading. */
+  function layered(ctx, L, now, pick, draw1) {
+    const bk = bakeFor(L), fade = oldBake ? clamp((now - fadeT0) / 900, 0, 1) : 1;
+    if (oldBake && fade < 1) { draw1(pick(oldBake)); ctx.globalAlpha = fade; }
+    draw1(pick(bk));
+    ctx.globalAlpha = 1;
+    if (fade >= 1) oldBake = null;
+  }
+  /** The room (opaque, so no clearing); with the plaid too when `still`: then drawPlaid is not needed. */
+  function drawRoom(ctx, L, now, still) {
+    if (!sceneWait && scene.level !== b.level) setScene(b.level); // a DEV board of another level
+    layered(ctx, L, now, (k) => (still ? k.both : k.room), (c) => ctx.drawImage(c, 0, 0, L.W, L.H));
+    drawAmbient(ctx, L, scene, now, motes);
+  }
+  /** The plaid; reveal < 1 in the intro: it unrolls from the top, the roll going down. */
+  function drawPlaid(ctx, L, now, reveal = 1) {
+    const p = bakeFor(L).plaid;
+    if (reveal >= 1) return layered(ctx, L, now, (k) => k.plaid, (c) => ctx.drawImage(c, c.ox, c.oy, c.w, c.h));
+    const h = p.h * reveal, edge = p.oy + h, rh = L.S * 0.5 * (1 - reveal * 0.5) + 6;
+    if (h > 1) ctx.drawImage(p, 0, 0, p.width, p.height * reveal, p.ox, p.oy, p.w, h);
+    const gr = ctx.createLinearGradient(0, edge - rh / 2, 0, edge + rh / 2), pl = scene.plaid;
+    gr.addColorStop(0, tint(pl.hem, 0.3)); gr.addColorStop(0.5, pl.hem); gr.addColorStop(1, pl.dark);
+    ctx.fillStyle = gr; roundRect(ctx, L.x0 - L.hem - 2, edge - rh / 2, L.bw + 2 * L.hem + 4, rh, rh / 2); ctx.fill();
+    ctx.strokeStyle = tint(pl.hem, 0.5, 0.7); ctx.lineWidth = 1.2; ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.moveTo(L.x0, edge - rh * 0.12); ctx.lineTo(L.x0 + L.bw, edge - rh * 0.12); ctx.stroke(); ctx.setLineDash([]);
+  }
   function art(L) {
     if (!tiles || tiles.S !== L.S || tiles.decoded !== decoded) { tiles = bakeM3(L.S, dpr, decoded ? heads : null); tiles.decoded = decoded; faces = bakeFaces(L.S); }
     if (!small || small.S !== L.ts || small.decoded !== decoded) { small = bakeM3(L.ts, dpr, decoded ? heads : null); small.decoded = decoded; }
@@ -90,9 +139,12 @@ export function play(g) {
     const y0 = Math.round(top + bar + hem + extra * 0.7), x0 = Math.round((W - bw) / 2);
     const trayY = Math.round(y0 + bw + hem + gap);
     const cat = clamp(floor * 0.52, 26, 44);
-    return { W, H, S, bw, x0, y0, hem, bar, trayY, trayH, floor, ts: Math.floor(S * 0.56), lift: Math.max(42, S * 1.1),
+    // the room: the sofa's back rises behind the level's line, the floor starts a little under the plaid
+    const sofaTop = Math.round(y0 - hem - bar - 8), floorY = Math.round(y0 + bw + hem + gap * 0.62);
+    return { W, H, S, bw, x0, y0, hem, bar, trayY, trayH, floor, sofaTop, floorY, ts: Math.floor(S * 0.56), lift: Math.max(42, S * 1.1),
       cat, catX: W / 2, catY: H - cat * 0.8, yarnX: W / 2 + cat * 1.85, yarnY: H - cat * 0.62, yarnR: Math.max(16, S * 0.45) };
   }
+  const ribbonY = (L) => L.y0 + L.bw * 0.42 - L.S * 0.12;
   const cellXY = (L, i) => ({ x: L.x0 + ((i % SIZE) + 0.5) * L.S, y: L.y0 + (Math.floor(i / SIZE) + 0.5) * L.S });
   const slotBox = (L, k) => ({ x: (L.W / 3) * k, y: L.trayY, w: L.W / 3, h: L.trayH });
   /** Where a figure of the tray sits in its slot, at the tray's size. */
@@ -171,7 +223,9 @@ export function play(g) {
     if (said.has(key)) return;
     said.add(key);
     const L = layout();
-    notes.push({ t: NOTES[key], x: L.W / 2, y: L.y0 - L.hem - L.bar / 2 - 2, t0: performance.now(), d: 2600 }); // over the level's line
+    // over the level's line, in the free strip above it where there is one, so the line stays readable
+    const bar = L.y0 - L.hem - L.bar / 2 - 2, up = bar - 34;
+    notes.push({ t: NOTES[key], x: L.W / 2, y: up - 14 >= 52 ? up : bar, t0: performance.now(), d: 2600 });
   }
   function show(ev) {
     const L = layout(), now = performance.now(), S = L.S;
@@ -181,6 +235,7 @@ export function play(g) {
     for (const i of ev.cells) land.set(i, now);
     if (ev.slot < 0) { // the ball lands and unrolls along its row and its column
       sound('whoosh', { vol: 0.85 });
+      shake = { t0: now, a: 3 };
       beams.push({ row: ev.r, t0: now, d: 420, yarn: true }, { col: ev.c, t0: now, d: 420, yarn: true });
     } else sound('pled', { vol: ev.lines ? 0.6 : 0.9, rate: rnd(0.94, 1.08) });
     haptic(ev.lines ? 'medium' : 'light');
@@ -198,6 +253,10 @@ export function play(g) {
       [4, 7, 12].slice(0, ev.lines - 1).forEach((st, k) => sound('mew', { rate: v.rate * 2 ** (st / 12), vol: 0.45, delay: 0.13 + k * 0.08, max: 8 }));
       const mid = { x: L.x0 + ((ev.cols.length ? ev.cols.reduce((a, x) => a + x, 0) / ev.cols.length : cc - 0.5) + 0.5) * S,
         y: L.y0 + ((ev.rows.length ? ev.rows.reduce((a, x) => a + x, 0) / ev.rows.length : cr - 0.5) + 0.5) * S };
+      // the plaid gives a little: a flash of light over it, a shake for two lines and more, a star flying to the score
+      flash = { t0: now + 40, a: ev.lines >= 2 ? 0.3 : 0.16 };
+      if (ev.lines >= 2) shake = { t0: now + 60, a: Math.min(6, 1.5 + ev.lines) };
+      flights.push({ from: { ...mid }, t0: now + 160, d: 520, sec: 0, star: true });
       floaters.push({ x: mid.x, y: mid.y, t: ev.mult > 1 ? `+${ev.linePts} ×${ev.mult}` : `+${ev.linePts}`, c: ev.mult > 2 ? '#ff7b00' : '#2a9d8f', a: 1.25 });
       if (ev.lines >= 2) banners.push({ t: PRAISE[Math.min(4, ev.lines)], c: '#f08427', t0: now, d: 900 });
       happyUntil = now + 1200; pawUp = 1;
@@ -220,15 +279,22 @@ export function play(g) {
       note('fish');
     }
     if (ev.perfect) {
-      banners.push({ t: 'Чистый плед!', sub: `+${PERFECT_PTS} · +${PERFECT_SEC} с`, c: '#8456d8', t0: now + 250, d: 1500 });
+      banners.push({ t: 'Чистый плед!', sub: `+${PERFECT_PTS} · +${PERFECT_SEC} с`, c: '#8456d8', t0: now + 250, d: 1500, ribbon: true });
+      shake = { t0: now + 250, a: 5 };
       sound('harp', { vol: 0.9, delay: 0.25 }); sound('wow', { vol: 0.8, delay: 0.5, max: 1 }); sound('sparkle', { vol: 0.8, delay: 0.4 });
       hapticN('success');
     }
     if (ev.yarnGot) { yarnAt = now + 350; sound('powerup', { vol: 0.8, delay: 0.35 }); later(400, () => note('yarn')); }
     if (ev.level) {
       const wait = ev.perfect ? 1500 : ev.lines >= 2 ? 700 : 350;
-      banners.push({ t: `Уровень ${ev.level.to}!`, sub: ev.dropped.length ? `${'📦'.repeat(ev.dropped.length)} на пледе` : '', c: '#3a86ff', t0: now + wait, d: 1300 });
-      later(wait, () => { sound('harp', { vol: 0.75, rate: 1.12 }); hapticN('success'); });
+      // the reward: «+20 с» under the banner, and the seconds fly from it to the clock (as a fish's do)
+      // a ribbon slides in, the room turns to the next time of day and the plaid to its next wool under it
+      banners.push({ t: `Уровень ${ev.level.to}!`, sub: `+${ev.level.sec} с${ev.dropped.length ? ` · ${'📦'.repeat(ev.dropped.length)}` : ''}`, c: '#3a86ff', t0: now + wait, d: 1500, ribbon: true, subEnd: now + wait + 420 });
+      sceneWait = true;
+      later(wait, () => setScene(ev.level.to));
+      flights.push({ from: { x: L.W / 2, y: ribbonY(L) + S * 0.87 }, t0: now + wait + 420, d: 650, sec: ev.level.sec, level: true });
+      later(wait, () => { sound('harp', { vol: 0.75, rate: 1.12 }); sound('chord', { vol: 0.5, rate: 1.12, delay: 0.12, max: 2 }); hapticN('success'); });
+      later(wait + 420, () => sound('whoosh', { vol: 0.55, rate: 1.25 }));
       ev.dropped.forEach((x, k) => {
         drops.push({ i: x.i, t0: now + wait + 300 + k * 160, d: 380 });
         later(wait + 300 + k * 160 + 380, () => { sound('land', { vol: 0.8, rate: rnd(0.95, 1.08) }); haptic('light'); });
@@ -264,17 +330,42 @@ export function play(g) {
   }
 
   // ---- drawing
-  function drawBar(ctx, L) { // the level and its lines on the left, the streak and its moves on the right
+  function drawBar(ctx, L, now) { // the level: a notch a line to the next one and what it gives; the streak and its moves on the right
     const y = L.y0 - L.hem - L.bar / 2 - 2, Ln = b.level, from = levelLines(Ln), to = levelLines(Ln + 1);
-    ctx.save(); ctx.textBaseline = 'middle'; ctx.font = '900 15px system-ui, sans-serif';
-    ctx.fillStyle = '#3a86ff'; ctx.textAlign = 'left';
-    const lx = L.x0 - L.hem + 2;
+    const need = to - from, got = clamp(b.lines - from, 0, need), left = need - got;
+    ctx.save(); ctx.textBaseline = 'middle';
+    // on a cream pill over the sofa's back: readable on any level's colours
+    const px0 = L.x0 - L.hem, pw = L.bw + 2 * L.hem;
+    ctx.fillStyle = 'rgba(90,55,35,.14)'; roundRect(ctx, px0, y - 11, pw, 24, 12); ctx.fill();
+    ctx.fillStyle = 'rgba(255,251,246,.94)'; roundRect(ctx, px0, y - 12, pw, 24, 12); ctx.fill();
+    ctx.font = '900 15px system-ui, sans-serif'; ctx.fillStyle = '#3a86ff'; ctx.textAlign = 'left';
+    const lx = px0 + 9;
     ctx.fillText(`Ур. ${Ln}`, lx, y);
-    const tw = ctx.measureText(`Ур. ${Ln}`).width, bx = lx + tw + 8, bwid = Math.min(110, L.bw * 0.32);
-    ctx.fillStyle = 'rgba(58,134,255,.15)'; roundRect(ctx, bx, y - 5, bwid, 10, 5); ctx.fill();
-    ctx.fillStyle = '#3a86ff'; roundRect(ctx, bx, y - 5, Math.max(10, bwid * clamp((b.lines - from) / (to - from), 0, 1)), 10, 5); ctx.fill();
+    const tw = ctx.measureText(`Ур. ${Ln}`).width, bx = lx + tw + 7;
+    const notches = need <= 10, n = notches ? need : 1, gap = 2; // up to 10 lines a notch each, more: one bar filling up
+    // «ещё 2 линии — +20 с»: what the next level is, in lines, and what it brings; where it does not fit, shorter words,
+    // then a narrower bar: the words matter more than the notches
+    const lines = left === 1 ? 'линия' : left < 5 ? 'линии' : 'линий';
+    const says = [`ещё ${left} ${lines} — +${LEVEL_SEC} с`, `ещё ${left} → +${LEVEL_SEC} с`, `${left} → +${LEVEL_SEC} с`];
+    const end = px0 + pw - 9 - (b.streak > 0 ? 8 + GRACE * 17 + 50 : 0);
+    ctx.font = '800 13px system-ui, sans-serif';
+    let bwid = Math.min(notches ? need * 11 : 96, L.bw * 0.26), say = null;
+    for (const w of [bwid, Math.max(36, need * 6), 30]) {
+      bwid = Math.min(bwid, w);
+      say = says.find((t) => ctx.measureText(t).width <= end - (bx + bwid + 7));
+      if (say) break;
+    }
+    const seg = (bwid - gap * (n - 1)) / n, breath = `rgba(58,134,255,${0.25 + 0.15 * Math.sin(now / 220)})`;
+    if (notches) for (let k = 0; k < need; k++) { // one notch a line; the next one to fill breathes
+      ctx.fillStyle = k < got ? '#3a86ff' : k === got ? breath : 'rgba(58,134,255,.15)';
+      roundRect(ctx, bx + k * (seg + gap), y - 5, seg, 10, Math.min(4, seg / 2)); ctx.fill();
+    } else {
+      ctx.fillStyle = breath; roundRect(ctx, bx, y - 5, bwid, 10, 5); ctx.fill();
+      ctx.fillStyle = '#3a86ff'; roundRect(ctx, bx, y - 5, Math.max(10, bwid * (got / need)), 10, 5); ctx.fill();
+    }
+    if (say) { ctx.fillStyle = '#5b7fc0'; ctx.fillText(say, bx + bwid + 7, y + 0.5); }
     if (b.streak > 0) {
-      const rx = L.x0 + L.bw + L.hem - 2;
+      const rx = px0 + pw - 6;
       for (let k = 0; k < GRACE; k++) {
         ctx.globalAlpha = k < b.grace ? 1 : 0.18;
         pawPrint(ctx, rx - 8 - k * 17, y + 1, 11, '#ff7b00', -0.2);
@@ -284,20 +375,6 @@ export function play(g) {
       ctx.fillText(`🔥×${Math.min(MULT_MAX, b.streak + 1)}`, rx - 8 - GRACE * 17, y);
     }
     ctx.restore();
-  }
-  function drawPlaid(ctx, L) {
-    const { x0, y0, S, bw, hem } = L;
-    ctx.fillStyle = 'rgba(150,90,40,.14)'; roundRect(ctx, x0 - hem, y0 - hem + 5, bw + 2 * hem, bw + 2 * hem, 18); ctx.fill();
-    ctx.fillStyle = '#e8936b'; roundRect(ctx, x0 - hem, y0 - hem, bw + 2 * hem, bw + 2 * hem, 18); ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 2; ctx.setLineDash([4, 4]);
-    roundRect(ctx, x0 - hem + 4, y0 - hem + 4, bw + 2 * hem - 8, bw + 2 * hem - 8, 14); ctx.stroke(); ctx.setLineDash([]);
-    for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) {
-      ctx.fillStyle = (r + c) % 2 ? '#fff4e6' : '#ffe6cd';
-      ctx.fillRect(x0 + c * S, y0 + r * S, S, S);
-    }
-    ctx.globalAlpha = 0.16; ctx.fillStyle = '#d95f43'; // the plaid's stripes, every other line
-    for (let k = 1; k < SIZE; k += 2) { ctx.fillRect(x0 + k * S - 1.5, y0, 3, bw); ctx.fillRect(x0, y0 + k * S - 1.5, bw, 3); }
-    ctx.globalAlpha = 1;
   }
   function drawFish(ctx, L, now, covered) {
     if (b.fish < 0) return;
@@ -358,7 +435,10 @@ export function play(g) {
       else if (pop) { // the tile a kitten jumped from, fading
         const p = (now - pop.t0) / 220;
         if (p >= 1) pops.delete(i);
-        else { ctx.save(); ctx.globalAlpha = p < 0 ? 1 : 1 - p; ctx.translate(cx, cy); const s = p < 0 ? 1 : 1 - p * 0.35; ctx.scale(s, s); ctx.drawImage(p < 0 ? tiles.happy[pop.fur] : tiles.cat[pop.fur], -S / 2, -S / 2, S, S); ctx.restore(); }
+        else if (p < 0) { // a stretch just before it jumps, as cats do
+          const w = clamp((now - pop.t0 + 110) / 110, 0, 1);
+          ctx.save(); ctx.translate(cx, cy + S / 2); ctx.scale(1 - 0.12 * w, 1 + 0.18 * w); ctx.drawImage(tiles.happy[pop.fur], -S / 2, -S, S, S); ctx.restore();
+        } else { ctx.save(); ctx.globalAlpha = 1 - p; ctx.translate(cx, cy); const s = 1 - p * 0.35; ctx.scale(s, s); ctx.drawImage(tiles.cat[pop.fur], -S / 2, -S / 2, S, S); ctx.restore(); }
         continue;
       }
       if (!x || hidden.has(i)) continue;
@@ -411,11 +491,7 @@ export function play(g) {
     for (const j of jumpers) {
       if (now < j.t0) continue;
       j.life += dt; j.col += j.vc * dt; j.row += j.vr * dt; j.vr += 26 * dt; j.rot += j.vrot * dt;
-      if (j.life < dt * 1.5 && parts.length < 300) { // a puff as it jumps
-        const { x, y } = { x: L.x0 + j.col * S, y: L.y0 + j.row * S };
-        for (let k = 0; k < 3; k++) { const a = rnd(0, Math.PI * 2), v = rnd(60, 150); parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40, life: 0, max: rnd(0.3, 0.55), c: k ? M3_FURS[j.fur].ring : '#fff', s: rnd(2.5, 4.5), paw: false, rot: a }); }
-        if (Math.random() < 0.35) parts.push({ x, y, vx: rnd(-30, 30), vy: rnd(-110, -60), life: 0, max: 0.7, c: M3_FURS[j.fur].ring, s: S * 0.2, paw: true, rot: rnd(-0.6, 0.6) });
-      }
+      if (j.life < dt * 1.5) puff(L.x0 + j.col * S, L.y0 + j.row * S, j.fur, 2, S); // it puffs into sparkles and fluff
       const a = clamp(1.2 - j.life * 1.4, 0, 1), face = faces?.[j.fur]?.[1];
       if (!face || a <= 0) continue;
       const s = j.s * (1 + Math.min(0.25, j.life * 1.2));
@@ -424,13 +500,21 @@ export function play(g) {
     }
     jumpers = jumpers.filter((j) => now < j.t0 || j.life < 0.9);
   }
+  /** Sparkles, a tuft of fluff of the coat's colour and now and then a paw print: a few dozen at most on the screen. */
+  function puff(x, y, fur, n, S = layout().S) {
+    const f = M3_FURS[fur];
+    for (let k = 0; k < n && parts.length < PARTS; k++) { const a = rnd(0, Math.PI * 2), v = rnd(60, 150); parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40, life: 0, max: rnd(0.3, 0.5), c: k ? f.ring : '#fff', s: rnd(2.5, 4.5), rot: a }); }
+    if (parts.length < PARTS) parts.push({ x, y, vx: rnd(-25, 25), vy: rnd(-70, -30), g: 30, life: 0, max: rnd(0.45, 0.6), c: tint(f.look.fur, 0.45), s: rnd(3, 5.5), fluff: true });
+    if (parts.length < PARTS && Math.random() < 0.3) parts.push({ x, y, vx: rnd(-30, 30), vy: rnd(-110, -60), life: 0, max: 0.6, c: f.ring, s: S * 0.2, paw: true, rot: rnd(-0.6, 0.6) });
+  }
   function drawParts(ctx, dt) {
     for (const p of parts) {
-      p.life += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 300 * dt; p.vx *= 0.98;
+      p.life += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += (p.g ?? 300) * dt; p.vx *= 0.98;
       const a = 1 - p.life / p.max;
       if (a <= 0) continue;
-      ctx.globalAlpha = a;
-      if (p.paw) pawPrint(ctx, p.x, p.y, p.s, p.c, p.rot); else sparkle(ctx, p.x, p.y, p.s, p.c, p.rot);
+      ctx.globalAlpha = p.fluff ? a * 0.85 : a;
+      if (p.fluff) { ctx.fillStyle = p.c; ctx.beginPath(); ctx.arc(p.x + Math.sin(p.life * 9) * 3, p.y, p.s * (1 + p.life), 0, 7); ctx.fill(); }
+      else if (p.paw) pawPrint(ctx, p.x, p.y, p.s, p.c, p.rot); else sparkle(ctx, p.x, p.y, p.s, p.c, p.rot);
     }
     ctx.globalAlpha = 1;
     parts = parts.filter((p) => p.life < p.max);
@@ -485,19 +569,33 @@ export function play(g) {
     ctx.drawImage(tiles.yarn, -r, -r, r * 2, r * 2);
     ctx.restore();
   }
-  function drawFlights(ctx, L, now) { // a caught fish swims to the clock
-    const to = { x: L.W - 78, y: 28 };
+  function drawFlights(ctx, L, now) { // a caught fish swims to the clock; a new level's seconds fly there too
+    const clock = { x: L.W - 78, y: 28 }, star = { x: 34, y: 28 };
     flights = flights.filter((f) => {
-      const p = (now - f.t0) / f.d;
+      const p = (now - f.t0) / f.d, to = f.star ? star : clock;
+      if (p >= 1 && f.star) { for (let k = 0; k < 4 && parts.length < PARTS; k++) parts.push({ x: star.x, y: star.y, vx: rnd(-90, 90), vy: rnd(-60, 40), g: 120, life: 0, max: 0.35, c: '#ffd166', s: rnd(2.5, 4), rot: rnd(0, 6) }); return false; }
       if (p >= 1) {
-        sound('ding', { vol: 0.7, rate: 1.06 });
-        floaters.push({ x: L.W - 84, y: 76, t: `+${f.sec} с`, c: '#2a9d8f', a: 1.3 });
+        sound('ding', { vol: 0.7, rate: f.level ? 1.26 : 1.06 });
+        if (f.level) { sound('sparkle', { vol: 0.7 }); haptic('medium'); }
+        floaters.push({ x: L.W - 84, y: 76, t: `+${f.sec} с`, c: f.level ? '#3a86ff' : '#2a9d8f', a: f.level ? 1.7 : 1.3 });
         return false;
       }
       if (p >= 0) {
         const e = p * p * (3 - 2 * p), x = f.from.x + (to.x - f.from.x) * e, y = f.from.y + (to.y - f.from.y) * e - Math.sin(p * Math.PI) * 60;
-        ctx.save(); ctx.font = `${Math.round(L.S * 0.62)}px ${EMOJI_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.translate(x, y); ctx.rotate(Math.atan2(to.y - f.from.y, to.x - f.from.x) * 0.3); ctx.fillStyle = '#000'; ctx.fillText('🐟', 0, 0); ctx.restore();
+        ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.translate(x, y);
+        if (f.star) { // a star for the points flies to the score
+          const k = 1 - e * 0.4;
+          ctx.scale(k, k); ctx.font = `${Math.round(L.S * 0.55)}px ${EMOJI_FONT}`; ctx.fillStyle = '#000'; ctx.fillText('⭐', 0, 0);
+        } else if (f.level) { // «+20 с» itself flies, shrinking a little on the way
+          const k = 1 - e * 0.35;
+          ctx.scale(k, k); ctx.font = `900 ${Math.round(L.S * 0.5)}px system-ui, sans-serif`; ctx.lineJoin = 'round';
+          ctx.lineWidth = 6; ctx.strokeStyle = '#fff'; ctx.strokeText(`⏱ +${f.sec}`, 0, 0); ctx.fillStyle = '#3a86ff'; ctx.fillText(`⏱ +${f.sec}`, 0, 0);
+          if (parts.length < PARTS && Math.random() < 0.5) parts.push({ x, y, vx: rnd(-40, 40), vy: rnd(-40, 20), life: 0, max: 0.45, c: '#8fb8ff', s: rnd(2.5, 4), paw: false, rot: rnd(0, 6) });
+        } else {
+          ctx.font = `${Math.round(L.S * 0.62)}px ${EMOJI_FONT}`;
+          ctx.rotate(Math.atan2(to.y - f.from.y, to.x - f.from.x) * 0.3); ctx.fillStyle = '#000'; ctx.fillText('🐟', 0, 0);
+        }
+        ctx.restore();
       }
       return true;
     });
@@ -515,7 +613,12 @@ export function play(g) {
     }
     banners = banners.filter((x) => now < x.t0 + x.d);
     const bn = banners.filter((x) => now >= x.t0).pop();
-    if (bn) {
+    if (bn?.ribbon) { // «Уровень 3!» on a ribbon sliding in; its «+20 с» tag goes as the seconds fly off it to the clock
+      const p = (now - bn.t0) / bn.d, px = Math.round(L.S * 0.62);
+      ctx.font = `900 ${px}px system-ui, sans-serif`;
+      const w = ctx.measureText(bn.t).width + px * 1.6, sub = !bn.subEnd || now < bn.subEnd ? bn.sub : null;
+      drawRibbon(ctx, ribbonX(p, L.W, w + px * 2.4), ribbonY(L), bn.t, sub, bn.c, L.S);
+    } else if (bn) {
       const p = (now - bn.t0) / bn.d, s = p < 0.14 ? 0.6 + (p / 0.14) * 0.5 : p < 0.24 ? 1.1 - ((p - 0.14) / 0.1) * 0.1 : 1;
       ctx.globalAlpha = p > 0.75 ? (1 - p) / 0.25 : 1;
       ctx.font = `900 ${Math.round(L.S * 0.82)}px system-ui, sans-serif`;
@@ -531,27 +634,129 @@ export function play(g) {
     }
     ctx.restore();
   }
+  /** A flash of light over the plaid as its lines go. */
+  function drawFlash(ctx, L, now) {
+    if (!flash) return;
+    const p = (now - flash.t0) / 240;
+    if (p >= 1) { flash = null; return; }
+    if (p < 0) return;
+    ctx.fillStyle = `rgba(255,250,235,${flash.a * (1 - p)})`; ctx.fillRect(L.x0, L.y0, L.bw, L.bw);
+  }
+  /** A kitten asleep on the floor in the corner, breathing; a «z» now and then. */
+  function drawNapper(ctx, L, now) {
+    const s = clamp(L.floor * 0.46, 24, 40), x = Math.max(s * 0.95, L.W * 0.13), y = L.H - L.floor * 0.4;
+    drawSleeper(ctx, x, y, s, faces?.[NAPPER]?.[1], M3_FURS[NAPPER].look.fur, now / 3200);
+    zzz(ctx, x - s * 0.3, y - s * 0.45, s, now, 0);
+  }
+  function zzz(ctx, x, y, s, now, ph) {
+    const q = ((now / 2400 + ph) % 1);
+    if (q > 0.7) return;
+    ctx.save(); ctx.globalAlpha = Math.sin((q / 0.7) * Math.PI) * 0.75; ctx.fillStyle = '#7a6aa8';
+    ctx.font = `900 ${Math.round(s * 0.3 + q * s * 0.15)}px system-ui, sans-serif`; ctx.textAlign = 'center';
+    ctx.fillText('z', x - q * s * 0.25, y - q * s * 0.7); ctx.restore();
+  }
+
+  // ---- the intro: the title over the rules card, the plaid unrolls, kittens of all coats hop onto the rug and curl up
+  function introStart() {
+    const L = layout(), now = performance.now();
+    const cd = g.canvas.parentElement?.querySelector('.game-center .countdown');
+    const bottom = cd ? cd.offsetTop + 10 : L.H * 0.44 - 150; // the 3-2-1's top (offsetTop: its pop animation does not move it)
+    const top = 46, h = clamp(bottom - top, 40, 240);
+    const logo = bakeLogo(L.W - 12, h, dpr, scene.plaid);
+    const furs = [0, 1, 2, 3, 4].filter((f) => f !== NAPPER).sort(() => Math.random() - 0.5);
+    intro = { t0: now, end: 0, logo, ly: top + h / 2, cats: furs.map((f, k) => {
+      const left = k % 2 === 0, tx = L.W * [0.2, 0.8, 0.4, 0.6][k], ty = L.trayY + L.trayH * (k < 2 ? 0.56 : 0.44);
+      return { f, k, tx, ty, sx: left ? -30 : L.W + 30, sy: ty - L.trayH * 0.3, t0: now + 700 + k * 230, d: 540, flip: !left };
+    }) };
+    born = [Infinity, Infinity, Infinity]; // the tray comes at «go»
+    sound('rustle', { vol: 0.5, rate: 0.9, delay: 0.08 });
+  }
+  const introReveal = (now) => { const p = clamp((now - intro.t0 - 80) / 850, 0, 1); return 1 - (1 - p) ** 3; };
+  function drawIntroCats(ctx, L, now) {
+    const s = clamp(L.trayH * 0.36, 30, 48);
+    for (const c of intro.cats) {
+      const face0 = faces?.[c.f]?.[0], fur = M3_FURS[c.f].look.fur, dir = c.flip ? -1 : 1;
+      if (c.leave && now >= c.leave) { // at «go» they jump off and make room for the tray
+        const q = (now - c.leave) / 380;
+        if (q >= 1) continue;
+        if (!c.puffed) { c.puffed = true; puff(c.tx, c.ty, c.f, 3, L.S); }
+        if (!face0) continue;
+        ctx.save(); ctx.globalAlpha = 1 - q; ctx.translate(c.tx - dir * q * 70, c.ty - Math.sin(q * 1.8) * L.trayH * 0.7); ctx.rotate(-dir * q * 0.8);
+        ctx.drawImage(face0, -s * 0.48, -s * 0.48, s * 0.96, s * 0.96); ctx.restore();
+        continue;
+      }
+      const p = (now - c.t0) / c.d;
+      if (p < 0) continue;
+      if (p < 1) { // the hop in, an arc, turning a little
+        if (!face0) continue;
+        const x = c.sx + (c.tx - c.sx) * p, y = c.sy + (c.ty - c.sy) * p - Math.sin(p * Math.PI) * L.trayH * 0.55;
+        ctx.save(); ctx.translate(x, y); ctx.rotate(dir * (1 - p) * 0.5); ctx.drawImage(face0, -s * 0.48, -s * 0.48, s * 0.96, s * 0.96); ctx.restore();
+        continue;
+      }
+      if (!c.landed) { c.landed = true; sound('land', { vol: 0.35, rate: rnd(1.1, 1.3) }); puff(c.tx, c.ty + s * 0.2, c.f, 2, L.S); }
+      const q = clamp((now - c.t0 - c.d) / 240, 0, 1), sq = Math.sin(q * Math.PI) * 0.16; // lands: a squash, then curls up
+      ctx.save(); ctx.translate(c.tx, c.ty + s * 0.36); ctx.scale(1 + sq * 0.7, 1 - sq); ctx.translate(0, -s * 0.36);
+      drawSleeper(ctx, 0, 0, s, faces?.[c.f]?.[1], fur, (now - c.t0) / 2800 + c.k * 0.3, c.flip);
+      ctx.restore();
+      if (c.k < 2) zzz(ctx, c.tx - dir * s * 0.2, c.ty - s * 0.45, s, now - c.t0 - c.d, c.k * 0.5);
+    }
+  }
+  function drawLogo(ctx, L, now) {
+    const { logo } = intro, p = clamp((now - intro.t0 - 120) / 480, 0, 1);
+    if (p <= 0) return;
+    const out = intro.end ? clamp((now - intro.end) / 320, 0, 1) : 0;
+    if (out >= 1) return;
+    const q = p - 1, pop = 1 + 2.4 * q ** 3 + 1.4 * q ** 2; // easeOutBack
+    const s = (0.55 + 0.45 * pop) * (1 + out * 0.15);
+    ctx.save(); ctx.globalAlpha = Math.min(1, p * 2.5) * (1 - out);
+    ctx.translate(L.W / 2, intro.ly + Math.sin(now / 650) * 2.5 - out * 20); ctx.scale(s, s); ctx.rotate(Math.sin(now / 1100) * 0.012);
+    ctx.drawImage(logo, -logo.w / 2, -logo.h / 2, logo.w, logo.h);
+    ctx.restore();
+  }
+  function introFrame(ts) {
+    if (phase !== 'wait' || g.isStopped()) return;
+    const dt = Math.min(0.05, (ts - ilast) / 1000 || 0);
+    ilast = ts;
+    draw(dt, performance.now());
+    requestAnimationFrame(introFrame);
+  }
+
   function draw(dt, now = performance.now()) {
     const { ctx } = g, L = layout();
     art(L);
-    ctx.clearRect(0, 0, L.W, L.H);
-    floorBand(ctx, L.W, L.H, L.floor);
-    drawBar(ctx, L);
-    drawPlaid(ctx, L);
-    drawCells(ctx, L, now);
+    if (intro?.end && now - intro.end > 800) intro = null;
+    const reveal = intro ? introReveal(now) : 1;
+    let sx = 0, sy = 0; // a little shake of the plaid for a big clear
+    if (shake && now >= shake.t0) {
+      const p = (now - shake.t0) / 280;
+      if (p >= 1) shake = null;
+      else { const a = shake.a * (1 - p); sx = Math.sin(now / 16) * a; sy = Math.cos(now / 21) * a * 0.6; }
+    }
+    const still = reveal >= 1 && !sx && !sy;
+    drawRoom(ctx, L, now, still);
+    ctx.save(); ctx.translate(sx, sy);
+    if (!still) drawPlaid(ctx, L, now, reveal);
+    if (reveal >= 1) drawCells(ctx, L, now);
+    drawFlash(ctx, L, now);
     drawBeams(ctx, L, now);
     drawDrops(ctx, L, now);
+    ctx.restore();
+    const barA = !intro ? 1 : intro.end ? clamp((now - intro.end - 150) / 350, 0, 1) : 0; // the logo owns the top until «go»
+    if (barA > 0) { ctx.save(); ctx.globalAlpha = barA; drawBar(ctx, L, now); ctx.restore(); }
+    drawNapper(ctx, L, now);
     pawUp = Math.max(0, pawUp - dt * 2.5);
     const lk = drag ? { x: drag.x, y: drag.y - L.lift } : look || { x: L.W / 2, y: L.y0 + L.bw / 2 };
     peekCat(ctx, L.catX, L.catY, L.cat, g.color, lk.x, lk.y, { paw: b.yarn ? Math.max(pawUp, 0.55) : pawUp, happy: now < happyUntil || ended, face: g.face });
     drawYarn(ctx, L, now);
     drawTray(ctx, L, now);
+    if (intro) drawIntroCats(ctx, L, now);
     drawJumpers(ctx, L, now, dt);
     drawParts(ctx, dt);
     drawHand(ctx, L, now);
     drawFlights(ctx, L, now);
     floaters = drawFloaters(ctx, floaters, dt);
     drawText(ctx, L, now);
+    if (intro) drawLogo(ctx, L, now);
   }
 
   const left = () => START_SEC + b.seconds - el;
@@ -596,7 +801,16 @@ export function play(g) {
   }
 
   return {
-    preview() { g.hudL.textContent = '⭐ 0'; g.hudR.textContent = `⏱ ${START_SEC}`; draw(0); },
-    start() { phase = 'play'; t0 = performance.now(); last = t0; requestAnimationFrame(frame); },
+    preview() { // the title scene, on its own frames until start()
+      g.hudL.textContent = '⭐ 0'; g.hudR.textContent = `⏱ ${START_SEC}`;
+      introStart(); draw(0);
+      requestAnimationFrame(introFrame);
+    },
+    start() {
+      phase = 'play'; t0 = performance.now(); last = t0;
+      if (intro) { intro.end = t0; intro.cats.forEach((c, k) => { c.leave = t0 + k * 60; }); }
+      if (born[0] === Infinity) dealt(140);
+      requestAnimationFrame(frame);
+    },
   };
 }
