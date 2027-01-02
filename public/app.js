@@ -41,6 +41,7 @@ function fmtLeft(ms) {
   return d ? `${d}д ${h}ч` : h ? `${h}ч ${mm}м` : `${mm} мин`;
 }
 function toast(text) {
+  if (stale) return; // the whole screen already says it (staleLogin)
   const t = document.getElementById('toast');
   t.textContent = g(S.state?.pet?.gender, text);
   t.classList.add('show');
@@ -63,7 +64,19 @@ async function lazy(path) {
   throw new Error('Нет связи с игрой. Попробуй через минуту 🐾');
 }
 
+/** Telegram's login lives a day (src/telegram.js). An app left open longer is refused every request, and a reload keeps the
+ *  same old login: the whole screen says to open the game again, with a button that closes it, and nothing more is asked
+ *  (its poll every 30 s filled the server's log, 1.01; taps were lost under «Открой игру из Telegram»). */
+let stale = '';
+function staleLogin(text) {
+  if (stale) return;
+  stale = text;
+  chrome('#230c1c');
+  window.bootScreen(text, 'close');
+}
+
 async function api(path, body) {
+  if (stale) throw new Error(stale);
   const headers = { 'content-type': 'application/json' };
   if (initData) headers.authorization = `tma ${initData}`;
   else if (DEV) {
@@ -79,7 +92,11 @@ async function api(path, body) {
     throw new TypeError('Нет связи с игрой. Попробуй через минуту 🐾');
   }
   const data = await res.json().catch(() => ({ error: 'Сеть недоступна' }));
-  if (!res.ok) { const e = new Error(data.error || 'Ошибка'); e.status = res.status; throw e; }
+  if (!res.ok) {
+    const e = new Error(data.error || 'Ошибка'); e.status = res.status;
+    if (res.status === 401 && data.stale) staleLogin(e.message);
+    throw e;
+  }
   return data;
 }
 
@@ -1559,7 +1576,8 @@ const handlers = {
       if (!on) continue;
       fillAvatars(panel, faceOf);
       const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-      setTimeout(() => item.scrollIntoView({ block: 'nearest', behavior: still ? 'auto' : 'smooth' }), still ? 0 : 260); // «▶ Играть» in sight
+      // «▶ Играть» in sight: the button, not the row, is what must clear the tab bar (an open row can be taller than the screen)
+      setTimeout(() => item.querySelector('.gp-play')?.scrollIntoView({ block: 'nearest', behavior: still ? 'auto' : 'smooth' }), still ? 0 : 260);
     }
   },
   buy: (id) => guarded(async () => { const r = await api('/api/buy', { chat: S.chat, item: id }); S.state = r.state; hapticN('success'); toast(`Куплено: ${r.got} ✨`); render(); }),
@@ -1631,9 +1649,12 @@ async function startGame(game) {
         });
         S.state = await api(`/api/state?chat=${S.chat}`);
         render();
-        // the played row stays where it was, in sight (as a fold-out opens); the fresh tournament comes under the sheet
-        if (S.tab === 'games') $app.querySelector(`.game-item[data-game="${game}"]`)?.scrollIntoView({ block: 'nearest' });
-        loadTour();
+        // the played row stays where it was, in sight (as a fold-out opens); the fresh tournament comes under the sheet. Its
+        // records may have a row more (my first score of the week), the open panel grows down: in sight again, or «▶ Играть»
+        // goes under the tab bar
+        const inSight = () => { if (S.tab === 'games' && S.gameOpen === game) $app.querySelector(`.game-item[data-game="${game}"] .gp-play`)?.scrollIntoView({ block: 'nearest' }); };
+        inSight();
+        loadTour().then(inSight);
       } catch (e) { toast(e.message); }
     },
   });
