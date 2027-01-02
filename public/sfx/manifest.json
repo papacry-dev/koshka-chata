@@ -655,6 +655,81 @@
    "loop": false,
    "ok": true,
    "mono": true
+  },
+  {
+   "name": "line-star",
+   "file": "line-star.webm",
+   "files": [
+    "line-star.webm",
+    "line-star.mp3"
+   ],
+   "sound": "note/glass_pluck",
+   "dur_s": 1.154,
+   "lufs_max": -17.7,
+   "loop": false,
+   "ok": true,
+   "pitch": "D5",
+   "theme": "glass"
+  },
+  {
+   "name": "line-pick",
+   "file": "line-pick.webm",
+   "files": [
+    "line-pick.webm",
+    "line-pick.mp3"
+   ],
+   "sound": "tap/tone",
+   "dur_s": 0.12,
+   "lufs_max": -19.5,
+   "loop": false,
+   "ok": true,
+   "pitch": "D6",
+   "theme": "glass"
+  },
+  {
+   "name": "line-undo",
+   "file": "line-undo.webm",
+   "files": [
+    "line-undo.webm",
+    "line-undo.mp3"
+   ],
+   "sound": "back/step",
+   "dur_s": 0.35,
+   "lufs_max": -14.3,
+   "loop": false,
+   "ok": true,
+   "pitch": "D6",
+   "theme": "glass"
+  },
+  {
+   "name": "line-stuck",
+   "file": "line-stuck.webm",
+   "files": [
+    "line-stuck.webm",
+    "line-stuck.mp3"
+   ],
+   "sound": "lose/descend",
+   "dur_s": 0.6,
+   "lufs_max": -14.0,
+   "loop": false,
+   "ok": true,
+   "pitch": "D5",
+   "theme": "glass"
+  },
+  {
+   "name": "line-done",
+   "file": "line-done.webm",
+   "files": [
+    "line-done.webm",
+    "line-done.mp3"
+   ],
+   "sound": "heal/chime",
+   "dur_s": 1.2,
+   "lufs_max": -14.0,
+   "loop": false,
+   "ok": true,
+   "pitch": "D5",
+   "theme": "glass"
   }
  ]
 }

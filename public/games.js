@@ -75,7 +75,7 @@ export const GAME_SFX = {
 };
 /** Games of their own module (out of «🧪 Лаборатория», 2.01): loaded as the game opens (runGame opts.load, app.js lazy); their
  *  def, play and sounds come with the module, as a lab game's. */
-export const GAME_MODULES = { tetris: './play/tetris.js', blocks: './play/blocks.js', snake: './play/snake.js' };
+export const GAME_MODULES = { tetris: './play/tetris.js', blocks: './play/blocks.js', snake: './play/snake.js', line: './play/line.js' };
 /** The steps a streak climbs: the major pentatonic up to the octave, semitones over the game's own note. */
 const PENTA = [0, 2, 4, 7, 9, 12];
 /** From this hit in a row on nothing grows: the note is at the top and every layer is in. */

@@ -19,7 +19,7 @@ test('the block: a tile per game in the order of «Игры», the short name un
   assert.match(h, /<h3>🎮 Мини-игры<\/h3>/);
   const all = tiles(h);
   assert.deepEqual(all.map((x) => x.k), Object.keys(PLAY_GAMES), 'the retired games get no tile (test/retired-games.test.js)');
-  assert.deepEqual(all.map((x) => x.short), ['В ряд', 'Рыбки', 'Лазер', 'Падают', 'Плед', 'Поезд'], 'the names the owner took, and the three out of the lab');
+  assert.deepEqual(all.map((x) => x.short), ['В ряд', 'Рыбки', 'Лазер', 'Падают', 'Плед', 'Поезд', 'Лапкой'], 'the names the owner took, the three out of the lab, «Одной лапкой»');
   assert.deepEqual(all.map((x) => x.name), Object.values(PLAY_GAMES).map((x) => x.name), 'the full name for a screen reader');
   for (const { k } of all) assert.match(h, new RegExp(`data-v="${k}" aria-label="[^"]+"><span class="game-tile" aria-hidden="true">${GAMES[k].emoji}</span>`));
 });

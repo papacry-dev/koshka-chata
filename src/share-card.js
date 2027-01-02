@@ -72,6 +72,10 @@ const PROPS = {
     <rect x="116" y="58" width="62" height="86" rx="10" fill="#ff8787" stroke="#c92a2a" stroke-width="5"/>
     <rect x="130" y="72" width="34" height="26" rx="6" fill="#d0ebff" stroke="#c92a2a" stroke-width="4"/>
     ${[52, 102, 154].map((x) => `<circle cx="${x}" cy="156" r="20" fill="#343a40"/><circle cx="${x}" cy="156" r="7" fill="#ced4da"/>`).join('')}`,
+  // «Одной лапкой»: a figure of stars on the night, drawn in one golden line
+  line: () => `<rect x="10" y="10" width="180" height="180" rx="40" fill="#1b2a62"/>
+    <path d="M40 150 L62 52 L100 100 L140 44 L162 150 L100 100 Z" fill="none" stroke="#ffc95e" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+    ${[[40, 150], [62, 52], [100, 100], [140, 44], [162, 150]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="13" fill="#fff3c8" stroke="#ffb54a" stroke-width="4"/>`).join('')}`,
 };
 
 // the part of the 200 × 200 square a prop takes, where it is not the whole square: the row of tiles is wide and low
