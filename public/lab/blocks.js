@@ -3,21 +3,22 @@
 // tray, a figure dragged anywhere it fits (lifted over the finger), full rows and columns empty, a streak of clears multiplies.
 // Ours: the kittens of an emptied line jump out, a meow a step higher for every clear of the streak; a fish on the plaid gives
 // the clock seconds; every level drops boxes with a kitten inside; every 4th clear of a streak the player's cat gets a ball of
-// yarn that empties a row and a column. Nothing fits: the cat shakes the tray out for a few seconds. 75 seconds and the fish.
+// yarn that empties a row and a column. Nothing fits: the cat shakes the tray out for a few seconds. The clock: 60 seconds,
+// every new level +20 of them (the owner, 2.01: «старт 60 с, каждый новый уровень добавляет 20 с к часам»), the fish a few more.
 // The board and its rules: ./blocks-board.js (test/lab-blocks.test.js plays it in node).
 import { catHeadSVG } from '../pet.js';
 import { comboVoice } from '../games.js';
 import {
-  SIZE, SHAPES, START_SEC, FISH_SEC, STUCK_SEC, PERFECT_SEC, PERFECT_PTS, GRACE, MULT_MAX, levelLines, newGame, boardFrom, boardRows, place, throwYarn,
+  SIZE, SHAPES, START_SEC, LEVEL_SEC, FISH_SEC, STUCK_SEC, PERFECT_SEC, PERFECT_PTS, GRACE, MULT_MAX, levelLines, newGame, boardFrom, boardRows, place, throwYarn,
   preview, usable, unstick, fits, spots,
 } from './blocks-board.js';
 
 export const def = {
   name: 'Котики на пледе', emoji: '🧩',
-  desc: 'Укладывай котиков на плед: полная строка или столбец — котики выпрыгивают. Рыбка даёт секунды.',
-  rules: [['линия', '+10'], ['подряд', 'до ×5'], ['🐟', `+${FISH_SEC} с`]],
+  desc: `Укладывай котиков на плед: полная строка или столбец — котики выпрыгивают. На часах ${START_SEC} с, новый уровень +${LEVEL_SEC} с, рыбка ещё секунды.`,
+  rules: [['линия', '+10'], ['новый уровень', `+${LEVEL_SEC} с`], ['🐟', `+${FISH_SEC} с`]],
   how: 'Тащи фигуру из лотка на плед',
-  par: 1000,
+  par: 4500,
 };
 /** Its own sounds (public/sfx/), loaded as it opens; the shell's (count, tick, sparkle, chord, wow, fanfare…) come anyway. */
 export const sfx = ['pled', 'mew', 'flip', 'swoosh', 'blub', 'ding', 'rustle', 'harp', 'powerup', 'whoosh', 'hiss', 'litter', 'bom', 'land'];
@@ -171,7 +172,9 @@ export function play(g) {
     if (said.has(key)) return;
     said.add(key);
     const L = layout();
-    notes.push({ t: NOTES[key], x: L.W / 2, y: L.y0 - L.hem - L.bar / 2 - 2, t0: performance.now(), d: 2600 }); // over the level's line
+    // over the level's line, in the free strip above it where there is one, so the line stays readable
+    const bar = L.y0 - L.hem - L.bar / 2 - 2, up = bar - 34;
+    notes.push({ t: NOTES[key], x: L.W / 2, y: up - 14 >= 52 ? up : bar, t0: performance.now(), d: 2600 });
   }
   function show(ev) {
     const L = layout(), now = performance.now(), S = L.S;
@@ -227,8 +230,11 @@ export function play(g) {
     if (ev.yarnGot) { yarnAt = now + 350; sound('powerup', { vol: 0.8, delay: 0.35 }); later(400, () => note('yarn')); }
     if (ev.level) {
       const wait = ev.perfect ? 1500 : ev.lines >= 2 ? 700 : 350;
-      banners.push({ t: `Уровень ${ev.level.to}!`, sub: ev.dropped.length ? `${'📦'.repeat(ev.dropped.length)} на пледе` : '', c: '#3a86ff', t0: now + wait, d: 1300 });
-      later(wait, () => { sound('harp', { vol: 0.75, rate: 1.12 }); hapticN('success'); });
+      // the reward: «+20 с» under the banner, and the seconds fly from it to the clock (as a fish's do)
+      banners.push({ t: `Уровень ${ev.level.to}!`, sub: `+${ev.level.sec} с${ev.dropped.length ? ` · ${'📦'.repeat(ev.dropped.length)}` : ''}`, c: '#3a86ff', t0: now + wait, d: 1500 });
+      flights.push({ from: { x: L.x0 + L.bw / 2, y: L.y0 + L.bw * 0.42 + S * 0.75 }, t0: now + wait + 420, d: 650, sec: ev.level.sec, level: true });
+      later(wait, () => { sound('harp', { vol: 0.75, rate: 1.12 }); sound('chord', { vol: 0.5, rate: 1.12, delay: 0.12, max: 2 }); hapticN('success'); });
+      later(wait + 420, () => sound('whoosh', { vol: 0.55, rate: 1.25 }));
       ev.dropped.forEach((x, k) => {
         drops.push({ i: x.i, t0: now + wait + 300 + k * 160, d: 380 });
         later(wait + 300 + k * 160 + 380, () => { sound('land', { vol: 0.8, rate: rnd(0.95, 1.08) }); haptic('light'); });
@@ -264,15 +270,36 @@ export function play(g) {
   }
 
   // ---- drawing
-  function drawBar(ctx, L) { // the level and its lines on the left, the streak and its moves on the right
+  function drawBar(ctx, L, now) { // the level: a notch a line to the next one and what it gives; the streak and its moves on the right
     const y = L.y0 - L.hem - L.bar / 2 - 2, Ln = b.level, from = levelLines(Ln), to = levelLines(Ln + 1);
+    const need = to - from, got = clamp(b.lines - from, 0, need), left = need - got;
     ctx.save(); ctx.textBaseline = 'middle'; ctx.font = '900 15px system-ui, sans-serif';
     ctx.fillStyle = '#3a86ff'; ctx.textAlign = 'left';
     const lx = L.x0 - L.hem + 2;
     ctx.fillText(`Ур. ${Ln}`, lx, y);
-    const tw = ctx.measureText(`Ур. ${Ln}`).width, bx = lx + tw + 8, bwid = Math.min(110, L.bw * 0.32);
-    ctx.fillStyle = 'rgba(58,134,255,.15)'; roundRect(ctx, bx, y - 5, bwid, 10, 5); ctx.fill();
-    ctx.fillStyle = '#3a86ff'; roundRect(ctx, bx, y - 5, Math.max(10, bwid * clamp((b.lines - from) / (to - from), 0, 1)), 10, 5); ctx.fill();
+    const tw = ctx.measureText(`Ур. ${Ln}`).width, bx = lx + tw + 7;
+    const notches = need <= 10, n = notches ? need : 1, gap = 2; // up to 10 lines a notch each, more: one bar filling up
+    // «ещё 2 линии — +20 с»: what the next level is, in lines, and what it brings; where it does not fit, shorter words,
+    // then a narrower bar: the words matter more than the notches
+    const lines = left === 1 ? 'линия' : left < 5 ? 'линии' : 'линий';
+    const says = [`ещё ${left} ${lines} — +${LEVEL_SEC} с`, `ещё ${left} → +${LEVEL_SEC} с`, `${left} → +${LEVEL_SEC} с`];
+    const end = L.x0 + L.bw + L.hem - 2 - (b.streak > 0 ? 8 + GRACE * 17 + 50 : 0);
+    ctx.font = '800 13px system-ui, sans-serif';
+    let bwid = Math.min(notches ? need * 11 : 96, L.bw * 0.26), say = null;
+    for (const w of [bwid, Math.max(36, need * 6), 30]) {
+      bwid = Math.min(bwid, w);
+      say = says.find((t) => ctx.measureText(t).width <= end - (bx + bwid + 7));
+      if (say) break;
+    }
+    const seg = (bwid - gap * (n - 1)) / n, breath = `rgba(58,134,255,${0.25 + 0.15 * Math.sin(now / 220)})`;
+    if (notches) for (let k = 0; k < need; k++) { // one notch a line; the next one to fill breathes
+      ctx.fillStyle = k < got ? '#3a86ff' : k === got ? breath : 'rgba(58,134,255,.15)';
+      roundRect(ctx, bx + k * (seg + gap), y - 5, seg, 10, Math.min(4, seg / 2)); ctx.fill();
+    } else {
+      ctx.fillStyle = breath; roundRect(ctx, bx, y - 5, bwid, 10, 5); ctx.fill();
+      ctx.fillStyle = '#3a86ff'; roundRect(ctx, bx, y - 5, Math.max(10, bwid * (got / need)), 10, 5); ctx.fill();
+    }
+    if (say) { ctx.fillStyle = '#5b7fc0'; ctx.fillText(say, bx + bwid + 7, y + 0.5); }
     if (b.streak > 0) {
       const rx = L.x0 + L.bw + L.hem - 2;
       for (let k = 0; k < GRACE; k++) {
@@ -485,19 +512,29 @@ export function play(g) {
     ctx.drawImage(tiles.yarn, -r, -r, r * 2, r * 2);
     ctx.restore();
   }
-  function drawFlights(ctx, L, now) { // a caught fish swims to the clock
+  function drawFlights(ctx, L, now) { // a caught fish swims to the clock; a new level's seconds fly there too
     const to = { x: L.W - 78, y: 28 };
     flights = flights.filter((f) => {
       const p = (now - f.t0) / f.d;
       if (p >= 1) {
-        sound('ding', { vol: 0.7, rate: 1.06 });
-        floaters.push({ x: L.W - 84, y: 76, t: `+${f.sec} с`, c: '#2a9d8f', a: 1.3 });
+        sound('ding', { vol: 0.7, rate: f.level ? 1.26 : 1.06 });
+        if (f.level) { sound('sparkle', { vol: 0.7 }); haptic('medium'); }
+        floaters.push({ x: L.W - 84, y: 76, t: `+${f.sec} с`, c: f.level ? '#3a86ff' : '#2a9d8f', a: f.level ? 1.7 : 1.3 });
         return false;
       }
       if (p >= 0) {
         const e = p * p * (3 - 2 * p), x = f.from.x + (to.x - f.from.x) * e, y = f.from.y + (to.y - f.from.y) * e - Math.sin(p * Math.PI) * 60;
-        ctx.save(); ctx.font = `${Math.round(L.S * 0.62)}px ${EMOJI_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.translate(x, y); ctx.rotate(Math.atan2(to.y - f.from.y, to.x - f.from.x) * 0.3); ctx.fillStyle = '#000'; ctx.fillText('🐟', 0, 0); ctx.restore();
+        ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.translate(x, y);
+        if (f.level) { // «+20 с» itself flies, shrinking a little on the way
+          const k = 1 - e * 0.35;
+          ctx.scale(k, k); ctx.font = `900 ${Math.round(L.S * 0.5)}px system-ui, sans-serif`; ctx.lineJoin = 'round';
+          ctx.lineWidth = 6; ctx.strokeStyle = '#fff'; ctx.strokeText(`⏱ +${f.sec}`, 0, 0); ctx.fillStyle = '#3a86ff'; ctx.fillText(`⏱ +${f.sec}`, 0, 0);
+          if (parts.length < 300 && Math.random() < 0.6) parts.push({ x, y, vx: rnd(-40, 40), vy: rnd(-40, 20), life: 0, max: 0.45, c: '#8fb8ff', s: rnd(2.5, 4), paw: false, rot: rnd(0, 6) });
+        } else {
+          ctx.font = `${Math.round(L.S * 0.62)}px ${EMOJI_FONT}`;
+          ctx.rotate(Math.atan2(to.y - f.from.y, to.x - f.from.x) * 0.3); ctx.fillStyle = '#000'; ctx.fillText('🐟', 0, 0);
+        }
+        ctx.restore();
       }
       return true;
     });
@@ -536,7 +573,7 @@ export function play(g) {
     art(L);
     ctx.clearRect(0, 0, L.W, L.H);
     floorBand(ctx, L.W, L.H, L.floor);
-    drawBar(ctx, L);
+    drawBar(ctx, L, now);
     drawPlaid(ctx, L);
     drawCells(ctx, L, now);
     drawBeams(ctx, L, now);

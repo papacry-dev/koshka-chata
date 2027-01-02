@@ -1,5 +1,5 @@
 // «Котики на пледе» (🧪 Лаборатория): the plaid of public/lab/blocks-board.js played in node — the figures, lines, the streak,
-// the fish and the clock, boxes, the ball of yarn, levels, a stuck tray, the seed, and bots over whole games (what def.par is
+// the fish and the clock (60 s, +20 a level), boxes, the ball of yarn, levels, a stuck tray, the seed, and bots over whole games (what def.par is
 // chosen from). The lab's own contract (def, sfx files, play) is test/game-lab.test.js.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -172,15 +172,21 @@ test('the ball of yarn: every 4th clear of a streak; its row and column empty wh
   assert.equal(P.stuck(P.boardFrom(chk, { tray: ['o4', 'i2.0', 'i3.1'], yarn: true })), false);
 });
 
-test('levels at 0, 3, 7, 12, 18, 25 lines; a new level drops boxes: never on the fish, never filling a line, never leaving the tray stuck', () => {
+test('levels at 0, 3, 7, 12, 18, 25, 35, 48 lines; a new level drops boxes: never on the fish, never filling a line, never leaving the tray stuck', () => {
   assert.deepEqual([1, 2, 3, 4, 5, 6].map(P.levelLines), [0, 3, 7, 12, 18, 25]);
+  // a level takes one line more than the one before (3, 4, 5, 6, 7), from level 6 on three more (10, 13, 16…):
+  // each +20 s costs more lines, so a fast game still ends
+  assert.deepEqual([7, 8, 9, 10].map(P.levelLines), [35, 48, 64, 83]);
+  const need = (L) => P.levelLines(L + 1) - P.levelLines(L);
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8].map(need), [3, 4, 5, 6, 7, 10, 13, 16]);
+  for (let L = 6; L < 30; L++) assert.equal(need(L + 1) - need(L), 3, `level ${L}`);
   assert.deepEqual([0, 2, 3, 6, 7, 11, 12, 17, 18, 100].map(P.levelOf), [1, 1, 2, 2, 3, 3, 4, 4, 5, P.levelOf(100)]);
   assert.ok(P.levelLines(P.levelOf(100)) <= 100 && P.levelLines(P.levelOf(100) + 1) > 100);
   assert.deepEqual([1, 2, 3, 4, 9].map(P.boxesAt), [0, 1, 2, 3, 3]);
   for (let seed = 1; seed <= 60; seed++) {
     const b = P.boardFrom(rows('1111111.', '2222.222', '..3', E, '4444444.'), { seed, lines: 2, tray: ['dot', 'o4', 'i2.0'], fish: at(6, 6) });
     const ev = P.place(b, 0, 0, 7);
-    assert.deepEqual(ev.level, { from: 1, to: 2 });
+    assert.deepEqual(ev.level, { from: 1, to: 2, sec: P.LEVEL_SEC });
     assert.equal(ev.dropped.length, 1);
     const i = ev.dropped[0].i;
     assert.ok(b.cells[i].box === P.BOX_HITS && i !== at(6, 6), 'a closed box, not on the fish');
@@ -191,6 +197,23 @@ test('levels at 0, 3, 7, 12, 18, 25 lines; a new level drops boxes: never on the
   // at level 4 three drop
   const b = P.boardFrom(rows('1111111.', E, '..3'), { lines: 11, level: 3, tray: ['dot', 'dot', 'dot'] });
   assert.equal(P.place(b, 0, 0, 7).dropped.length, 3);
+});
+
+test('the clock: 60 seconds at the start, every new level +20 of them, on top of the fish', () => {
+  assert.deepEqual([P.START_SEC, P.LEVEL_SEC], [60, 20]);
+  const b = P.boardFrom(rows('1111111.', E, '..3'), { lines: 2, tray: ['dot', 'dot', 'dot'], fish: at(0, 2) });
+  const ev = P.place(b, 0, 0, 7);
+  assert.deepEqual(ev.level, { from: 1, to: 2, sec: P.LEVEL_SEC });
+  assert.deepEqual([ev.seconds, b.seconds], [P.FISH_SEC + P.LEVEL_SEC, P.FISH_SEC + P.LEVEL_SEC], 'the fish and the level both');
+  // a line that brings no new level brings no seconds
+  const same = P.place(P.boardFrom(rows('1111111.', E, '..3'), { lines: 3, level: 2, tray: ['dot'] }), 0, 0, 7);
+  assert.deepEqual([same.level, same.seconds], [null, 0]);
+  // two levels at once (a cross of lines over two thresholds): +20 each
+  const two = P.boardFrom(['1111111.', ...Array(6).fill('.......2'), '...3...2'], { lines: 5, level: 2, tray: ['dot'] });
+  const ev2 = P.place(two, 0, 0, 7);
+  assert.deepEqual([ev2.level, ev2.seconds], [{ from: 2, to: 3, sec: P.LEVEL_SEC }, P.LEVEL_SEC]);
+  const jump = P.place(P.boardFrom(['1111111.', ...Array(6).fill('.......2'), '...3...2'], { lines: 11, level: 3, tray: ['dot'] }), 0, 0, 7);
+  assert.ok(jump.level.to - jump.level.from >= 1 && jump.level.sec === P.LEVEL_SEC * (jump.level.to - jump.level.from));
 });
 
 test('nothing fits: the cat shakes the tray out — the streak ends, the clock pays 5 seconds, small figures that each fit come', () => {
@@ -264,26 +287,34 @@ function greedy(b) {
 }
 const median = (a) => a.slice().sort((x, y) => x - y)[Math.floor(a.length / 2)];
 
-test('whole games: every move legal, nothing left full, 60–120 seconds a game; the par is for a good player, far over a random one', () => {
+test('whole games: every move legal, nothing left full; a good player plays 3–5 minutes, a beginner about one; the par is for a good player', () => {
   const rnd = Array.from({ length: 30 }, (_, i) => game(100 + i, randomPlayer(i + 1), 1.6));
+  const slow = Array.from({ length: 30 }, (_, i) => game(100 + i, randomPlayer(i + 1), 2.5)); // a beginner: slow and anywhere
   const good = Array.from({ length: 30 }, (_, i) => game(200 + i, greedy, 2.2));
-  for (const g of [...rnd, ...good]) assert.ok(g.len >= 40 && g.len <= 125, `a game of ${g.len.toFixed(0)} s`);
-  const glen = median(good.map((g) => g.len));
-  assert.ok(glen >= 70 && glen <= 110, `a good game lasts ${glen} s`);
+  for (const g of [...rnd, ...slow, ...good]) assert.ok(g.len >= 40 && g.len <= 330, `a game of ${g.len.toFixed(0)} s`);
+  const glen = median(good.map((g) => g.len)), blen = median(slow.map((g) => g.len));
+  assert.ok(glen >= 180 && glen <= 300, `a good game lasts ${glen.toFixed(0)} s`);
+  assert.ok(blen >= 55 && blen <= 100, `a beginner's game lasts ${blen.toFixed(0)} s`);
+  assert.ok(median(slow.map((g) => g.b.level)) <= 3, 'a beginner sees a level or two, no more');
+  assert.ok(median(good.map((g) => g.b.level)) >= 6, 'a good player climbs: the levels are where the minutes come from');
   const rs = median(rnd.map((g) => g.b.score)), gs = median(good.map((g) => g.b.score)), top = Math.max(...good.map((g) => g.b.score));
   assert.ok(rs < def.par * 0.5, `random: ${rs}`);
   assert.ok(gs > rs * 1.3 && gs > def.par * 0.35 && gs < def.par, `good: ${gs} against the par ${def.par}`);
   assert.ok(top > def.par * 0.8, `the best good game: ${top}`);
-  assert.ok(good.some((g) => g.b.level >= 4), 'a good player sees level 4');
   assert.ok(good.some((g) => g.b.freed > 0) && good.some((g) => g.b.fishes >= 3), 'kittens out of boxes, fish caught');
   assert.ok(median(rnd.map((g) => g.b.stucks)) >= 1, 'a random player gets stuck now and then');
+  // a fast good player (1.3 s a move) outruns the levels for longer, but the clock still wins within about 7 minutes
+  const fast = Array.from({ length: 10 }, (_, i) => game(300 + i, greedy, 1.3));
+  for (const g of fast) assert.ok(g.len <= 420, `a fast game of ${g.len.toFixed(0)} s`);
 });
 
 test('the lab card: its rules say the numbers of the game; it loads and plays its own sounds, all of them, small files', async () => {
   const entry = LAB_GAMES.find((x) => x.id === 'blocks');
   assert.ok(entry, 'in public/lab.js');
   assert.equal((await entry.load()).def, def);
-  assert.deepEqual(def.rules, [['линия', `+${P.linePoints(1)}`], ['подряд', `до ×${P.MULT_MAX}`], ['🐟', `+${P.FISH_SEC} с`]]);
+  assert.deepEqual(def.rules, [['линия', `+${P.linePoints(1)}`], ['новый уровень', `+${P.LEVEL_SEC} с`], ['🐟', `+${P.FISH_SEC} с`]]);
+  assert.match(def.desc, new RegExp(`${P.START_SEC} с`), 'the start of the clock');
+  assert.match(def.desc, new RegExp(`уровень.*\\+${P.LEVEL_SEC} с`, 'i'));
   assert.ok(def.name && def.emoji && def.desc && def.how && def.par > 0);
   const src = readFileSync(new URL('../public/lab/blocks.js', import.meta.url), 'utf8');
   const played = new Set([...src.matchAll(/\bsound\('([\w-]+)'|\bcombo\([^'\n]*?, '([\w-]+)'/g)].map((m) => m[1] || m[2]));
