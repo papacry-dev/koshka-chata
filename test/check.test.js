@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { checkSyntax, checkForms, checkData, checkSecrets } from '../scripts/check.js';
+import { checkSyntax, checkForms, checkData, checkSecrets, checkNews } from '../scripts/check.js';
 import * as shared from '../public/shared.js';
 
 const root = new URL('..', import.meta.url);
@@ -68,4 +68,19 @@ test('secrets: tracked .env and tokens fail, the example file and untracked file
   has(errors, /^a\.js:1:/);
   has(errors, /^b\.sh:1:/);
   assert.equal(errors.length, 3);
+});
+
+test('news: a good list passes; repeated ids, bad days, empty words, missing or too many photos fail', () => {
+  const exists = (p) => p === 'public/news/a.jpg';
+  const ok = { id: 'n1', day: '2027-01-02', text: 'новое', photos: ['public/news/a.jpg'] };
+  assert.deepEqual(checkNews([ok, { id: 'n2', day: '2027-01-03', text: 'ещё' }], exists), []);
+  has(checkNews({}, exists), /must be a list/);
+  has(checkNews([ok, { ...ok }], exists), /n1: id repeats/);
+  has(checkNews([{ ...ok, day: '2027-02-30' }], exists), /real YYYY-MM-DD/);
+  has(checkNews([{ ...ok, day: '2.01' }], exists), /real YYYY-MM-DD/);
+  has(checkNews([{ ...ok, text: '  ' }], exists), /text is empty/);
+  has(checkNews([{ ...ok, id: 'a b' }], exists), /id must be/);
+  has(checkNews([{ ...ok, photos: ['public/news/b.jpg'] }], exists), /b\.jpg: no such file/);
+  has(checkNews([{ ...ok, photos: ['shots/a.png'] }], () => true), /must be public\/news/);
+  has(checkNews([{ ...ok, photos: ['public/news/a.jpg', 'public/news/a.jpg', 'public/news/a.jpg'] }], exists), /at most 2/);
 });

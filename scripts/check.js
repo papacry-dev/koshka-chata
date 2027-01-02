@@ -227,18 +227,44 @@ export function checkSecrets(root, files = git(root)) {
   return errors;
 }
 
+/** src/news.json, the lines for the players' news channel (src/news.js): ids unique, real days, words, ≤2 photos that exist. */
+export function checkNews(entries, fileExists) {
+  const errors = [];
+  if (!Array.isArray(entries)) return ['news.json: must be a list'];
+  const seen = new Set();
+  entries.forEach((n, i) => {
+    const at = `news.json[${i}]${n?.id ? ` ${n.id}` : ''}`;
+    const need = (ok, msg) => { if (!ok) errors.push(`${at}: ${msg}`); };
+    need(typeof n?.id === 'string' && /^[\w-]+$/.test(n.id), 'id must be letters, digits, - or _');
+    need(!seen.has(n?.id), 'id repeats');
+    seen.add(n?.id);
+    const d = /^\d{4}-\d{2}-\d{2}$/.test(n?.day ?? '') && new Date(`${n.day}T00:00:00Z`);
+    need(d && !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === n.day, 'day must be a real YYYY-MM-DD');
+    need(typeof n?.text === 'string' && n.text.trim().length > 0, 'text is empty');
+    const photos = n?.photos ?? [];
+    need(Array.isArray(photos) && photos.length <= 2, 'photos: a list of at most 2');
+    for (const p of Array.isArray(photos) ? photos : []) {
+      need(typeof p === 'string' && /^public\/news\/[\w.-]+\.jpe?g$/.test(p), `photo ${p}: must be public/news/*.jpg`);
+      if (typeof p === 'string') need(fileExists(p), `photo ${p}: no such file`);
+    }
+  });
+  return errors;
+}
+
 async function main() {
   const files = git(ROOT, '--cached', '--others', '--exclude-standard').filter((f) => fs.existsSync(path.join(ROOT, f)));
   const js = files.filter((f) => /\.m?js$/.test(f));
   const read = (list) => Object.fromEntries(list.map((f) => [f, fs.readFileSync(path.join(ROOT, f), 'utf8')]));
   const game = js.filter((f) => /^(src|public)\/|^server\.js$/.test(f));
-  const results = { syntax: checkSyntax(js.map((f) => path.join(ROOT, f))), secrets: checkSecrets(ROOT), forms: [], data: [], wardrobe: [] };
+  const results = { syntax: checkSyntax(js.map((f) => path.join(ROOT, f))), secrets: checkSecrets(ROOT), forms: [], data: [], wardrobe: [], news: [] };
   let notes = [];
   if (!results.syntax.length) {
     results.forms = checkForms(read(game));
     results.data = checkData(await import(pathToFileURL(path.join(ROOT, 'public/shared.js'))), read(game));
     const items = JSON.parse(fs.readFileSync(path.join(ROOT, 'src/wardrobe-v3-items.json'), 'utf8'));
     const toySvg = (id) => { try { return fs.readFileSync(path.join(ROOT, 'public/wardrobe-v2/svg/toys', `${id}.svg`), 'utf8'); } catch { return null; } };
+    try { results.news = checkNews(JSON.parse(fs.readFileSync(path.join(ROOT, 'src/news.json'), 'utf8')), (p) => fs.existsSync(path.join(ROOT, p))); }
+    catch (e) { results.news = [`src/news.json: ${e.message}`]; }
     ({ errors: results.wardrobe, notes } = checkWardrobe(items, await import(pathToFileURL(path.join(ROOT, 'public/wardrobe-v2/render.js'))), toySvg));
   }
   let failed = 0;

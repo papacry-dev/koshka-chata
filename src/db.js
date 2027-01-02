@@ -297,6 +297,8 @@ export function openDb(file = config.dbPath) {
       source TEXT NOT NULL,                  -- cmd | app | weekly
       created_at INTEGER NOT NULL
     );
+    -- src/news.json entries already posted into the news channel (src/news.js)
+    CREATE TABLE IF NOT EXISTS news_posted (id TEXT PRIMARY KEY, at INTEGER NOT NULL);
   `);
   // lightweight migrations for databases created by older versions
   const addColumn = (table, col, def) => {

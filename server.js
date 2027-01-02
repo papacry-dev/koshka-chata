@@ -15,6 +15,7 @@ import { statsRoute, statsToken, forgetStats } from './src/stats.js';
 import { createClientErrors, CLIENT_ERROR_LIMIT } from './src/client-error.js';
 import { askFeedback } from './src/feedback.js';
 import { sendLetters } from './src/broadcast.js';
+import { postNews } from './src/news.js';
 import { addWish, sortWishes, tellAdmins, wishMedia, sendWishMedia } from './src/wishes.js';
 import { purrStats } from './src/clicker.js';
 import { avatar } from './src/avatar.js';
@@ -70,6 +71,8 @@ if (config.botToken) {
   }, 60e3).unref();
 }
 
+// the day's news into the players' channel at 20:00 game time (src/news.json); channel posts are never cleaned up
+if (config.botToken && config.devChannel) setInterval(() => postNews(game).catch((err) => log.error('news_post', { err })), 5 * 60e3).unref();
 if (config.botToken) setInterval(() => tellAdmins(game).catch((err) => log.error('wishes_tell', { err })), 10 * 60e3).unref();
 
 const PUBLIC = path.resolve('public');
