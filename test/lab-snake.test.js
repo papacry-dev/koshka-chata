@@ -1,6 +1,7 @@
 // «Кошачий паровозик» (🧪 Лаборатория, public/lab/snake.js): the rules played in node. The rooms are well built, she walks and
-// turns as a snake does, kittens join behind her, three of a fur run home, a bump scatters them, the boxes, the dog, the roof's
-// edges, the door and the way out, the clock, and whole games by bots of three skills (what def.par is chosen from).
+// turns as a snake does, kittens join behind her, three of a fur run home, a bump scatters them, every edge of a room leads in
+// at the other one, the boxes, the dog, the roof's pigeon, the door and the way out, the clock, and whole games by bots of three
+// skills (what def.par is chosen from).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as snake from '../public/lab/snake.js';
@@ -8,7 +9,7 @@ import { botGame } from './lab-snake-bot.js';
 
 const {
   COLS, ROWS, DOOR_C, DURATION, PTS, ROOMS, DIZZY, ROOM_PAUSE, EXIT_SPEED, def, sfx,
-  newGame, turn, step, advance, lookAhead, gathered, triplePoints, speed, timeLeft, body,
+  newGame, turn, step, advance, lookAhead, gathered, triplePoints, speed, timeLeft, body, dist, openSides,
 } = snake;
 const GINGER = 0, GREY = 1, WHITE = 3;
 
@@ -55,11 +56,15 @@ test('the rooms: things on the board and apart, every free cell reachable from t
       for (const [dx, dy] of Object.values(snake.DIRS)) assert.ok(free(c + dx, r + dy), `${R.id}: out of the box (${c},${r}) every way`);
     }
     if (R.dog) for (let c = 0; c < COLS; c++) assert.ok(free(c, R.dog.r), `${R.id}: the dog's row is clear`);
-    // all of the floor is one piece
+    if (R.bird) {
+      assert.ok(R.bird.c !== DOOR_C && R.bird.c !== R.start[0], `${R.id}: the pigeon's column is not the door's nor the start's`);
+      for (let r = 0; r < ROWS; r++) assert.ok(free(R.bird.c, r), `${R.id}: the pigeon's column is clear`);
+    }
+    assert.equal(R.wrap, undefined, 'every room wraps now: the roof is not special in it');
+    // all of the floor is one piece (over the edges too: every edge leads in at the other one)
     const seen = new Set([`${R.start[0]},${R.start[1]}`]), list = [R.start];
     for (let q = 0; q < list.length; q++) for (const [dx, dy] of Object.values(snake.DIRS)) {
-      let c = list[q][0] + dx; const r = list[q][1] + dy;
-      if (R.wrap) c = (c + COLS) % COLS;
+      const c = (list[q][0] + dx + COLS) % COLS, r = (list[q][1] + dy + ROWS) % ROWS;
       if (free(c, r) && !seen.has(`${c},${r}`)) { seen.add(`${c},${r}`); list.push([c, r]); }
     }
     assert.equal(seen.size, COLS * ROWS - taken.size, `${R.id}: every free cell can be reached`);
@@ -154,17 +159,20 @@ test('a kitten of the fur behind her is always waiting on the floor', () => {
   }
 });
 
-test('a bump: into a wall, a thing, her own train or the dog — she stays stunned, the kittens scatter over the floor to gather again', () => {
+test('a bump: into a thing, her own train, the dog or the pigeon — she stays stunned, the kittens scatter over the floor to gather again', () => {
+  // the rule changed on purpose (the owner, 2.01: «чтобы кот мог за границы уходить»): the room's walls are no bump any more,
+  // its things are; what the wall checked here (stunned, a swipe that waits, a way refused) is checked on the table
   const wall = fresh();
-  start(wall, 'down'); step(wall);
+  wall.head = { c: 5, r: 8 }; wall.trail = [{ c: 5, r: 8 }];
+  start(wall, 'up');
   const ev = step(wall);
-  assert.equal(ev[0].type, 'bump'); assert.equal(ev[0].kind, 'wall');
-  assert.deepEqual(at(wall), [5, 14], 'she stays where she was');
+  assert.equal(ev[0].type, 'bump'); assert.equal(ev[0].kind, 'thing');
+  assert.deepEqual(at(wall), [5, 7], 'she stays where she was');
   assert.ok(wall.waiting && wall.dizzy === DIZZY);
-  assert.equal(turn(wall, 'down'), true, 'a swipe while stunned waits…');
+  assert.equal(turn(wall, 'up'), true, 'a swipe while stunned waits…');
   run(wall, (s) => s.dizzy === 0, DIZZY + 0.1);
-  assert.ok(wall.waiting, '…and is dropped when it leads into the wall again');
-  assert.equal(turn(wall, 'down'), false, 'standing, a way into the wall is refused');
+  assert.ok(wall.waiting, '…and is dropped when it leads into the table again');
+  assert.equal(turn(wall, 'up'), false, 'standing, a way into a thing is refused');
   assert.equal(turn(wall, 'left'), true);
   assert.equal(wall.dir, 'left');
 
@@ -207,6 +215,20 @@ test('a bump: into a wall, a thing, her own train or the dog — she stays stunn
   assert.ok(dog.waiting);
   dog.dizzy = 0;
   assert.equal(turn(dog, 'up'), false, 'standing, not into the dog');
+
+  // the roof's pigeon
+  const bird = fresh(3), bc = ROOMS[3].bird.c;
+  bird.head = { c: bc - 1, r: 12 }; bird.trail = [{ c: bc - 1, r: 12 }];
+  bird.bird.r = 12;
+  assert.equal(lookAhead(bird, 'right').kind, 'bird');
+  assert.equal(turn(bird, 'right'), false, 'standing, not into the pigeon');
+  bird.bird.r = 11;
+  put(bird, bc - 1, 11, GREY);
+  start(bird, 'up');
+  bird.bird.r = 11; bird.bird.c = bc;
+  turn(bird, 'right');
+  const pb = step(bird)[0];
+  assert.deepEqual([pb.type, pb.kind, pb.lost.length], ['bump', 'bird', 1]);
 });
 
 test('the tail steps on as she does: she may walk into its cell', () => {
@@ -221,7 +243,7 @@ test('the tail steps on as she does: she may walk into its cell', () => {
   assert.deepEqual(at(s), [2, 13]);
 });
 
-test('the boxes: into one, out of the other the same way, the train after her; the roof: over one edge, in at the other', () => {
+test('the boxes: into one, out of the other the same way, the train after her', () => {
   const s = fresh(1);
   s.head = { c: 2, r: 4 }; s.trail = [{ c: 2, r: 4 }];
   put(s, 2, 3, GINGER);
@@ -233,14 +255,55 @@ test('the boxes: into one, out of the other the same way, the train after her; t
   assert.deepEqual(at(s), [8, 11], 'on the same way');
   assert.deepEqual(body(s).map((x) => [x.c, x.r]), [[8, 11], [8, 12]], 'her kitten in the box after her');
   assert.equal(lookAhead(s, 'left', { c: 1, r: 2 }).kind, 'go');
+});
 
+// The owner, 2.01: «если уходит за границу влево, то появляется с правой стороны». Every room, all four edges.
+test('every edge of every room leads in at the other one: she, her train after her, the steps between cells count so', () => {
+  ROOMS.forEach((R, ix) => {
+    const s = fresh(ix);
+    const over = (from, d) => { const t = lookAhead(s, d, from); return [t.kind, t.c, t.r, t.edge]; };
+    assert.deepEqual(over({ c: 0, r: 13 }, 'left'), ['go', COLS - 1, 13, true], `${R.id}: over the left edge, in at the right`);
+    assert.deepEqual(over({ c: COLS - 1, r: 13 }, 'right'), ['go', 0, 13, true], `${R.id}: and back`);
+    assert.deepEqual(over({ c: 0, r: 0 }, 'up'), ['go', 0, ROWS - 1, true], `${R.id}: over the top, in at the bottom`);
+    assert.deepEqual(over({ c: 0, r: ROWS - 1 }, 'down'), ['go', 0, 0, true], `${R.id}: and back`);
+    assert.equal(lookAhead(s, 'left', { c: 3, r: 13 }).edge, false, 'a step on the floor is not over an edge');
+    assert.equal(dist(s, { c: 0, r: 0 }, { c: COLS - 1, r: ROWS - 1 }), 2, `${R.id}: corner to corner is two steps`);
+    assert.equal(dist(s, { c: 1, r: 1 }, { c: 4, r: 5 }), 7);
+  });
+  // she and her kitten over the bottom edge (the door shut: its cell leads over the edge like any other), the train after her
+  const s = fresh(0);
+  s.head = { c: DOOR_C, r: ROWS - 2 }; s.trail = [{ c: DOOR_C, r: ROWS - 2 }];
+  put(s, DOOR_C, ROWS - 1, GINGER);
+  start(s, 'down');
+  const ev = step(s);
+  assert.deepEqual(at(s), [DOOR_C, 0], 'the shut door\'s cell: over the edge');
+  const w = ev.find((e) => e.type === 'edge');
+  assert.ok(w && w.first, 'the first time over an edge: the game says so');
+  assert.deepEqual(body(s).map((x) => [x.c, x.r]), [[DOOR_C, 0], [DOOR_C, ROWS - 1]], 'her kitten on the other side');
+  step(s);
+  assert.deepEqual(body(s).map((x) => [x.c, x.r]), [[DOOR_C, 1], [DOOR_C, 0]], 'and after her over the edge');
+  turn(s, 'left'); step(s); step(s); turn(s, 'up'); step(s);
+  const again = step(s).find((e) => e.type === 'edge');
+  assert.ok(again && !again.first, 'the next time: only once a game');
+  assert.equal(s.stats.edges, 2);
+  // the door open: out there, as before
+  s.doorOpen = true;
+  assert.equal(lookAhead(s, 'down', { c: DOOR_C, r: ROWS - 1 }).kind, 'door');
+  assert.equal(lookAhead(s, 'down', { c: DOOR_C + 1, r: ROWS - 1 }).kind, 'go', 'beside the door: over the edge');
+});
+
+test('a kitten\'s spot: an edge is no wall, its sides over the edge are free', () => {
+  const s = fresh(0);
+  assert.equal(openSides(s, 0, 0), 4, 'a corner: four ways');
+  assert.equal(openSides(s, COLS - 1, 7), 4);
+  assert.equal(openSides(s, 9, 1), 3, 'under the stove: three');
+  // a corner with a thing over the edge on both sides counts it as a thing
   const roof = fresh(3);
-  roof.head = { c: 1, r: 12 }; roof.trail = [{ c: 1, r: 12 }];
-  start(roof, 'left'); step(roof);
-  assert.deepEqual(at(roof), [10, 12], 'over the left edge: the right one');
-  step(roof);
-  assert.deepEqual(at(roof), [9, 12]);
-  assert.equal(lookAhead(fresh(0), 'left', { c: 0, r: 3 }).kind, 'wall', 'a room has walls');
+  assert.equal(openSides(roof, 0, 9), 3, 'beside the chimney');
+  // kittens do come to the edges
+  let edges = 0;
+  for (let seed = 1; seed <= 30; seed++) for (const k of newGame(seed).kittens) if (k.c === 0 || k.r === 0 || k.c === COLS - 1 || k.r === ROWS - 1) edges++;
+  assert.ok(edges > 0, 'kittens on the edge cells too');
 });
 
 test('the dog walks its row and turns back at whatever is in its way', () => {
@@ -253,6 +316,26 @@ test('the dog walks its row and turns back at whatever is in its way', () => {
   assert.equal(s.dog.c, 4);
   run(s, () => false, 1 / 2.2 + 0.01);
   assert.deepEqual([s.dog.c, s.dog.d], [3, -1], 'back the other way');
+  s.kittens = [];
+  run(s, () => s.dog.c === 0, 5);
+  run(s, () => false, 1 / 2.2 + 0.01);
+  assert.deepEqual([s.dog.c, s.dog.d], [COLS - 1, -1], 'over the edge, as she goes, and on');
+});
+
+test('the roof: a pigeon walks its column, over the top and the bottom edge, and turns back at what is in its way', () => {
+  const s = fresh(3), B = ROOMS[3].bird;
+  assert.ok(s.bird && !fresh(0).bird && !fresh(2).bird, 'only on the roof');
+  assert.equal(s.bird.c, B.c);
+  const r0 = s.bird.r, d0 = s.bird.d;
+  run(s, () => false, 1 / B.speed + 0.01);
+  assert.equal(s.bird.r, (r0 + d0 + ROWS) % ROWS);
+  s.bird.r = 0; s.bird.d = -1; s.bird.t = 0;
+  run(s, () => false, 1 / B.speed + 0.01);
+  assert.deepEqual([s.bird.r, s.bird.d], [ROWS - 1, -1], 'over the top, in at the bottom');
+  put(s, B.c, ROWS - 2, GREY);
+  run(s, () => false, 1 / B.speed + 0.01);
+  assert.deepEqual([s.bird.r, s.bird.d], [0, 1], 'a kitten in its way: back (over the edge again)');
+  for (let seed = 1; seed <= 20; seed++) assert.ok(newGame(seed, { room: 3 }).kittens.every((k) => k.c !== B.c), 'no kitten waits in its column');
 });
 
 test('the door: enough kittens gathered, it opens; out she goes, a kitten out is points, the room × its number, and on', () => {
@@ -336,7 +419,7 @@ test('the same seed, the same game', () => {
 // under three. A good hand gets the bigger fanfare once the garden is reached.
 const plain = (rooms) => ROOMS.slice(0, rooms).reduce((a, R, i) => a + R.goal * (PTS.kitten + PTS.out) + PTS.room * (i + 1), 0);
 test('par: past the kitchen and the living room, short of the garden done', () => {
-  assert.deepEqual([plain(1), plain(2), plain(3), plain(4)], [220, 580, 1080, 1720]);
+  assert.deepEqual([plain(1), plain(2), plain(3), plain(4)], [240, 660, 1240, 2000]);
   assert.ok(def.par > plain(2) && def.par < plain(3), `${def.par}`);
 });
 

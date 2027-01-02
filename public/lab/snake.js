@@ -1,9 +1,11 @@
 // «Кошачий паровозик», a game of «🧪 Лаборатория» (public/lab.js): the classic snake, of a cat and her kittens. The player's
-// cat walks a room cell by cell; a kitten she steps on joins the train right behind her and follows her steps. A bump into a
-// wall, a thing, the dog or her own train scatters the kittens over the floor. Three of one fur in a row behind her run home
-// to the basket. Enough kittens gathered (at home and in the train), the door opens: the train walks out, a kitten is points,
-// and on to the next room. Four rooms, each with one thing more: the kitchen (the classic), the living room (two boxes: into
-// one, out of the other), the garden (a dog walks its row), the roof (over the left edge is the roof next door). 90 seconds.
+// cat walks a room cell by cell; a kitten she steps on joins the train right behind her and follows her steps. A room has no
+// walls: over an edge she comes in at the other one (left and right, top and bottom), the train after her. A bump into a thing,
+// the dog, the pigeon or her own train scatters the kittens over the floor. Three of one fur in a row behind her run home to
+// the basket. Enough kittens gathered (at home and in the train), the door in the bottom edge opens: the train walks out, a
+// kitten is points, and on to the next room (shut, the door's cell is an edge like any other). Four rooms, each with one thing
+// more: the kitchen (the classic), the living room (two boxes: into one, out of the other), the garden (a dog walks its row),
+// the roof (a pigeon walks its column, over the edges too). 90 seconds.
 // The rules are pure functions of a state (node plays them: test/lab-snake.test.js); play(g) draws them on the shell's canvas.
 
 import { catHeadSVG } from '../pet.js';
@@ -11,13 +13,13 @@ import { catHeadSVG } from '../pet.js';
 export const def = {
   name: 'Кошачий паровозик',
   emoji: '🚂',
-  desc: 'Змейка из котят: веди их к двери, не врезаясь. Трое одного окраса подряд бегут домой. 4 комнаты.',
+  desc: 'Змейка из котят без стен: за край — и с другой стороны. Веди котят к двери, не врезаясь в вещи и в свой хвост. Трое одного окраса подряд бегут домой. 4 комнаты.',
   rules: [['🐱\uFE0F', '+10'], ['трое одного окраса', '+30'], ['🐟', '+25']],
-  how: 'Свайпай в любую сторону или тапай, куда свернуть',
-  par: 700,
+  how: 'Свайпай в любую сторону или тапай, куда свернуть. За край можно: выйдешь с другой стороны',
+  par: 800,
 };
 /** Its sounds, public/sfx/ (the shell's own load anyway: count, go, tick, whistle, fanfare, sparkle, chord, wow). */
-export const sfx = ['mew', 'harp', 'chime', 'toot', 'blub', 'splash', 'bom', 'hiss', 'woof', 'rustle', 'whoosh', 'ding', 'powerup', 'flip'];
+export const sfx = ['mew', 'harp', 'chime', 'toot', 'blub', 'splash', 'bom', 'hiss', 'woof', 'rustle', 'whoosh', 'ding', 'powerup', 'flip', 'swoosh', 'flap'];
 
 // ---------------------------------------------------------------- the rules
 export const COLS = 11, ROWS = 15, DOOR_C = 5, DURATION = 90;
@@ -37,18 +39,18 @@ const TRAIL_EXTRA = 6; // cells of her path kept behind the train: the pictures 
 
 // Furs are M3_FURS' (public/games.js): 0 ginger, 1 grey, 2 black, 3 white, 4 siamese. A thing is [kind, col, row, w, h].
 export const ROOMS = [
-  { id: 'kitchen', name: 'Кухня', emoji: '🍳', furs: [0, 1, 3], goal: 6, speed: 5, kittens: 3, start: [5, 12],
+  { id: 'kitchen', name: 'Кухня', emoji: '🍳', furs: [0, 1, 3], goal: 7, speed: 5, kittens: 3, start: [5, 12],
     things: [['table', 4, 5, 3, 2], ['stove', 8, 0, 2, 1], ['bucket', 1, 10]],
     note: 'Трое одного окраса подряд бегут домой' },
-  { id: 'living', name: 'Гостиная', emoji: '🛋️', furs: [0, 1, 2, 3], goal: 8, speed: 5.6, kittens: 3, start: [5, 12],
+  { id: 'living', name: 'Гостиная', emoji: '🛋️', furs: [0, 1, 2, 3], goal: 11, speed: 5.6, kittens: 3, start: [5, 12],
     things: [['sofa', 4, 2, 4, 1], ['plant', 1, 6], ['coffee', 5, 7, 2, 1], ['chair', 9, 8], ['tv', 2, 11, 2, 1]],
     boxes: [[2, 2], [8, 12]], note: '📦 В одну коробку — из другой' },
-  { id: 'garden', name: 'Сад', emoji: '🌳', furs: [0, 1, 2, 4], goal: 10, speed: 6.2, kittens: 4, start: [5, 12],
+  { id: 'garden', name: 'Сад', emoji: '🌳', furs: [0, 1, 2, 4], goal: 14, speed: 6.2, kittens: 4, start: [5, 12],
     things: [['bush', 2, 2], ['bush', 8, 2], ['flowers', 4, 4, 3, 1], ['flowers', 4, 10, 3, 1], ['bush', 2, 12], ['bush', 8, 12]],
     dog: { r: 7, speed: 2.2 }, note: '🐶 Пёс гуляет — не наткнись' },
-  { id: 'roof', name: 'Крыша', emoji: '🏠', furs: [0, 1, 2, 3, 4], goal: 12, speed: 6.8, kittens: 4, start: [5, 12],
+  { id: 'roof', name: 'Крыша', emoji: '🏠', furs: [0, 1, 2, 3, 4], goal: 18, speed: 6.8, kittens: 4, start: [5, 12],
     things: [['chimney', 3, 2, 1, 2], ['chimney', 7, 2, 1, 2], ['antenna', 5, 6], ['chimney', 1, 9], ['chimney', 9, 9]],
-    wrap: true, note: '⇆ За краем соседняя крыша' },
+    bird: { c: 8, speed: 2.6 }, note: '🕊️ Голубь гуляет по крыше — не спугни' },
 ];
 
 const key = (c, r) => (r + 8) * 64 + (c + 8);
@@ -66,7 +68,7 @@ const pick = (s, list) => list[Math.floor(random(s) * list.length)];
 /** A new game in the kitchen (o.room: in another room, for the tests): the cat waits for the first swipe. */
 export function newGame(seed = Math.floor(Math.random() * 2 ** 32), o = {}) {
   const s = { rs: seed >>> 0, ids: 0, score: 0, time: 0, phase: 'play', streak: 0, chain: 0, basket: 0, win: false,
-    stats: { kittens: 0, triples: 0, bumps: 0, fish: 0, out: 0, rooms: 0, boxes: 0, times: [] } };
+    stats: { kittens: 0, triples: 0, bumps: 0, fish: 0, out: 0, rooms: 0, boxes: 0, edges: 0, times: [] } };
   enterRoom(s, clamp(Math.floor(o.room || 0), 0, ROOMS.length - 1));
   return s;
 }
@@ -77,6 +79,7 @@ function enterRoom(s, ix) {
     roomIx: ix, room: R, phase: 'play', head: { c: R.start[0], r: R.start[1] }, dir: 'up', queue: [], wish: null, train: [],
     kittens: [], fish: null, fishIn: 6 + random(s) * 3, home: 0, doorOpen: false, waiting: true, dizzy: 0, stepAcc: 0, out: 0,
     dog: R.dog ? { c: 0, r: R.dog.r, d: 1, t: 0, from: 0 } : null,
+    bird: R.bird ? { c: R.bird.c, r: 0, d: 1, t: 0, from: 0 } : null,
   });
   s.trail = [{ ...s.head }];
   s.blocked = new Set();
@@ -92,30 +95,34 @@ export const speed = (s) => s.room.speed + SPEED_UP * Math.min(s.train.length, 1
 export const timeLeft = (s) => Math.max(0, DURATION - s.time);
 /** Kittens gathered in this room: at home and in the train. */
 export const gathered = (s) => s.home + s.train.length;
-/** Steps between two cells (over the edge on the roof). */
+/** Steps between two cells (the shorter way: over an edge maybe). */
 export function dist(s, a, b) {
-  const dc = Math.abs(a.c - b.c);
-  return (s.room.wrap ? Math.min(dc, COLS - dc) : dc) + Math.abs(a.r - b.r);
+  const dc = Math.abs(a.c - b.c), dr = Math.abs(a.r - b.r);
+  return Math.min(dc, COLS - dc) + Math.min(dr, ROWS - dr);
 }
+/** The walkers: the garden's dog along its row, the roof's pigeon along its column. */
+const walkerAt = (s, c, r) => (s.dog && s.dog.c === c && s.dog.r === r ? 'dog' : s.bird && s.bird.c === c && s.bird.r === r ? 'bird' : null);
 
 /**
- * Where a step from `from` (the head) toward d leads: { c, r, kind, via }. kind: 'go' (a free cell, a kitten or the fish maybe
- * on it), 'door' (open), 'wall', 'thing', 'dog' or 'self'. Into a box she comes out of the other one: via is the box she went
- * into, { c, r } the one she is in. The tail's cell is free: it steps on as she does (a kitten is never on it).
+ * Where a step from `from` (the head) toward d leads: { c, r, kind, via, edge }. kind: 'go' (a free cell, a kitten or the fish
+ * maybe on it), 'door' (open), 'thing', 'dog', 'bird' or 'self'. There are no walls: over an edge she comes in at the other one
+ * (edge: true); the shut door's cell is an edge like any other. Into a box she comes out of the other one: via is the box she
+ * went into, { c, r } the one she is in. The tail's cell is free: it steps on as she does (a kitten is never on it).
  */
 export function lookAhead(s, d, from = s.head) {
   const [dx, dy] = DIRS[d];
   let c = from.c + dx, r = from.r + dy;
-  if (s.room.wrap) c = (c + COLS) % COLS;
-  if (c === DOOR_C && r === ROWS && s.doorOpen) return { c, r, kind: 'door', via: null };
-  if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return { c, r, kind: 'wall', via: null };
-  if (s.blocked.has(key(c, r))) return { c, r, kind: 'thing', via: null };
+  if (c === DOOR_C && r === ROWS && s.doorOpen) return { c, r, kind: 'door', via: null, edge: false };
+  const edge = c < 0 || c >= COLS || r < 0 || r >= ROWS;
+  c = (c + COLS) % COLS; r = (r + ROWS) % ROWS;
+  if (s.blocked.has(key(c, r))) return { c, r, kind: 'thing', via: null, edge };
   let via = null;
   const b = boxAt(s, c, r);
   if (b >= 0) { via = { c, r }; ({ c, r } = s.boxes[1 - b]); }
-  if (s.dog && s.dog.c === c && s.dog.r === r) return { c, r, kind: 'dog', via };
-  for (let i = 1; i < s.train.length; i++) if (s.trail[i].c === c && s.trail[i].r === r) return { c, r, kind: 'self', via };
-  return { c, r, kind: 'go', via };
+  const w = walkerAt(s, c, r);
+  if (w) return { c, r, kind: w, via, edge };
+  for (let i = 1; i < s.train.length; i++) if (s.trail[i].c === c && s.trail[i].r === r) return { c, r, kind: 'self', via, edge };
+  return { c, r, kind: 'go', via, edge };
 }
 
 /**
@@ -158,7 +165,8 @@ export function advance(s, dt) {
     s.dizzy = Math.max(0, s.dizzy - dt);
     if (s.dizzy === 0 && s.wish) { const w = s.wish; s.wish = null; turn(s, w); }
   }
-  dogTick(s, dt, ev);
+  if (s.dog) walkTick(s, s.dog, 'c', s.room.dog.speed, dt, ev, 'dog');
+  if (s.bird) walkTick(s, s.bird, 'r', s.room.bird.speed, dt, ev, 'bird');
   fishTick(s, dt, ev);
   if (!s.waiting) {
     s.stepAcc += dt * speed(s);
@@ -185,6 +193,7 @@ export function step(s) {
   const ki = s.kittens.findIndex((k) => k.c === t.c && k.r === t.r);
   ev.push({ type: 'step', ate: ki >= 0 });
   if (t.via) { s.stats.boxes++; ev.push({ type: 'box', from: t.via, to: { c: t.c, r: t.r } }); }
+  if (t.edge) { s.stats.edges++; ev.push({ type: 'edge', first: s.stats.edges === 1 }); }
   if (ki >= 0) eat(s, ev, s.kittens.splice(ki, 1)[0]);
   if (s.fish && s.fish.c === t.c && s.fish.r === t.r) {
     s.score += PTS.fish; s.stats.fish++;
@@ -258,24 +267,23 @@ function exitStep(s, ev) {
   ev.push({ type: 'win', pts: bonus });
 }
 
-function dogTick(s, dt, ev) {
-  const dog = s.dog;
-  if (!dog) return;
-  const every = 1 / s.room.dog.speed;
-  dog.t += dt;
-  while (dog.t >= every) {
-    dog.t -= every;
-    dog.from = dog.c;
-    for (const d of [dog.d, -dog.d]) { // on along its row; something in the way, back
-      const c = dog.c + d;
-      if (c < 0 || c >= COLS || !dogFree(s, c, dog.r)) continue;
-      dog.d = d; dog.c = c;
+/** A walker's beat: on along its line (`along`: 'c' a row, 'r' a column), over the edge as she goes; something in the way, back. */
+function walkTick(s, w, along, pace, dt, ev, type) {
+  const every = 1 / pace, n = along === 'c' ? COLS : ROWS;
+  w.t += dt;
+  while (w.t >= every) {
+    w.t -= every;
+    w.from = w[along];
+    for (const d of [w.d, -w.d]) {
+      const v = (w[along] + d + n) % n, c = along === 'c' ? v : w.c, r = along === 'r' ? v : w.r;
+      if (!walkFree(s, c, r)) continue;
+      w.d = d; w[along] = v;
       break;
     }
-    ev.push({ type: 'dog' });
+    ev.push({ type });
   }
 }
-const dogFree = (s, c, r) => !s.blocked.has(key(c, r)) && !body(s).some((x) => x.c === c && x.r === r)
+const walkFree = (s, c, r) => !s.blocked.has(key(c, r)) && !body(s).some((x) => x.c === c && x.r === r)
   && !s.kittens.some((x) => x.c === c && x.r === r) && !(s.fish && s.fish.c === c && s.fish.r === r);
 
 function fishTick(s, dt, ev) {
@@ -292,23 +300,19 @@ function fishTick(s, dt, ev) {
   ev.push({ type: 'fish', at: cell });
 }
 
-/** Free sides of a cell: not a wall, not a thing (a spot with one way in is no place for a kitten). */
-function openSides(s, c, r) {
+/** Free sides of a cell: not a thing (an edge leads on, over it: a spot with one way in is no place for a kitten). */
+export function openSides(s, c, r) {
   let n = 0;
-  for (const [dx, dy] of Object.values(DIRS)) {
-    let x = c + dx;
-    const y = r + dy;
-    if (s.room.wrap) x = (x + COLS) % COLS;
-    if (x >= 0 && x < COLS && y >= 0 && y < ROWS && !s.blocked.has(key(x, y))) n++;
-  }
+  for (const [dx, dy] of Object.values(DIRS)) if (!s.blocked.has(key((c + dx + COLS) % COLS, (r + dy + ROWS) % ROWS))) n++;
   return n;
 }
-/** A cell a kitten or the fish may appear on: on the floor, free, off the dog's row, not the door's doorstep. */
+/** A cell a kitten or the fish may appear on: on the floor, free, off the dog's row and the pigeon's column, not the door's doorstep. */
 function freeCell(s, c, r, taken) {
   if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return false;
   const k = key(c, r);
   if (s.blocked.has(k) || taken?.has(k) || boxAt(s, c, r) >= 0) return false;
   if (s.room.dog && r === s.room.dog.r) return false;
+  if (s.room.bird && c === s.room.bird.c) return false;
   if (c === DOOR_C && r === ROWS - 1) return false;
   if (body(s).some((x) => x.c === c && x.r === r) || s.kittens.some((x) => x.c === c && x.r === r)) return false;
   if (s.fish && s.fish.c === c && s.fish.r === r) return false;
@@ -359,12 +363,12 @@ function fill(s, ev) {
 const EMOJI = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", system-ui, sans-serif';
 const rnd = (a, b) => a + Math.random() * (b - a);
 const haptic = (t = 'light') => { try { globalThis.Telegram?.WebApp?.HapticFeedback?.impactOccurred(t); } catch {} };
-/** Each room's floor, walls and things (drawn once a room and a cell size). */
+/** Each room's floor, its open rim and things (drawn once a room and a cell size). */
 const LOOK = {
-  kitchen: { wall: '#e6cfb3', rim: '#cfae8a', tiles: ['#fffaf3', '#f5e7d4'] },
-  living: { wall: '#d8bb98', rim: '#b8926a', planks: ['#f4ddc0', '#eed2b0', '#e2c29c'] },
-  garden: { wall: '#c8a277', rim: '#a57c50', grass: ['#e4f3cf', '#d8ecc0'] },
-  roof: { wall: '#b5563f', rim: '#8e3e2c', roof: ['#f4cdb4', '#ebb898', '#dca07e'] },
+  kitchen: { rim: '#b8916a', tiles: ['#fffaf3', '#f5e7d4'] },
+  living: { rim: '#a27a52', planks: ['#f4ddc0', '#eed2b0', '#e2c29c'] },
+  garden: { rim: '#7c9a52', grass: ['#e4f3cf', '#d8ecc0'] },
+  roof: { rim: '#8e3e2c', roof: ['#f4cdb4', '#ebb898', '#dca07e'] },
 };
 const THINGS = {
   table: { e: '🍽️', fill: '#d6a26d', top: '#e7bd8c' },
@@ -411,15 +415,16 @@ export function play(g) {
   function layout() {
     const { W, H } = g;
     const top = 70, band = clamp(Math.round(H * 0.15), 64, 124);
-    const availH = H - top - band - 10, availW = W - 18;
+    const availH = H - top - band - 10, availW = W - 28; // room at the sides for the rim: the floor goes on over the edge
     const S = Math.max(16, Math.floor(Math.min(availW / COLS, availH / ROWS)));
     const bw = S * COLS, bh = S * ROWS;
     return { S, bw, bh, band, x0: Math.round((W - bw) / 2), y0: Math.round(top + Math.max(0, (availH - bh) * 0.4)), wall: Math.max(6, Math.round(S * 0.24)) };
   }
   const px = (L, c, r) => ({ x: L.x0 + (c + 0.5) * L.S, y: L.y0 + (r + 0.5) * L.S });
 
-  /** Where the path point v is drawn (v = j: the j-th cell of her path; between two cells a part of the way). Over the roof's
-   *  edge a second copy comes in on the other side (x2); through a box she goes into one, smaller, and grows out of the other (k). */
+  /** Where the path point v is drawn (v = j: the j-th cell of her path; between two cells a part of the way). Over an edge a
+   *  second copy comes in on the other side (x2 over a side, y2 over the top or the bottom); through a box she goes into one,
+   *  smaller, and grows out of the other (k). */
   function segPos(L, v) {
     const tr = s.trail, i = clamp(Math.floor(v), 0, tr.length - 1), t = clamp(v - i, 0, 1);
     const a = tr[i], b = tr[Math.min(i + 1, tr.length - 1)], A = px(L, a.c, a.r);
@@ -427,6 +432,7 @@ export function play(g) {
     const dc = b.c - a.c, dr = b.r - a.r;
     if (Math.abs(dc) + Math.abs(dr) === 1) { const B = px(L, b.c, b.r); return { x: A.x + (B.x - A.x) * t, y: A.y + (B.y - A.y) * t, k: 1 }; }
     if (dr === 0 && Math.abs(dc) === COLS - 1) { const m = Math.sign(dc), B = px(L, b.c, b.r); return { x: A.x - m * L.S * t, y: A.y, k: 1, x2: B.x + m * L.S * (1 - t) }; }
+    if (dc === 0 && Math.abs(dr) === ROWS - 1) { const m = Math.sign(dr), B = px(L, b.c, b.r); return { x: A.x, y: A.y - m * L.S * t, k: 1, y2: B.y + m * L.S * (1 - t) }; }
     const into = s.boxes.find((x) => x.c !== a.c || x.r !== a.r);
     if (!into) return { ...A, k: 1 };
     if (t <= 0.5) return { ...A, k: 0.35 + 0.65 * (1 - 2 * t) };
@@ -434,20 +440,16 @@ export function play(g) {
     return { x: X.x + (B.x - X.x) * q, y: X.y + (B.y - X.y) * q, k: 0.35 + 0.65 * q };
   }
 
-  // ---- the room: its floor, walls and things baked into a canvas once a room and a size
+  // ---- the room: its floor and things baked into a canvas once a room and a size; round it the open rim, where the other side
+  // of the room peeks in (over an edge she comes in there), fading out, and soft arrows: no wall, one can pass
   let floor = null;
+  const rimOf = (L) => Math.max(10, Math.round(L.S * 0.42));
   function bakeFloor(L) {
-    const R = s.room, look = LOOK[R.id], S = L.S, pad = L.wall + 4;
-    const c = document.createElement('canvas');
-    c.width = Math.round((L.bw + pad * 2) * dpr); c.height = Math.round((L.bh + pad * 2) * dpr);
-    const x = c.getContext('2d');
-    x.scale(dpr, dpr); x.translate(pad, pad);
-    // the walls (the roof has none at its sides: the roofs next door go on)
-    x.fillStyle = look.wall;
-    if (R.wrap) { x.fillRect(-pad, -L.wall, L.bw + pad * 2, L.wall); x.fillRect(-pad, L.bh, L.bw + pad * 2, L.wall); }
-    else { roundRect(x, -L.wall, -L.wall, L.bw + L.wall * 2, L.bh + L.wall * 2, L.wall + 6); x.fill(); }
-    x.fillStyle = look.rim;
-    if (!R.wrap) { roundRect(x, -L.wall, L.bh - 1, L.bw + L.wall * 2, L.wall + 1, 4); x.fill(); }
+    const R = s.room, look = LOOK[R.id], S = L.S, pad = rimOf(L);
+    const b = document.createElement('canvas'); // the board itself
+    b.width = Math.round(L.bw * dpr); b.height = Math.round(L.bh * dpr);
+    const x = b.getContext('2d');
+    x.scale(dpr, dpr);
     x.save();
     x.beginPath(); x.rect(0, 0, L.bw, L.bh); x.clip();
     if (look.tiles) for (let r = 0; r < ROWS; r++) for (let q = 0; q < COLS; q++) { x.fillStyle = look.tiles[(r + q) % 2]; x.fillRect(q * S, r * S, S, S); }
@@ -474,12 +476,35 @@ export function play(g) {
         }
       }
     }
+    if (R.bird) { x.fillStyle = 'rgba(150,70,45,.16)'; x.fillRect(R.bird.c * S + S * 0.18, 0, S * 0.64, L.bh); } // the pigeon's path
     x.restore();
-    if (R.wrap) { // over the edge: the roof goes on
-      x.fillStyle = 'rgba(142,62,44,.55)'; x.font = `900 ${Math.round(S * 0.42)}px system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
-      for (const r of [3, 7, 11]) { x.fillText('‹', -pad / 2 - 1, (r + 0.5) * S); x.fillText('›', L.bw + pad / 2 + 1, (r + 0.5) * S); }
-    }
     for (const [kind, c0, r0, w = 1, h = 1] of R.things) drawThing(x, S, THINGS[kind], c0, r0, w, h);
+    const c = document.createElement('canvas');
+    c.width = Math.round((L.bw + pad * 2) * dpr); c.height = Math.round((L.bh + pad * 2) * dpr);
+    const o = c.getContext('2d');
+    o.scale(dpr, dpr); o.translate(pad, pad);
+    o.globalAlpha = 0.75;
+    for (const dx of [-1, 0, 1]) for (const dy of [-1, 0, 1]) if (dx || dy) o.drawImage(b, dx * L.bw, dy * L.bh, L.bw, L.bh);
+    o.globalAlpha = 1;
+    o.globalCompositeOperation = 'destination-out'; // the peek fades out away from the board
+    const fade = (x0, y0, x1, y1, rx, ry, rw, rh) => { const gr = o.createLinearGradient(x0, y0, x1, y1); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.95)'); o.fillStyle = gr; o.fillRect(rx, ry, rw, rh); };
+    fade(0, 0, -pad, 0, -pad, -pad, pad, L.bh + pad * 2);
+    fade(L.bw, 0, L.bw + pad, 0, L.bw, -pad, pad, L.bh + pad * 2);
+    fade(0, 0, 0, -pad, -pad, -pad, L.bw + pad * 2, pad);
+    fade(0, L.bh, 0, L.bh + pad, -pad, L.bh, L.bw + pad * 2, pad);
+    o.globalCompositeOperation = 'source-over';
+    o.drawImage(b, 0, 0, L.bw, L.bh);
+    o.save(); // the edge: a soft dashed line, not a wall
+    o.strokeStyle = look.rim; o.globalAlpha = 0.45; o.lineWidth = 2; o.setLineDash([S * 0.3, S * 0.22]);
+    o.strokeRect(-1, -1, L.bw + 2, L.bh + 2);
+    o.restore();
+    o.save(); // arrows out over each edge: one can pass
+    o.fillStyle = look.rim; o.globalAlpha = 0.7;
+    const a = Math.min(pad * 0.42, S * 0.24);
+    const arrow = (x0, y0, rot) => { o.save(); o.translate(x0, y0); o.rotate(rot); o.beginPath(); o.moveTo(a * 0.7, 0); o.lineTo(-a * 0.5, -a); o.lineTo(-a * 0.5, a); o.closePath(); o.fill(); o.restore(); };
+    for (const r of [3, 7, 11]) { arrow(-pad * 0.5, (r + 0.5) * S, Math.PI); arrow(L.bw + pad * 0.5, (r + 0.5) * S, 0); }
+    for (const q of [2, 8]) { arrow((q + 0.5) * S, -pad * 0.5, -Math.PI / 2); arrow((q + 0.5) * S, L.bh + pad * 0.5, Math.PI / 2); }
+    o.restore();
     return { c, pad, room: R.id, S };
   }
   function drawThing(x, S, t, c0, r0, w, h) {
@@ -616,6 +641,9 @@ export function play(g) {
         happyUntil = now + 1000; haptic('medium');
         break;
       }
+      case 'edge': // the first time over an edge in a game: there are no walls here
+        if (e.first) { note('⇆ Стен нет: за край — и с другой стороны!', '#3a86ff', 2600); snd('swoosh', { vol: 0.8, rate: 1.1 }); haptic('light'); }
+        break;
       case 'box': boxFx = now; snd('rustle', { vol: 0.85, rate: rnd(0.9, 1.1) }); snd('whoosh', { vol: 0.4, delay: 0.08, rate: 1.2 }); break;
       case 'door': doorFx = now; note(EXIT_NOTE[s.room.id], '#2f9f5c', 2600); snd('ding', { vol: 0.85 }); haptic('medium'); break;
       case 'bump': {
@@ -623,8 +651,10 @@ export function play(g) {
         bumpFx = { d: s.dir, t0: now };
         shake = { t0: now, d: 300, amp: 7 };
         const P = px(L, s.head.c, s.head.r);
-        float(P.x, P.y - S * 0.7, e.kind === 'dog' ? 'Гав!' : 'Бум!', '#e63946', 1.2);
-        if (e.kind === 'dog') snd('woof', { vol: 0.95, rate: rnd(0.96, 1.06) }); else snd('bom', { vol: 0.95, rate: 0.72 });
+        float(P.x, P.y - S * 0.7, e.kind === 'dog' ? 'Гав!' : e.kind === 'bird' ? 'Кур-р!' : 'Бум!', '#e63946', 1.2);
+        if (e.kind === 'dog') snd('woof', { vol: 0.95, rate: rnd(0.96, 1.06) });
+        else if (e.kind === 'bird') { snd('flap', { vol: 0.95, rate: rnd(0.95, 1.1) }); snd('bom', { vol: 0.5, rate: 0.9 }); }
+        else snd('bom', { vol: 0.95, rate: 0.72 });
         if (e.lost.length) { snd('hiss', { vol: 0.55, delay: 0.08, rate: rnd(1.05, 1.2) }); for (const k of e.lost) kitFx.set(k.id, { fly: { from: px(L, k.from.c, k.from.r), t0: now, d: 460 } }); }
         try { globalThis.Telegram?.WebApp?.HapticFeedback?.notificationOccurred('error'); } catch {}
         break;
@@ -649,6 +679,7 @@ export function play(g) {
         note(s.room.note, '#3a86ff', 3200);
         snd('whoosh', { vol: 0.6 });
         if (s.room.dog) snd('woof', { vol: 0.5, delay: 0.5, rate: 1.1 });
+        if (s.room.bird) snd('flap', { vol: 0.5, delay: 0.5 });
         break;
       }
       case 'spawn': kitFx.set(e.id, { born: now }); break;
@@ -735,15 +766,16 @@ export function play(g) {
       if (!p) continue;
       const rot = Math.sin(now / 110 + j * 1.3) * 0.09, size = T * p.k;
       kittenTile(p.x, p.y, s.train[j - 1], size, { happy: true, rot });
-      if (p.x2 !== undefined) kittenTile(p.x2, p.y, s.train[j - 1], size, { happy: true, rot });
+      if (p.x2 !== undefined || p.y2 !== undefined) kittenTile(p.x2 ?? p.x, p.y2 ?? p.y, s.train[j - 1], size, { happy: true, rot });
     }
   }
   /** The cat herself, a little bigger, bobbing with her steps; stunned: stars over her. Her ears may stick out over the top
-   *  wall; over the roof's edges and through the doorway she is cut like her kittens. */
+   *  edge; going over an edge (a second copy of her comes in on the other side) and through the doorway she is cut like her
+   *  kittens. */
   function drawHead(ctx, L, now) {
-    const S = L.S, h = segPos(L, vis[0]);
+    const S = L.S, h = segPos(L, vis[0]), over = h.x2 !== undefined || h.y2 !== undefined;
     ctx.save();
-    ctx.beginPath(); ctx.rect(L.x0, L.y0 - S, L.bw, L.bh + S); ctx.rect(L.x0 + DOOR_C * S, L.y0 + L.bh - 1, S, L.wall * 0.6); ctx.clip();
+    ctx.beginPath(); ctx.rect(L.x0, L.y0 - (over ? 0 : S), L.bw, L.bh + (over ? 0 : S)); ctx.rect(L.x0 + DOOR_C * S, L.y0 + L.bh - 1, S, L.wall * 0.6); ctx.clip();
     let hx = h.x, hy = h.y - Math.abs(Math.sin((vis[0] % 1) * Math.PI)) * S * 0.06;
     if (bumpFx) {
       const p = (now - bumpFx.t0) / (bumpFx.soft ? 180 : 260);
@@ -756,7 +788,7 @@ export function play(g) {
       ctx.fillStyle = g.color; ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(hx, hy, r * 0.9, 0, 7); ctx.fill(); ctx.stroke();
     }
-    if (h.x2 !== undefined) drawFace(ctx, g.face, h.x2, hy, r, happy);
+    if (over) drawFace(ctx, g.face, h.x2 ?? hx, h.y2 ?? hy, r, happy);
     if (s.dizzy > 0) {
       ctx.font = `${Math.round(S * 0.42)}px ${EMOJI}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#000';
       for (let i = 0; i < 3; i++) { const a = now / 160 + (i * Math.PI * 2) / 3; ctx.fillText('⭐', hx + Math.cos(a) * S * 0.5, hy - S * 0.62 + Math.sin(a) * S * 0.14); }
@@ -797,16 +829,26 @@ export function play(g) {
     ctx.font = `${Math.round(S * 0.66)}px ${EMOJI}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#000'; ctx.fillText('🐟', 0, 1);
     ctx.restore();
   }
-  function drawDog(ctx, L, now) {
-    const dog = s.dog;
-    if (!dog) return;
-    const q = clamp(dog.t * s.room.dog.speed * 2.2, 0, 1); // it walks the first half of each beat, then looks around
-    const c = dog.from + (dog.c - dog.from) * q, P = px(L, c, dog.r), S = L.S;
+  /** Where a walker is drawn along its line: it walks the first half of each beat, then looks around; over an edge it is drawn
+   *  on both sides (the board's clip cuts each). */
+  function walkerAt(w, along, pace, n) {
+    const q = clamp(w.t * pace * 2.2, 0, 1), moved = w[along] !== w.from, v = moved ? w.from + w.d * q : w[along];
+    return { q, at: v > n - 1 ? [v, v - n] : v < 0 ? [v, v + n] : [v] };
+  }
+  function drawWalker(ctx, L, c, r, q, e, flip, size) {
+    const P = px(L, c, r), S = L.S;
     ctx.save(); ctx.translate(P.x, P.y - Math.abs(Math.sin(q * Math.PI)) * S * 0.08);
-    ctx.fillStyle = 'rgba(80,50,20,.2)'; ctx.beginPath(); ctx.ellipse(0, S * 0.36, S * 0.36, S * 0.1, 0, 0, 7); ctx.fill();
-    if (dog.d > 0) ctx.scale(-1, 1);
-    ctx.font = `${Math.round(S * 0.92)}px ${EMOJI}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#000'; ctx.fillText('🐕', 0, 0);
+    ctx.fillStyle = 'rgba(80,50,20,.2)'; ctx.beginPath(); ctx.ellipse(0, S * 0.36, S * 0.36 * size, S * 0.1, 0, 0, 7); ctx.fill();
+    if (flip) ctx.scale(-1, 1);
+    ctx.font = `${Math.round(S * 0.92 * size)}px ${EMOJI}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#000'; ctx.fillText(e, 0, 0);
     ctx.restore();
+  }
+  function drawDog(ctx, L, now) {
+    if (s.dog) { const w = walkerAt(s.dog, 'c', s.room.dog.speed, COLS); for (const c of w.at) drawWalker(ctx, L, c, s.dog.r, w.q, '🐕', s.dog.d > 0, 1); }
+    if (s.bird) { // the pigeon nods as it walks, now this way, now that
+      const w = walkerAt(s.bird, 'r', s.room.bird.speed, ROWS);
+      for (const r of w.at) drawWalker(ctx, L, s.bird.c, r, w.q, '🕊️', Math.floor(now / 700) % 2 === 0, 0.86);
+    }
   }
   function drawPaws(ctx, L, now) {
     paws = paws.filter((p) => now - p.t0 < 1300);
@@ -841,7 +883,7 @@ export function play(g) {
   }
   function drawStrip(ctx, L, now) {
     if (notes.some((n) => now < n.t0 + n.d)) return; // a note says something now, in its place
-    const y = L.y0 - L.wall - 13, R = s.room;
+    const y = L.y0 - rimOf(L) - 9, R = s.room;
     ctx.save(); ctx.textBaseline = 'middle'; ctx.font = '800 15px system-ui, sans-serif';
     ctx.fillStyle = '#5f6178'; ctx.textAlign = 'left';
     ctx.fillText(`${R.emoji} ${R.name} · ${s.roomIx + 1}/${ROOMS.length}`, L.x0 - 2, y);
@@ -856,7 +898,7 @@ export function play(g) {
     for (const n of notes) {
       const p = (now - n.t0) / n.d;
       ctx.font = `900 ${clamp(Math.round(L.S * 0.44), 13, 17)}px system-ui, sans-serif`;
-      const w = Math.min(ctx.measureText(n.t).width, L.bw - 10), x = L.x0 + L.bw / 2, y = L.y0 - L.wall - 13;
+      const w = Math.min(ctx.measureText(n.t).width, L.bw - 10), x = L.x0 + L.bw / 2, y = L.y0 - rimOf(L) - 9;
       ctx.globalAlpha = p > 0.82 ? (1 - p) / 0.18 : Math.min(1, p * 8);
       ctx.fillStyle = 'rgba(255,255,255,.95)'; roundRect(ctx, x - w / 2 - 10, y - 14, w + 20, 28, 14); ctx.fill();
       ctx.fillStyle = n.c; ctx.fillText(n.t, x, y + 1, L.bw - 10);
@@ -961,7 +1003,7 @@ export function play(g) {
     globalThis.__snake = {
       state: () => s, log, layout, turn: (d) => wantTurn(d),
       api: { COLS, ROWS, DOOR_C, DIRS, OPP, DURATION, lookAhead, dist, speed, turn, newGame, advance },
-      load(seed) { s = newGame(seed); vis = [0]; floor = null; kitFx = new Map(); },
+      load(seed, room = 0) { s = newGame(seed, { room }); vis = [0]; floor = null; kitFx = new Map(); },
     };
   }
 

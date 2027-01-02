@@ -12,7 +12,8 @@ export function botTurn(s, api, o = {}) {
   const at = (c, r) => r * COLS + c;
   const bodyIx = new Map();
   for (let i = 1; i <= n; i++) bodyIx.set(at(s.trail[i].c, s.trail[i].r), i);
-  const dogNear = (c, r) => s.dog && r === s.dog.r && Math.abs(c - s.dog.c) <= 1;
+  const near = (a, b, n) => { const x = Math.abs(a - b); return Math.min(x, n - x) <= 1; }; // the dog and the pigeon walk over the edges
+  const dogNear = (c, r) => (s.dog && r === s.dog.r && near(c, s.dog.c, COLS)) || (s.bird && c === s.bird.c && near(r, s.bird.r, ROWS));
   const kitAt = new Map(s.kittens.map((k) => [at(k.c, k.r), k]));
   const wrong = (k) => colours && n > 0 && k.fur !== front;
   const dirs = Object.keys(DIRS).filter((d) => s.waiting || !n || d !== OPP[s.dir]);
@@ -20,7 +21,7 @@ export function botTurn(s, api, o = {}) {
   const next = (cell, d, t) => {
     const x = lookAhead(s, d, cell);
     if (x.kind === 'door') return { c: x.c, r: x.r, door: true };
-    if (x.kind === 'wall' || x.kind === 'thing' || x.kind === 'dog') return null;
+    if (x.kind !== 'go' && x.kind !== 'self') return null;
     if (dogNear(x.c, x.r)) return null;
     const i = bodyIx.get(at(x.c, x.r));
     if (i !== undefined && i < n && t + 1 <= n - i) return null;
