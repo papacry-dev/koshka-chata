@@ -5,7 +5,7 @@
 
 import { catHeadSVG } from './pet.js';
 import { headPicture, pawPicture } from './cat-live.js';
-import { GAMES, PLAY_GAMES, GAME_COIN_STEPS, gamePoints, gameCoinSteps, isNewGame, REWARDED_GAMES_PER_DAY, TRAIT_PERKS, WEEK_PRIZES, WEEK_PRIZE_REST, PAIR_LEAGUE_MEDALS_MIN, PAIR_PURRS, leagueMedals, plural, purrRule } from './shared.js';
+import { ITEMS, GAMES, PLAY_GAMES, GAME_COIN_STEPS, gamePoints, gameCoinSteps, isNewGame, REWARDED_GAMES_PER_DAY, TRAIT_PERKS, WEEK_PRIZES, WEEK_PRIZE_REST, PAIR_LEAGUE_MEDALS_MIN, PAIR_PURRS, leagueMedals, plural, purrRule } from './shared.js';
 import { COLS, ROWS, WHITE, BLAST, newBoard, play, findMoves, adjacent, boardFrom, boardRows } from './match3.js';
 import * as art from './games-art.js';
 
@@ -319,7 +319,7 @@ function catchGame(g) {
     floaters = floaters.filter((f) => f.a > 0);
     ctx.restore();
 
-    g.hudL.textContent = `⭐ ${score}${combo >= 10 ? `  ×${combo >= 20 ? 3 : 2}` : ''}`;
+    g.hudL.textContent = `🐟 ${score}${combo >= 10 ? `  ×${combo >= 20 ? 3 : 2}` : ''}`;
     g.hudR.textContent = `⏱ ${Math.ceil(left)}`;
     g.clock(left);
     if (left <= 0) { back.release(); return g.finish(score); }
@@ -351,7 +351,7 @@ function catchGame(g) {
 
   return {
     preview() {
-      g.hudL.textContent = '⭐ 0'; g.hudR.textContent = `⏱ ${DURATION}`;
+      g.hudL.textContent = '🐟 0'; g.hudR.textContent = `⏱ ${DURATION}`;
       intro = { t0: performance.now(), last: 0, fish: [0.2, 0.5, 0.8, 0.35].map((k, i) => ({ x: g.W * [0.2, 0.75, 0.45, 0.88][i], y: -30 + k * g.H * 0.8, v: rnd(70, 110), e: FOODS[i], rot: rnd(0, 6), ph: rnd(0, 6) })) };
       requestAnimationFrame(introFrame);
     },
@@ -429,7 +429,7 @@ function powerGame(g) {
     floaters = floaters.filter((f) => f.a > 0);
     ctx.font = '16px system-ui, sans-serif'; ctx.fillStyle = '#6c757d';
     ctx.fillText('Жми, когда стрелка в зелёной зоне', W / 2, by + bh + 40);
-    g.hudL.textContent = `💪 ${score}${combo > 2 ? `  🔥${combo}` : ''}`;
+    g.hudL.textContent = `🐈 ${score}${combo > 2 ? `  🔥${combo}` : ''}`;
     g.hudR.textContent = '❤️'.repeat(lives) + '🤍'.repeat(3 - lives);
   }
 
@@ -1481,7 +1481,7 @@ function match3Game(g) {
     draw(dt, now);
     const left = Math.max(0, Math.ceil(DURATION - el));
     if (!ended) g.clock(DURATION - el);
-    g.hudL.textContent = `⭐ ${shown}`;
+    g.hudL.textContent = `💎 ${shown}`;
     g.hudR.textContent = `⏱ ${left}`;
     g.hudR.classList.toggle('hurry', left <= 10 && left > 0);
     requestAnimationFrame(frame);
@@ -1529,7 +1529,7 @@ function match3Game(g) {
 
   return {
     preview() {
-      g.hudL.textContent = '⭐ 0'; g.hudR.textContent = `⏱ ${DURATION}`;
+      g.hudL.textContent = '💎 0'; g.hudR.textContent = `⏱ ${DURATION}`;
       introFx = art.sparks();
       intro = { t0: performance.now(), last: 0, hop: 0.9, who: -1, at: 0, sparked: false, rects: art.introRects(g) };
       requestAnimationFrame(introFrame);
@@ -1724,16 +1724,19 @@ export function gamePanel(rec, game, { pairs = false, world = null } = {}) {
   return `${list}${all}<button class="btn block gp-play" data-a="play" data-v="${game}">▶ Играть</button>`;
 }
 
+/** «🏅 Мои рекорды» in order: the games still «новое» first, the rest as they were (the owner, 2.01, idea 38). */
+export const newFirst = (keys, now = Date.now()) => [...keys.filter((k) => isNewGame(k, now)), ...keys.filter((k) => !isNewGame(k, now))];
+
 /** A game in «🏅 Мои рекорды»: the row starts it at once, ▶ on its tile, like the tile on «Кошка» (idea 26); its right part,
  *  my best of the week «540 ▾» («—» not played yet), opens the records and «▶ Играть» under them, one game at a time (the owner,
  *  31.12; app.js S.gameOpen). The row keeps who holds the record and, when my points would go to the chat whole (wholeGames),
  *  «· всё в зачёт». A closed panel is inert, out of reach. */
 export function gameItem(game, { rec, world = null, best = 0, open = false, pairs = false, whole = false, now = Date.now() } = {}) {
-  const def = GAMES[game];
+  const def = GAMES[game], fresh = isNewGame(game, now);
   return `<div class="game-item${open ? ' open' : ''}" data-game="${game}"><div class="gi-line">`
-    + `<button class="fair-cat game-row" data-a="play" data-v="${game}" aria-label="Играть: ${def.name}">`
-    + `<span class="game-tile" aria-hidden="true">${def.emoji}<i class="gt-play">▶</i></span>`
-    + `<span class="info"><span class="nm">${def.name}${isNewGame(game, now) ? ' <span class="gi-new">новое</span>' : ''}</span>${recordSub(rec)}<span class="go"><span class="game-stat">${STAT_LABEL[def.stat]}</span>${whole ? '<span class="gi-free">· всё в зачёт</span>' : ''}</span></span></button>`
+    + `<button class="fair-cat game-row" data-a="play" data-v="${game}" aria-label="Играть: ${def.name}${fresh ? ', новая игра' : ''}">`
+    + `<span class="game-tile" aria-hidden="true">${def.emoji}<i class="gt-play">▶</i>${fresh ? '<span class="gi-new">новое</span>' : ''}</span>`
+    + `<span class="info"><span class="nm">${def.name}</span>${recordSub(rec)}<span class="go"><span class="game-stat">${STAT_LABEL[def.stat]}</span>${whole ? '<span class="gi-free">· всё в зачёт</span>' : ''}</span></span></button>`
     + `<button class="fair-cat gi-rec" data-a="gameOpen" data-v="${game}" aria-expanded="${open}" aria-label="Рекорды: ${def.name}">`
     + `<span class="pts">${best > 0 ? `<b>${best}</b>` : '<b class="none">—</b>'}</span><span class="chev" aria-hidden="true">▾</span></button></div>`
     + `<div class="game-panel"${open ? '' : ' inert'}><div class="gp-in"><div class="gp-box">${gamePanel(rec, game, { pairs, world })}</div></div></div></div>`;
@@ -1814,6 +1817,20 @@ export function wantLine(w, pet = {}) {
 /** The result sheet: score, record, the cat's «мяу» it answered, coin steps (got filled, next dashed), rewards, the chat and how far
  *  its next place is, games with a reward left, the buttons; under them the group's records of all time (a short screen keeps both
  *  buttons in sight, the records are a scroll away). */
+/** What this game's coins put in reach (idea 25): things for 🪙 of the shop the home could not buy with the coins it had before the
+ *  game and can now, not owned for good, not too young for; the ones that stay first, the dearer first; two at most. The box
+ *  has none: its coins go to the kitten's piggy bank. `pet` is the state before the game (its coins without `won`). */
+export function nowAffordable(pet, won) {
+  if (pet?.status !== 'alive' || !(won > 0) || typeof pet.coins !== 'number') return [];
+  const before = pet.coins, after = before + won, days = pet.age?.days ?? 0;
+  const stays = (it) => ['wear', 'home', 'tray'].includes(it.kind) || (it.kind === 'toy' && it.uses === 0);
+  const owned = (id, it) => (['wear', 'home', 'tray'].includes(it.kind) && (pet.items || []).includes(id)) || (it.kind === 'toy' && pet.toys?.[id] === -1);
+  return Object.entries(ITEMS)
+    .filter(([id, it]) => it.price?.coins > before && it.price.coins <= after && !it.section && !(it.day > days) && !owned(id, it))
+    .sort(([, a], [, b]) => stays(b) - stays(a) || b.price.coins - a.price.coins)
+    .slice(0, 2);
+}
+
 export function resultSheet(r, name, { left = 0, pet = {} } = {}) {
   const def = GAMES[name], rw = r.rewards;
   const { steps, at, next } = coinLadder(r.score, pet.traits?.includes('playful') ? TRAIT_PERKS.playfulGames : 1, name);
@@ -1826,11 +1843,13 @@ export function resultSheet(r, name, { left = 0, pet = {} } = {}) {
     gain ? `<span>${gain} ${rw.stat === 'strength' ? '💪 силы' : '🐾 ловкости'}</span>` : '', rw.mood ? `<span>+${rw.mood} 😸</span>` : ''].join('') : '';
   const chat = chatLine(r, name), gap = gapLine(r);
   const egg = pet.status === 'egg';
+  const afford = nowAffordable(pet, rw?.coins);
+  const shop = afford.length ? `<button class="rs-shop" data-x="shop" data-v="${afford[0][1].kind === 'boost' ? 'tray' : afford[0][1].kind}"><span class="em">🛍️</span><span>теперь хватает<b>${afford.map(([, it]) => `<em>${it.emoji} ${it.name}</em>`).join(' · ')}</b></span><i>›</i></button>` : '';
   return `<h3>${def.emoji} ${def.name}</h3>
     <div class="result-big">${r.score}</div>
     <p class="rs-rec">${rec}</p>
     ${wantLine(r.want, pet)}
-    ${rw ? `<div class="coin-steps">${steps.map(tile).join('')}</div><p class="coin-next">${next ? `ещё ${next.score - r.score} ${points(next.score - r.score)} — и 🪙 ${next.coins} за игру` : 'высшая ступень 🎉'}</p><div class="rewards">${chips}</div>` : ''}
+    ${rw ? `<div class="coin-steps">${steps.map(tile).join('')}</div><p class="coin-next">${next ? `ещё ${next.score - r.score} ${points(next.score - r.score)} — и 🪙 ${next.coins} за игру` : 'высшая ступень 🎉'}</p><div class="rewards">${chips}</div>${shop}` : ''}
     ${egg && rw?.coins > 0 ? '<p class="muted center">🪙 копятся в копилке котёнка: потратите, когда его приютят 🐾</p>' : ''}
     ${chat ? `<p class="rs-chat">${chat}${gap ? `<span class="rs-gap">${gap}</span>` : ''}</p>` : ''}
     <p class="rs-left">${rewardDots(left)}${left > 0 ? `с наградой ещё ${left} из ${REWARDED_GAMES_PER_DAY}` : 'награды завтра'}</p>

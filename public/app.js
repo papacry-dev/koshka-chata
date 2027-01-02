@@ -1,6 +1,6 @@
 import { petSVG } from './pet.js';
 import { catSVG, poseFor, emotionFor } from './cat-live.js';
-import { runGame, STAT_LABEL, leftTime, tourStatus, rewardsLine, playerRows, resultSheet, bragText, leagueTabs, leaguePrizes, gameItem, faceCache, fillAvatars, fairStatus, fairPrizes, catGames, wholeGames, tourGo } from './games.js';
+import { runGame, STAT_LABEL, leftTime, tourStatus, rewardsLine, playerRows, resultSheet, bragText, leagueTabs, leaguePrizes, gameItem, newFirst, faceCache, fillAvatars, fairStatus, fairPrizes, catGames, wholeGames, tourGo } from './games.js';
 import { createClicker, clickHud, clickRow } from './clicker.js';
 import { catSfx, sound } from './sfx.js';
 import { shopEarn } from './shop-earn.js';
@@ -898,7 +898,7 @@ function gamesTab() {
   <div class="card fair-score my-games">
     <div class="row between"><h3>🏅 Мои рекорды</h3><div class="fair-sum mg-sum"><b>${mine}</b><small>за неделю</small></div></div>
     <div class="games-bonus">${rewardsLine(S.state.me.limits.games, inPair())}</div>
-    ${open.map(([k]) => gameItem(k, { rec: t.records?.[k], world: t.world?.[k], best: t.myBest[k] || 0, open: S.gameOpen === k, pairs: own === 'pairs', whole: whole.includes(k) })).join('')}
+    ${newFirst(open.map(([k]) => k)).map((k) => gameItem(k, { rec: t.records?.[k], world: t.world?.[k], best: t.myBest[k] || 0, open: S.gameOpen === k, pairs: own === 'pairs', whole: whole.includes(k) })).join('')}
   </div>
   ${later.length ? `<div class="card shop-later"><b>🌱 Подрастёт — откроется</b><div>${later.map(([k, x]) => `<button data-a="soonGame" data-v="${k}"><span>${x.emoji}</span>${x.day - days} дн</button>`).join('')}</div></div>` : ''}
   ${labCard()}
@@ -1650,6 +1650,7 @@ async function startGame(game) {
   let sid, records;
   try { ({ sid, records } = await api('/api/game/start', { chat: S.chat, game })); } catch (e) { toast(e.message); return; }
   S.gameOpen = game; // back on «Игры», the game just played stays open
+  const coins = S.state.pet.coins; // before the game: «теперь хватает» in the result is what its coins put in reach (idea 25)
   Promise.resolve(runGame(game, {
     load: lazy, // a game of its own module (games.js GAME_MODULES) comes as it opens
     color: S.state.pet.look.fur,
@@ -1661,10 +1662,12 @@ async function startGame(game) {
       try {
         const r = await api('/api/game/finish', { sid, score });
         if (r.want?.done) catSfx.pet(S.state.pet); // the play «мяу» is answered: she purrs
-        openSheet(resultSheet(r, game, { left: r.gamesLeft ?? Math.max(0, S.state.me.limits.games - 1), pet: S.state.pet }), (el) => {
+        openSheet(resultSheet(r, game, { left: r.gamesLeft ?? Math.max(0, S.state.me.limits.games - 1), pet: { ...S.state.pet, coins: Math.min(coins, S.state.pet.coins) } }), (el) => {
           fillAvatars(el, faceOf);
           el.querySelector('[data-x=again]').onclick = () => { closeSheet(); startGame(game); };
           el.querySelector('[data-x=share]').onclick = () => shareCard('brag', { game, score: r.score }, bragText(r, game, S.state.chat?.title));
+          const shop = el.querySelector('[data-x=shop]'); // «🛍️ теперь хватает…»: the shop on the first thing's tab
+          if (shop) shop.onclick = () => { closeSheet(); S.tab = 'shop'; S.shopTab = shop.dataset.v; render(); window.scrollTo(0, 0); };
         });
         S.state = await api(`/api/state?chat=${S.chat}`);
         render();

@@ -1090,7 +1090,7 @@ export function play(g) {
   function hud() {
     if (shown < s.score) shown = Math.min(s.score, shown + Math.max(1, Math.ceil((s.score - shown) * 0.15)));
     const left = Math.ceil(timeLeft(s));
-    g.hudL.textContent = `⭐ ${shown}${s.streak >= 3 ? `  🔥${s.streak}` : ''}`;
+    g.hudL.textContent = `🚂 ${shown}${s.streak >= 3 ? `  🔥${s.streak}` : ''}`;
     g.hudR.textContent = `⏱ ${left}`;
     g.hudR.classList.toggle('hurry', running && left <= 10 && left > 0 && !finished);
   }
@@ -1126,7 +1126,7 @@ export function play(g) {
 
   return {
     preview() {
-      g.hudL.textContent = '⭐ 0'; g.hudR.textContent = `⏱ ${DURATION}`;
+      g.hudL.textContent = '🚂 0'; g.hudR.textContent = `⏱ ${DURATION}`;
       const loop = () => { if (running || g.isStopped()) { intro = null; return; } drawIntro(performance.now()); requestAnimationFrame(loop); };
       loop();
     },

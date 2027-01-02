@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
 import * as F from '../public/play/line-figure.js';
-import { def, sfx } from '../public/play/line.js';
+import { def, sfx, edgePad } from '../public/play/line.js';
 import { GAME_MODULES, GAME_SFX } from '../public/games.js';
 import { GAMES, gamePoints, GAME_POINTS_MAX } from '../public/shared.js';
 
@@ -214,4 +214,15 @@ test('the rules card says the numbers of the game; it loads and plays its own so
     assert.ok(manifest.has(n), `«${n}» in manifest.json`);
     for (const ext of ['webm', 'mp3']) { const size = statSync(new URL(`../public/sfx/${n}.${ext}`, import.meta.url)).size; assert.ok(size > 500 && size < 20_000, `${n}.${ext}: ${size}`); }
   }
+});
+
+test('the figure keeps off the screen\'s sides: an edge star is out of the Android back-gesture zone (designer, 2.01, idea 37)', () => {
+  for (const W of [320, 360, 393, 430]) {
+    const pad = edgePad(W);
+    assert.ok(pad >= 36, `${W}: ${pad} px`); // the gesture zone is about 24–32 px
+    assert.ok(pad >= W * 0.1 - 1e-9, `${W}: a tenth of the width`);
+    assert.ok(W - 2 * pad >= W * 0.75, `${W}: the figure still most of the width`);
+  }
+  const src = readFileSync(new URL('../public/play/line.js', import.meta.url), 'utf8');
+  assert.match(src, /pad = edgePad\(W\)/, 'layout() places the figure by it');
 });
