@@ -1,16 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
-import * as T from '../public/lab/tetris.js';
-import { LAB_GAMES } from '../public/lab.js';
+import * as T from '../public/play/tetris.js';
+import { GAME_MODULES } from '../public/games.js';
 import { GAME_SFX } from '../public/games.js';
 import { catHeadSVG } from '../public/pet.js';
 
-// «Котопад» in «🧪 Лаборатория» (the owner, 1.01: «кошачий тетрис… механика чуть лучше, чем в обычном; со звуками интересными»):
+// «Котопад» (GAMES.tetris, first in «🧪 Лаборатория»; the owner, 1.01: «кошачий тетрис… механика чуть лучше, чем в обычном; со звуками интересными»):
 // the classic falling pieces (a bag of seven, the next three, a spare one, SRS turns, half a second on the ground) and three
 // cat things of its own: litters of one fur and a row of one fur ×3, a sleepy cat that flows into pits, a ball of yarn that
 // takes every cat of its fur. The box has no DOM, so the game is played here.
-const src = readFileSync(new URL('../public/lab/tetris.js', import.meta.url), 'utf8');
+const src = readFileSync(new URL('../public/play/tetris.js', import.meta.url), 'utf8');
 const { COLS, ROWS } = T;
 const EMPTY = '.'.repeat(COLS);
 
@@ -28,10 +28,9 @@ const I_LAST = { type: 'I', rot: 1, x: COLS - 3, y: 0 }; // an I standing in the
 const cellsAt = (st) => T.cellsOf(st.piece).map((q) => `${q.x},${q.y}`).sort();
 const drop = (st, piece) => { st.piece = { rot: 0, c: 0, k: 'cat', ball: -1, ...piece }; return T.slam(st); };
 
-test('«Котопад» is in the lab and keeps its contract: the rules card, its sounds, play(g)', async () => {
-  const entry = LAB_GAMES.find((x) => x.id === 'tetris');
-  assert.ok(entry, 'public/lab.js lists it');
-  const m = await entry.load();
+test('«Котопад» is a game of its own module and keeps its contract: the rules card, its sounds, play(g)', async () => {
+  assert.equal(GAME_MODULES.tetris, './play/tetris.js', 'runGame loads it');
+  const m = await import(new URL('../public/play/tetris.js', import.meta.url));
   assert.equal(m.def, T.def);
   assert.equal(T.def.name, 'Котопад');
   assert.ok(T.def.rules.length <= 3 && T.def.how.length <= 60, 'a card that fits on 320 px');

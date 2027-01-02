@@ -1,4 +1,4 @@
-// A player of «Кошачий паровозик» (public/lab/snake.js) for the tests and the browser check: not a test itself (npm test runs
+// A player of «Кошачий паровозик» (public/play/snake.js) for the tests and the browser check: not a test itself (npm test runs
 // *.test.js). botTurn(s, api, o) is the way to go now or null; api is the game's module (the browser passes window.__snake.api),
 // the function uses nothing else, so the browser check can send its source as it is.
 // o.colours: go for kittens of the fur behind her (triples), else the nearest one; o.exitAt: kittens in the train that send her

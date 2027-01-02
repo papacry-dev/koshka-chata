@@ -1,13 +1,13 @@
-// «Кошачий паровозик» (🧪 Лаборатория, public/lab/snake.js): the rules played in node. The rooms are well built, she walks and
+// «Кошачий паровозик» (GAMES.snake, first in «🧪 Лаборатория»; public/play/snake.js): the rules played in node. The rooms are well built, she walks and
 // turns as a snake does, kittens join behind her, three of a fur run home, a bump scatters them, every edge of a room leads in
 // at the other one, the boxes, the dog, the roof's pigeon, the door and the way out, the clock, and whole games by bots of three
-// skills (what def.par is chosen from). The look's pure bits (public/lab/snake-scene.js): each room's scene, the iris between
+// skills (what def.par is chosen from). The look's pure bits (public/play/snake-scene.js): each room's scene, the iris between
 // rooms, the logo's size, the intro's road.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import * as snake from '../public/lab/snake.js';
-import { botGame } from './lab-snake-bot.js';
-import * as scene from '../public/lab/snake-scene.js';
+import * as snake from '../public/play/snake.js';
+import { botGame } from './snake-bot.js';
+import * as scene from '../public/play/snake-scene.js';
 
 const {
   COLS, ROWS, DOOR_C, DURATION, PTS, ROOMS, DIZZY, ROOM_PAUSE, EXIT_SPEED, SPEED_UP, def, sfx, swipeDir, tapDir,
@@ -34,7 +34,7 @@ function run(s, until, max = 10) {
   return ev;
 }
 
-test('the lab card and the countdown: the contract, the sounds it plays are its own or the shell\'s', () => {
+test('the rules card and the countdown: the contract, the sounds it plays are its own or the shell\'s', () => {
   assert.equal(def.name, 'Кошачий паровозик');
   assert.ok(def.rules.length <= 3 && def.how && def.desc.includes('4 комнаты'));
   assert.ok(def.par > 0);

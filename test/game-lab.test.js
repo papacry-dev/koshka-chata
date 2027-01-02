@@ -2,15 +2,19 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { LAB_GAMES } from '../public/lab.js';
-import { kit, fanfareTier } from '../public/games.js';
+import { kit, fanfareTier, GAME_MODULES } from '../public/games.js';
 
 // «🧪 Лаборатория» (the owner, 1.01: three new games «предложи, я поиграю, опробую, будем дорабатывать и включать потом»):
 // the author plays new games in the usual shell before players see them; no server, no rewards, no records.
 const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 
-test('every game of the lab keeps the contract: def for the rules card, its sounds in public/sfx, play(g) → { preview, start }', async () => {
+// A game out of the lab (GAME_MODULES, public/play/, 2.01) keeps the same contract: runGame takes it the lab's way.
+const modules = Object.entries(GAME_MODULES).map(([id, p]) => ({ id, load: () => import(new URL(`../public/${p.slice(2)}`, import.meta.url)) }));
+
+test('every game of the lab and of its own module keeps the contract: def for the rules card, its sounds in public/sfx, play(g) → { preview, start }', async () => {
   const ids = new Set();
-  for (const { id, load } of LAB_GAMES) {
+  assert.ok(modules.length >= 3, 'the three out of the lab');
+  for (const { id, load } of [...LAB_GAMES, ...modules]) {
     assert.match(id, /^[a-z][a-z0-9-]*$/, id);
     assert.ok(!ids.has(id), `${id} once`); ids.add(id);
     const m = await load();

@@ -5,7 +5,7 @@
 
 import { catHeadSVG } from './pet.js';
 import { headPicture, pawPicture } from './cat-live.js';
-import { GAMES, PLAY_GAMES, GAME_COIN_STEPS, REWARDED_GAMES_PER_DAY, TRAIT_PERKS, WEEK_PRIZES, WEEK_PRIZE_REST, PAIR_LEAGUE_MEDALS_MIN, PAIR_PURRS, leagueMedals, plural, purrRule } from './shared.js';
+import { GAMES, PLAY_GAMES, GAME_COIN_STEPS, gamePoints, gameCoinSteps, isNewGame, REWARDED_GAMES_PER_DAY, TRAIT_PERKS, WEEK_PRIZES, WEEK_PRIZE_REST, PAIR_LEAGUE_MEDALS_MIN, PAIR_PURRS, leagueMedals, plural, purrRule } from './shared.js';
 import { COLS, ROWS, WHITE, BLAST, newBoard, play, findMoves, adjacent, boardFrom, boardRows } from './match3.js';
 import * as art from './games-art.js';
 
@@ -74,6 +74,9 @@ export const GAME_SFX = {
   power: ['whoosh', 'land', 'ding', 'fall'],
   memory: ['flip', 'chime', 'bom'],
 };
+/** Games of their own module (out of «🧪 Лаборатория», 2.01): loaded as the game opens (runGame opts.load, app.js lazy); their
+ *  def, play and sounds come with the module, as a lab game's. */
+export const GAME_MODULES = { tetris: './play/tetris.js', blocks: './play/blocks.js', snake: './play/snake.js' };
 /** The steps a streak climbs: the major pentatonic up to the octave, semitones over the game's own note. */
 const PENTA = [0, 2, 4, 7, 9, 12];
 /** From this hit in a row on nothing grows: the note is at the top and every layer is in. */
@@ -102,6 +105,10 @@ export function fanfareTier(score, game, records, par = GAMES[game]?.par) {
 }
 
 export function runGame(name, opts) {
+  if (GAME_MODULES[name] && !opts.lab) {
+    return (opts.load || ((p) => import(p)))(GAME_MODULES[name])
+      .then((m) => runGame(name, { ...opts, lab: { def: m.def, sfx: m.sfx || [], play: m.play } }));
+  }
   const overlay = document.createElement('div');
   overlay.className = 'game-overlay';
   overlay.innerHTML = `<canvas></canvas><div class="game-hud"><span class="hud-l"></span><span class="hud-r"></span></div>
@@ -1623,9 +1630,9 @@ const playedBy = (players, k) => players.filter((p) => p[k] > 0);
  *  numbers). A record lower than five of ours in its game goes nowhere: it is struck through, the rule in a form (idea 26). */
 export function playerRows(players, meId) {
   if (!players.length) return '<li class="muted">Пока никто</li>';
-  const sum = (p) => Object.keys(GAMES).reduce((a, k) => a + (p[k] || 0), 0);
+  const sum = (p) => Object.keys(GAMES).reduce((a, k) => a + gamePoints(k, p[k] || 0), 0); // as weekRanking counts
   const out = new Set(Object.keys(GAMES).flatMap((k) => playedBy(players, k).sort((a, b) => b[k] - a[k]).slice(COUNTED).map((p) => `${p.user_id}:${k}`)));
-  const rec = (p, k, gm) => `<i${out.has(`${p.user_id}:${k}`) ? ' class="out"' : ''}>${gm.emoji} ${p[k]}</i>`;
+  const rec = (p, k, gm) => `<i${out.has(`${p.user_id}:${k}`) ? ' class="out"' : ''}>${gm.emoji} ${gamePoints(k, p[k])}</i>`;
   return players.map((p, i) => `<li${p.user_id === meId ? ' class="me"' : ''}><span class="pos">${i + 1}</span><span class="name">${esc(p.name)}<span class="lb-sub">${Object.entries(GAMES).filter(([k]) => p[k]).map(([k, gm]) => rec(p, k, gm)).join(' ')}</span></span><span class="sc">${sum(p)}</span></li>`).join('');
 }
 
@@ -1638,10 +1645,10 @@ export function wholeGames(t, games = Object.keys(PLAY_GAMES)) {
 }
 
 /** The tournament card's button to the points that are missing (idea 26): of the games where mine go in whole the one that gives
- *  the most (the biggest GAMES.par; the same par: the first), one tap to play. Not for the leader, nor when no game is marked. */
+ *  the most (the biggest GAMES.par on the common scale, gamePoints; the same: the first), one tap to play. Not for the leader, nor when no game is marked. */
 export function tourGo(t, whole) {
   if (!whole.length || !(t.mine?.rank > 1)) return '';
-  const k = whole.reduce((a, b) => (GAMES[b].par > GAMES[a].par ? b : a));
+  const k = whole.reduce((a, b) => (gamePoints(b, GAMES[b].par) > gamePoints(a, GAMES[a].par) ? b : a));
   const def = GAMES[k];
   return `<button class="btn secondary block tour-go" data-a="play" data-v="${k}"><span aria-hidden="true">▶</span><span class="tg-name">${def.emoji} ${def.short || def.name}</span><span class="tg-free">· всё в зачёт</span></button>`;
 }
@@ -1721,12 +1728,12 @@ export function gamePanel(rec, game, { pairs = false, world = null } = {}) {
  *  my best of the week «540 ▾» («—» not played yet), opens the records and «▶ Играть» under them, one game at a time (the owner,
  *  31.12; app.js S.gameOpen). The row keeps who holds the record and, when my points would go to the chat whole (wholeGames),
  *  «· всё в зачёт». A closed panel is inert, out of reach. */
-export function gameItem(game, { rec, world = null, best = 0, open = false, pairs = false, whole = false } = {}) {
+export function gameItem(game, { rec, world = null, best = 0, open = false, pairs = false, whole = false, now = Date.now() } = {}) {
   const def = GAMES[game];
   return `<div class="game-item${open ? ' open' : ''}" data-game="${game}"><div class="gi-line">`
     + `<button class="fair-cat game-row" data-a="play" data-v="${game}" aria-label="Играть: ${def.name}">`
     + `<span class="game-tile" aria-hidden="true">${def.emoji}<i class="gt-play">▶</i></span>`
-    + `<span class="info"><span class="nm">${def.name}</span>${recordSub(rec)}<span class="go"><span class="game-stat">${STAT_LABEL[def.stat]}</span>${whole ? '<span class="gi-free">· всё в зачёт</span>' : ''}</span></span></button>`
+    + `<span class="info"><span class="nm">${def.name}${isNewGame(game, now) ? ' <span class="gi-new">новое</span>' : ''}</span>${recordSub(rec)}<span class="go"><span class="game-stat">${STAT_LABEL[def.stat]}</span>${whole ? '<span class="gi-free">· всё в зачёт</span>' : ''}</span></span></button>`
     + `<button class="fair-cat gi-rec" data-a="gameOpen" data-v="${game}" aria-expanded="${open}" aria-label="Рекорды: ${def.name}">`
     + `<span class="pts">${best > 0 ? `<b>${best}</b>` : '<b class="none">—</b>'}</span><span class="chev" aria-hidden="true">▾</span></button></div>`
     + `<div class="game-panel"${open ? '' : ' inert'}><div class="gp-in"><div class="gp-box">${gamePanel(rec, game, { pairs, world })}</div></div></div></div>`;
@@ -1767,9 +1774,9 @@ export function fillAvatars(root, load) {
   }
 }
 
-/** Coin steps of one game as this cat is paid (src/game.js: a playful cat +50%): the reached step and the next one. */
-export function coinLadder(score, mult = 1) {
-  const steps = GAME_COIN_STEPS.map((s) => ({ ...s, coins: Math.round(s.coins * mult) }));
+/** Coin steps of one game (in its own points, gameCoinSteps) as this cat is paid (src/game.js: a playful cat +50%): the reached step and the next one. */
+export function coinLadder(score, mult = 1, game) {
+  const steps = gameCoinSteps(game).map((s) => ({ ...s, coins: Math.round(s.coins * mult) }));
   const at = steps.findLastIndex((s) => score >= s.score);
   return { steps, at, next: steps[at + 1] || null };
 }
@@ -1778,10 +1785,10 @@ export function coinLadder(score, mult = 1) {
 export const gainText = (gain) => { const v = Math.round(gain * 10) / 10; return v > 0 ? `+${v}` : ''; };
 
 /** What the game did for the chat (a pair: «Паре +80 · 2-е из 6 пар»): its place and what goes to the tournament, or the points it added and the place it left. */
-export function chatLine(r) {
+export function chatLine(r, name) {
   if (!r.chatRank) return '';
   const pairs = isPairs(r);
-  if (!(r.chatGain > 0)) return `${pairs ? 'Пара' : 'Чат'}: <b>${r.chatRank}-е</b> ${ofLeague(r.chats, pairs)} · в турнир идёт рекорд ${r.best}`;
+  if (!(r.chatGain > 0)) return `${pairs ? 'Пара' : 'Чат'}: <b>${r.chatRank}-е</b> ${ofLeague(r.chats, pairs)} · в турнир идёт ${GAMES[name]?.scale > 1 ? gamePoints(name, r.best) : `рекорд ${r.best}`}`;
   const up = r.chatWas && r.chatRank < r.chatWas ? ` <span class="up">▲ было ${r.chatWas}-е</span>` : '';
   return `${pairs ? 'Паре' : 'Чату'} <b>+${r.chatGain}</b> · <b>${r.chatRank}-е</b> ${ofLeague(r.chats, pairs)}${up}`;
 }
@@ -1809,7 +1816,7 @@ export function wantLine(w, pet = {}) {
  *  buttons in sight, the records are a scroll away). */
 export function resultSheet(r, name, { left = 0, pet = {} } = {}) {
   const def = GAMES[name], rw = r.rewards;
-  const { steps, at, next } = coinLadder(r.score, pet.traits?.includes('playful') ? TRAIT_PERKS.playfulGames : 1);
+  const { steps, at, next } = coinLadder(r.score, pet.traits?.includes('playful') ? TRAIT_PERKS.playfulGames : 1, name);
   const bonus = rw && r.newRecord ? rw.coins - (at >= 0 ? steps[at].coins : 0) : 0; // +10 for a beaten record of the week
   const rec = r.newRecord ? `🎉 Новый рекорд ${bonus > 0 ? `<span class="nw">недели · +${bonus} 🪙</span>` : 'недели'}` : `рекорд недели <b>${r.best}</b>`;
   const tile = (s, i) => `<span${i === at ? ' class="got"' : i < at ? ' class="past"' : i === at + 1 ? ' class="next"' : ''}><b>🪙 ${s.coins}</b>${s.score}+</span>`;
@@ -1817,7 +1824,7 @@ export function resultSheet(r, name, { left = 0, pet = {} } = {}) {
   const chips = rw ? [rw.coins > 0 ? `<span class="coin">+${rw.coins} 🪙</span>` : '', rw.purrs ? `<span class="purr">+${Number(rw.purrs).toLocaleString('ru-RU')} мурр${isPairs(r) ? ` · 💞×${PAIR_PURRS}` : ''}</span>` : '',
     rw.level ? `<span class="purr">⭐ уровень ${rw.level}!</span>` : '', // no «опыт»: it shows nowhere and grows nothing (idea 29)
     gain ? `<span>${gain} ${rw.stat === 'strength' ? '💪 силы' : '🐾 ловкости'}</span>` : '', rw.mood ? `<span>+${rw.mood} 😸</span>` : ''].join('') : '';
-  const chat = chatLine(r), gap = gapLine(r);
+  const chat = chatLine(r, name), gap = gapLine(r);
   const egg = pet.status === 'egg';
   return `<h3>${def.emoji} ${def.name}</h3>
     <div class="result-big">${r.score}</div>
@@ -1841,5 +1848,5 @@ export function bragText(r, name, title) {
   return `${def.emoji} ${r.score} ${points(r.score)} в игре «${def.name}»${title && !pairs ? ` за чат «${title}»` : ''}!${place} Побьёшь? 😏`;
 }
 
-/** What a game of «🧪 Лаборатория» (public/lab/<id>.js) draws with: the same pieces the games here use (g.kit). */
+/** What a game of «🧪 Лаборатория» (public/lab/<id>.js) or of its own module (GAME_MODULES) draws with: the same pieces the games here use (g.kit). */
 export const kit = { drawFace, peekCat, roundRect, drawFloaters, sparkle, shade, floorBand, pawPrint, bakeM3, M3_FURS };
