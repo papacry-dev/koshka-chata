@@ -1390,7 +1390,7 @@ export function play(g) {
     draw(dt, now);
     const sec = Math.max(0, Math.ceil(left));
     if (!ended && !frozen) g.clock(left);
-    g.hudL.textContent = `⭐ ${shown}${st.combo >= 2 && !gone ? `  🔥${st.combo}` : ''}`;
+    g.hudL.textContent = `🙀 ${shown}${st.combo >= 2 && !gone ? `  🔥${st.combo}` : ''}`;
     g.hudR.textContent = gone ? `раунд ${st.round}` : `⏱ ${sec}`; // the end: how far it came, in place of the 0
     g.hudR.classList.toggle('hurry', sec <= 10 && sec > 0 && !ended && !frozen);
     requestAnimationFrame(frame);
@@ -1405,7 +1405,7 @@ export function play(g) {
 
   return {
     preview() {
-      g.hudL.textContent = '⭐ 0'; g.hudR.textContent = `⏱ ${ROUND_SEC}`;
+      g.hudL.textContent = '🙀 0'; g.hudR.textContent = `⏱ ${ROUND_SEC}`;
       const I = introLayout(g.W, g.H);
       intro = { t0: performance.now(), last: 0, spawn: 0.3, bounce: 0, paw: 0, sparks: [], art: null, cats: [0.7, 0.4, 0.12].map((k) => introCat(I, I.fall + (I.box.y - I.fall) * k)) };
       drawIntro(0, performance.now());

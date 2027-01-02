@@ -780,7 +780,7 @@ export function play(g) {
     const shownLeft = left() - flights.reduce((a, f) => a + f.sec, 0); // a fish's seconds show as it reaches the clock
     const sec = Math.max(0, Math.ceil(shownLeft));
     if (!ended) g.clock(shownLeft);
-    g.hudL.textContent = `⭐ ${shown}`;
+    g.hudL.textContent = `🧩 ${shown}`;
     g.hudR.textContent = `⏱ ${sec}`;
     g.hudR.classList.toggle('hurry', sec <= 10 && sec > 0 && !ended);
     requestAnimationFrame(frame);
@@ -802,7 +802,7 @@ export function play(g) {
 
   return {
     preview() { // the title scene, on its own frames until start()
-      g.hudL.textContent = '⭐ 0'; g.hudR.textContent = `⏱ ${START_SEC}`;
+      g.hudL.textContent = '🧩 0'; g.hudR.textContent = `⏱ ${START_SEC}`;
       introStart(); draw(0);
       requestAnimationFrame(introFrame);
     },

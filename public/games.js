@@ -319,7 +319,7 @@ function catchGame(g) {
     floaters = floaters.filter((f) => f.a > 0);
     ctx.restore();
 
-    g.hudL.textContent = `⭐ ${score}${combo >= 10 ? `  ×${combo >= 20 ? 3 : 2}` : ''}`;
+    g.hudL.textContent = `🐟 ${score}${combo >= 10 ? `  ×${combo >= 20 ? 3 : 2}` : ''}`;
     g.hudR.textContent = `⏱ ${Math.ceil(left)}`;
     g.clock(left);
     if (left <= 0) { back.release(); return g.finish(score); }
@@ -351,7 +351,7 @@ function catchGame(g) {
 
   return {
     preview() {
-      g.hudL.textContent = '⭐ 0'; g.hudR.textContent = `⏱ ${DURATION}`;
+      g.hudL.textContent = '🐟 0'; g.hudR.textContent = `⏱ ${DURATION}`;
       intro = { t0: performance.now(), last: 0, fish: [0.2, 0.5, 0.8, 0.35].map((k, i) => ({ x: g.W * [0.2, 0.75, 0.45, 0.88][i], y: -30 + k * g.H * 0.8, v: rnd(70, 110), e: FOODS[i], rot: rnd(0, 6), ph: rnd(0, 6) })) };
       requestAnimationFrame(introFrame);
     },
@@ -429,7 +429,7 @@ function powerGame(g) {
     floaters = floaters.filter((f) => f.a > 0);
     ctx.font = '16px system-ui, sans-serif'; ctx.fillStyle = '#6c757d';
     ctx.fillText('Жми, когда стрелка в зелёной зоне', W / 2, by + bh + 40);
-    g.hudL.textContent = `💪 ${score}${combo > 2 ? `  🔥${combo}` : ''}`;
+    g.hudL.textContent = `🐈 ${score}${combo > 2 ? `  🔥${combo}` : ''}`;
     g.hudR.textContent = '❤️'.repeat(lives) + '🤍'.repeat(3 - lives);
   }
 
@@ -1481,7 +1481,7 @@ function match3Game(g) {
     draw(dt, now);
     const left = Math.max(0, Math.ceil(DURATION - el));
     if (!ended) g.clock(DURATION - el);
-    g.hudL.textContent = `⭐ ${shown}`;
+    g.hudL.textContent = `💎 ${shown}`;
     g.hudR.textContent = `⏱ ${left}`;
     g.hudR.classList.toggle('hurry', left <= 10 && left > 0);
     requestAnimationFrame(frame);
@@ -1529,7 +1529,7 @@ function match3Game(g) {
 
   return {
     preview() {
-      g.hudL.textContent = '⭐ 0'; g.hudR.textContent = `⏱ ${DURATION}`;
+      g.hudL.textContent = '💎 0'; g.hudR.textContent = `⏱ ${DURATION}`;
       introFx = art.sparks();
       intro = { t0: performance.now(), last: 0, hop: 0.9, who: -1, at: 0, sparked: false, rects: art.introRects(g) };
       requestAnimationFrame(introFrame);
