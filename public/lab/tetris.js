@@ -4,21 +4,25 @@
 // off a wall (SRS kicks), half a second on the ground before a piece sets (15 moves at most). Its own: the cats come in five
 // furs, four pieces of a litter in a row, and a row of one fur counts thrice («мурр-линия»); a sleepy cat is liquid and flows
 // into the pits under it; a ball of yarn in a cleared row takes every cat of its fur after it, the rest lie down where they
-// were (and more rows may go: a cascade). 90 seconds, a level faster every 15; a full box does not end the game, the top half
-// of the cats run away. The box below has no DOM (test/lab-tetris.test.js plays it in node); play(g) draws it, takes the finger.
+// were (and more rows may go: a cascade). The game is a row of rounds of 60 s (the owner, 2.01: «следующий раунд быстрее, потом
+// ещё быстрее»): the speed keeps within a round, each round has its goal in rows (5, then +2); met, the seconds left pay and the
+// next round falls faster on the same box; the minute out without it, the game is over. Points × the round. A full box does not
+// end the game, the top half of the cats run away. The box below has no DOM (test/lab-tetris.test.js plays it in node); play(g) draws it, takes the finger.
 
 import { catHeadSVG } from '../pet.js';
 
 // ================================================================ the box, no DOM
 export const COLS = 9, ROWS = 16, N = COLS * ROWS;
-export const DURATION = 90, LEVEL_SEC = 15, LEVELS = 6;
-/** Seconds a row at levels 1..6: a piece crosses the empty box in 13 s at first and in 3 s at the end. */
-export const FALL = [0.8, 0.62, 0.48, 0.37, 0.28, 0.2];
+/** A round is ROUND_SEC s; its goal is GOAL.first rows, GOAL.step more each next one; met, every whole second left pays BONUS_PTS ×
+ *  the round («за скорость»), and ROUND_PAUSE s of a banner lead into the next one. */
+export const ROUND_SEC = 60, GOAL = { first: 5, step: 2 }, BONUS_PTS = 2, ROUND_PAUSE = 1.8;
+/** Seconds a row in rounds 1..8 (later ones stay at the last): a piece crosses the empty box in 13 s at first, 2 s in round 8. */
+export const FALL = [0.8, 0.64, 0.5, 0.39, 0.3, 0.23, 0.17, 0.12];
 /** On the ground a piece waits LOCK_DELAY s before it sets; a move or a turn there starts the wait over, MAX_RESETS times. */
 export const LOCK_DELAY = 0.5, MAX_RESETS = 15;
 /** The shelf shows QUEUE pieces; a litter is LITTER pieces of one fur in a row, the next litter of another fur. */
 export const QUEUE = 3, FURS = 5, LITTER = 4;
-/** Points of rows gone at once: 1, 2, 3, 4 (a «котопад»); more come only in a cascade, +30 each. Everything × the level. */
+/** Points of rows gone at once: 1, 2, 3, 4 (a «котопад»); more come only in a cascade, +30 each. Everything × the round. */
 export const LINE_PTS = [0, 10, 30, 50, 80];
 /** A streak of pieces that each clear a row: +5 × (streak − 1); a cat that runs after a ball: +2; an empty box: +100. */
 export const COMBO_PTS = 5, RUN_PTS = 2, PERFECT_PTS = 100;
@@ -53,9 +57,18 @@ const KICKS_I = {
   '30': [[0, 0], [1, 0], [-2, 0], [1, -2], [-2, 1]], '03': [[0, 0], [-1, 0], [2, 0], [-1, 2], [2, -1]],
 };
 
-export const levelAt = (sec) => Math.min(LEVELS, 1 + Math.floor(Math.max(0, sec) / LEVEL_SEC));
-export const fallSec = (level) => FALL[clamp(Math.floor(level) || 1, 1, FALL.length) - 1];
-/** Points of n rows at once, before the level and the doubles. */
+export const fallSec = (round) => FALL[clamp(Math.floor(round) || 1, 1, FALL.length) - 1];
+/** Rows to clear in round r. */
+export const roundGoal = (r) => GOAL.first + GOAL.step * (Math.max(1, r) - 1);
+/** The points of the seconds left when the goal of round r is met. */
+export const speedBonus = (left, r) => Math.floor(Math.max(0, left)) * BONUS_PTS * r;
+/** The goal met with `left` s on the clock: they pay, the next round starts from zero rows. Returns the bonus. */
+export function nextRound(st, left) {
+  const bonus = speedBonus(left, st.round);
+  st.score += bonus; st.bonus += bonus; st.rounds++; st.round++; st.roundLines = 0;
+  return bonus;
+}
+/** Points of n rows at once, before the round and the doubles. */
 export const linePts = (n) => (n <= 4 ? LINE_PTS[Math.max(0, n)] : LINE_PTS[4] + 30 * (n - 4));
 /** The multiplier of a wave with m rows of one fur. */
 export const murrX = (m) => MURR_X ** Math.min(MURR_MAX, m);
@@ -73,7 +86,7 @@ const pick = (st, n) => Math.floor(random(st) * n);
 export function newGame(seed = Math.floor(Math.random() * 2 ** 32)) {
   const st = {
     s: seed >>> 0, ids: 0, cells: new Array(N).fill(null), bag: [], queue: [], fur: -1, litter: 0, dealt: 0, sinceSleepy: 0, sinceYarn: 0,
-    piece: null, hold: null, held: false, level: 1, fall: 0, lockT: 0, resets: 0, lowest: 0,
+    piece: null, hold: null, held: false, round: 1, roundLines: 0, rounds: 0, bonus: 0, fall: 0, lockT: 0, resets: 0, lowest: 0,
     score: 0, lines: 0, combo: 0, b2b: false, pieces: 0, murrs: 0, yarns: 0, scatters: 0,
   };
   while (st.queue.length < QUEUE) st.queue.push(deal(st));
@@ -172,13 +185,13 @@ export function hold(st) {
   return enter(st, d);
 }
 
-/** Time passes: the piece falls a row every fallSec(level) s; on the ground it sets after LOCK_DELAY. Returns lock's answer then. */
+/** Time passes: the piece falls a row every fallSec(round) s; on the ground it sets after LOCK_DELAY. Returns lock's answer then. */
 export function tick(st, dt) {
   if (!st.piece) return null;
   if (!grounded(st)) {
     st.lockT = 0;
     st.fall += dt;
-    const per = fallSec(st.level);
+    const per = fallSec(st.round);
     while (st.fall >= per && !grounded(st)) { st.fall -= per; down(st); }
     if (!grounded(st)) return null;
     st.fall = 0;
@@ -198,13 +211,14 @@ const at = (i, cell) => ({ id: cell.id, c: cell.c, k: cell.k, col: i % COLS, row
  * The piece sets. Its cats join the box (a sleepy one flows down first), then full rows go in waves: rows above come down;
  * a ball of yarn among them takes every cat of its fur, the rest lie down as far as they can, and that may fill more rows.
  * Returns what happened for the screen: { piece, placed, flows, waves: [{ k, rows, murr: [{ row, c }], cleared, falls, balls,
- * ran, settle, points }], lines, points, combo, comboPts, b2b, perfect, perfectPts, over }. over: a cat set above the box.
+ * ran, settle, points }], lines, points, combo, comboPts, b2b, perfect, perfectPts, over, goal }. over: a cat set above the box;
+ * goal: the rows of this round reached its goal (the screen ends the round).
  */
 export function lock(st) {
   const p = st.piece;
   if (!p) return null;
   st.piece = null; st.pieces++;
-  const res = { piece: p, placed: [], flows: [], waves: [], lines: 0, points: 0, combo: 0, comboPts: 0, b2b: false, perfect: false, perfectPts: 0, over: false, dropped: 0 };
+  const res = { piece: p, placed: [], flows: [], waves: [], lines: 0, points: 0, combo: 0, comboPts: 0, b2b: false, perfect: false, perfectPts: 0, over: false, goal: false, dropped: 0 };
   for (const q of cellsOf(p)) {
     if (q.y < 0) { res.over = true; continue; } // above the box: it falls out, and the box is too full
     const cell = { id: ++st.ids, c: p.c, k: q.i === p.ball ? 'yarn' : p.k };
@@ -213,7 +227,7 @@ export function lock(st) {
   }
   if (p.k === 'sleepy') res.flows = pour(st, res.placed);
   for (let k = 1; ; k++) { const w = wave(st, k); if (!w) break; res.waves.push(w); }
-  const lv = st.level;
+  const lv = st.round;
   res.lines = res.waves.reduce((a, w) => a + w.rows.length, 0);
   if (res.lines) {
     st.combo++;
@@ -230,7 +244,8 @@ export function lock(st) {
     res.perfectPts = res.perfect ? PERFECT_PTS * lv : 0;
   } else st.combo = 0;
   res.points = res.waves.reduce((a, w) => a + w.points, 0) + res.comboPts + res.perfectPts;
-  st.score += res.points; st.lines += res.lines;
+  st.score += res.points; st.lines += res.lines; st.roundLines += res.lines;
+  res.goal = st.roundLines >= roundGoal(st.round);
   st.murrs += res.waves.reduce((a, w) => a + w.murr.length, 0);
   st.yarns += res.waves.reduce((a, w) => a + (w.ran.length ? 1 : 0), 0);
   return res;
@@ -372,10 +387,10 @@ export const boardRows = (st) => Array.from({ length: ROWS }, (_, r) => Array.fr
 export const def = {
   name: 'Котопад',
   emoji: '🙀',
-  desc: 'Котики падают в коробку фигурами по четыре: собери ряд, и он уйдёт. Ряд одного окраса ×3, клубок уводит котиков своего окраса. 90 секунд.',
+  desc: 'Котики падают в коробку фигурами по четыре: собери ряд, и он уйдёт. Ряд одного окраса ×3, клубок уводит котиков своего окраса. Раунды по 60 секунд: собери нужные ряды, и следующий быстрее.',
   rules: [['ряд', '+10'], ['один окрас', '×3'], ['🧶 клубок', 'уводит окрас']],
   how: 'Тап — поворот, веди — сдвиг, смахни вниз — бросок',
-  par: 1200, // about what a careful player makes (test/lab-tetris.test.js plays it)
+  par: 4500, // about what a careful player makes in about 5 rounds (test/lab-tetris.test.js plays it)
 };
 /** Its sounds (public/sfx/, loaded with it): a soft thump into the box and a row's purr of its own, the rest the other games'. */
 export const sfx = ['plop', 'murr', 'mew', 'chime', 'flip', 'swoosh', 'whoosh', 'harp', 'blub', 'powerup', 'hiss', 'fall', 'rustle', 'ding'];
@@ -387,6 +402,7 @@ const G = 90; // rows/s² of a fall
 const fallMs = (rows) => (rows > 0 ? Math.sqrt((2 * rows) / G) * 1000 : 0);
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 const rnd = (a, b) => a + Math.random() * (b - a);
+const rowsWord = (n) => (n % 10 === 1 && n % 100 !== 11 ? 'ряд' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'ряда' : 'рядов');
 const haptic = (t = 'light') => { try { globalThis.Telegram?.WebApp?.HapticFeedback?.impactOccurred(t); } catch {} };
 const hapticN = (t) => { try { globalThis.Telegram?.WebApp?.HapticFeedback?.notificationOccurred(t); } catch {} };
 const isDark = (hex) => { const n = parseInt(String(hex).slice(1, 7), 16); return ((n >> 16) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11) / 255 < 0.3; };
@@ -402,6 +418,8 @@ export function play(g) {
   const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
   const st = newGame();
   let running = false, ended = false, finished = false, busy = false, t0 = 0, last = 0, el = 0;
+  // the round's clock: `left` s; frozen from the piece that met the goal until the next round starts
+  let left = ROUND_SEC, frozen = false, lastNow = 0, gone = null;
   let sprites = new Map(), leaving = [], steps = [], parts = [], floaters = [], flashes = [], trails = [], rolls = [], notes = [];
   let banner = null, shake = null, shown = 0, happyUntil = 0, pawUp = 0, look = null, vis = null, spin = 0, touch = null, keyOn = false;
   const noted = new Set();
@@ -526,7 +544,25 @@ export function play(g) {
       }
     });
     if (res.perfect) later(t, () => { bannerOf('Пустая коробка!', '#f4a300', 1300); sound('sparkle', { vol: 0.8 }); sound('chord', { vol: 0.7, delay: 0.05 }); sound('wow', { vol: 0.75, delay: 0.12 }); hapticN('success'); });
-    later(t, () => { busy = false; sync(); if (res.over) topOut(); else next(); });
+    if (res.goal) frozen = true; // the goal is met as the piece sets: the clock stops there
+    later(t, () => { busy = false; sync(); if (res.goal) roundUp(res.over); else if (res.over) topOut(); else next(); });
+  }
+
+  /** The goal of the round met: the seconds left pay, a banner, a breath, and the next round falls faster on the same box. */
+  function roundUp(over) {
+    busy = true; touch = null;
+    const L = layout(), bonus = nextRound(st, left);
+    bannerOf(`Раунд ${st.round} — быстрее!`, '#3a86ff', ROUND_PAUSE * 1000);
+    if (bonus) floaters.push({ x: L.W / 2, y: L.y0 + L.bh * 0.52, t: `+${bonus} за скорость`, c: '#f08427', a: 1.6 });
+    sound('powerup', { vol: 0.8, rate: 2 ** (Math.min(st.round - 2, 10) / 12) });
+    sound('chord', { vol: 0.6, delay: 0.08 });
+    if (bonus) { sound('ding', { vol: 0.7, delay: 0.3 }); sound('sparkle', { vol: 0.55, delay: 0.35 }); }
+    hapticN('success');
+    happyUntil = performance.now() + ROUND_PAUSE * 1000; pawUp = 1;
+    later(ROUND_PAUSE * 1000, () => {
+      busy = false; left = ROUND_SEC; frozen = false;
+      if (over) topOut(); else next();
+    });
   }
 
   function popWave(w, res, i) {
@@ -576,7 +612,7 @@ export function play(g) {
     }
     const fur = w.balls[0].c;
     bannerOf(`${FUR_NAMES[fur]} — за клубком!`, F[fur].ink, 1100);
-    floaters.push({ ...cellXY(L, COLS / 2, w.balls[0].row - 1.6), t: `+${RUN_PTS * st.level * w.ran.length}`, c: F[fur].ink, a: 1.2 });
+    floaters.push({ ...cellXY(L, COLS / 2, w.balls[0].row - 1.6), t: `+${RUN_PTS * st.round * w.ran.length}`, c: F[fur].ink, a: 1.2 });
     sound('rustle', { vol: 0.9 }); sound('swoosh', { vol: 0.7, delay: 0.05 });
     for (let j = 0; j < 3; j++) sound('mew', { rate: rnd(1.1, 1.5), vol: 0.45, delay: 0.1 + j * 0.09, max: 6 });
     hapticN('success');
@@ -604,6 +640,7 @@ export function play(g) {
 
   function next() {
     if (ended) return end();
+    if (st.round === 1 && !st.pieces) notes.push({ t: [`Раунд 1: собери ${roundGoal(1)} ${rowsWord(roundGoal(1))}`, `за ${ROUND_SEC} секунд`], c: '#3a86ff', t0: performance.now(), d: 3200 });
     if (!spawn(st)) return topOut();
     entered();
   }
@@ -618,15 +655,13 @@ export function play(g) {
       notes.push({ t: kind === 'sleepy' ? ['💤 Сонный кот', 'растекается по ямкам'] : ['🧶 Убери ряд с клубком:', 'котики его окраса убегут'], c: F[p.c].ink, t0: performance.now(), d: 2800 });
     }
   }
+  /** The minute is out before the goal: the game is over, the box says how far it came, then the shell's whistle and sheet. */
   function end() {
     if (finished) return;
     finished = true; touch = null; happyUntil = Infinity;
-    later(450, () => g.finish(st.score));
-  }
-  function levelUp(lv) {
-    st.level = lv;
-    bannerOf(`Уровень ${lv}`, '#3a86ff', 1000);
-    sound('powerup', { vol: 0.75, rate: 2 ** ((lv - 2) / 12) });
+    gone = { t0: performance.now() };
+    sound('fall', { vol: 0.45, rate: 1.2 });
+    later(1400, () => g.finish(st.score));
   }
 
   /** What a finger, a key or the DEV bot does to the piece. */
@@ -890,14 +925,33 @@ export function play(g) {
     }
     ctx.restore();
     floaters = kit.drawFloaters(ctx, floaters, dt);
-    // under the box: the level, a paw for each one passed
+    // under the box: the round and its goal, the rows made of it and a bar filling up
+    const goal = roundGoal(st.round), made = Math.min(goal, st.roundLines);
     const y = L.y0 + L.bh + L.rim + clamp((L.H - L.y0 - L.bh - L.rim) * 0.45, 9, 24);
-    ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.font = `800 ${clamp(Math.round(L.S * 0.34), 11, 14)}px system-ui, sans-serif`; ctx.fillStyle = '#9a7a5a';
-    const label = `уровень ${st.level} из ${LEVELS}`, lw = ctx.measureText(label).width, x = L.W / 2 - (lw + 10 + LEVELS * 13) / 2;
-    ctx.textAlign = 'left'; ctx.fillText(label, x, y);
-    for (let i = 0; i < LEVELS; i++) { ctx.globalAlpha = i < st.level ? 0.9 : 0.3; kit.pawPrint(ctx, x + lw + 16 + i * 13, y, 5.5, i < st.level ? '#f08427' : '#9a7a5a', 0); }
+    ctx.save(); ctx.textBaseline = 'middle';
+    const fs = clamp(Math.round(L.S * 0.38), 12, 16);
+    const a = `Раунд ${st.round}`, b = ` · ${made}/${goal} ${rowsWord(goal)}`;
+    ctx.font = `900 ${fs}px system-ui, sans-serif`; const aw = ctx.measureText(a).width;
+    ctx.font = `800 ${fs}px system-ui, sans-serif`; const bw = ctx.measureText(b).width;
+    const barW = clamp(L.bw * 0.3, 60, 120), barH = Math.round(fs * 0.55), x = L.W / 2 - (aw + bw + 12 + barW) / 2;
+    ctx.textAlign = 'left';
+    ctx.font = `900 ${fs}px system-ui, sans-serif`; ctx.fillStyle = '#3a86ff'; ctx.fillText(a, x, y);
+    ctx.font = `800 ${fs}px system-ui, sans-serif`; ctx.fillStyle = '#7a5a3a'; ctx.fillText(b, x + aw, y);
+    const bx = x + aw + bw + 12;
+    ctx.fillStyle = 'rgba(176,122,69,.22)'; kit.roundRect(ctx, bx, y - barH / 2, barW, barH, barH / 2); ctx.fill();
+    if (made) { ctx.fillStyle = made >= goal ? '#2a9d8f' : '#f08427'; kit.roundRect(ctx, bx, y - barH / 2, Math.max(barH, (barW * made) / goal), barH, barH / 2); ctx.fill(); }
     ctx.restore();
+    if (gone) { // the end: how far it came, over the box until the sheet
+      const p = clamp((now - gone.t0) / 260, 0, 1), cy = L.y0 + L.S * 2.4; // high: the shell's «Готово!» comes in the middle
+      ctx.save(); ctx.globalAlpha = p; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const t1 = 'Время вышло!', t2 = `раунд ${st.round} · пройдено ${st.rounds}`;
+      ctx.font = `900 ${Math.round(clamp(L.S * 0.8, 22, 36))}px system-ui, sans-serif`;
+      const w1 = ctx.measureText(t1).width;
+      ctx.fillStyle = 'rgba(255,255,255,.93)'; kit.roundRect(ctx, L.W / 2 - Math.min(L.bw, w1 + 40) / 2, cy - L.S * 1.2, Math.min(L.bw, w1 + 40), L.S * 2.4, 18); ctx.fill();
+      ctx.fillStyle = '#e63946'; ctx.fillText(t1, L.W / 2, cy - L.S * 0.38, L.bw - 16);
+      ctx.font = `800 ${fs}px system-ui, sans-serif`; ctx.fillStyle = '#7a5a3a'; ctx.fillText(t2, L.W / 2, cy + L.S * 0.55, L.bw - 16);
+      ctx.restore();
+    }
   }
 
   function draw(dt, now = performance.now()) {
@@ -929,33 +983,33 @@ export function play(g) {
     if (due.length) { steps = steps.filter((s) => s.at > now); due.sort((a, b) => a.at - b.at).forEach((s) => s.fn()); }
     if (g.isStopped()) return unbind();
     if (!ended) {
-      const lv = levelAt(el);
-      if (lv > st.level) levelUp(lv);
-      if (el >= DURATION) { ended = true; touch = null; if (!busy) end(); }
+      if (!frozen) left -= Math.max(0, (now - lastNow) / 1000);
+      if (left <= 0 && !frozen) { left = 0; ended = true; touch = null; if (!busy) end(); }
       else if (!busy && st.piece) { const res = tick(st, dt); if (res) landed(res); }
     }
+    lastNow = now;
     if (shown < st.score) shown = Math.min(st.score, shown + Math.max(1, Math.ceil((st.score - shown) * dt * 9)));
     pawUp = Math.max(0, pawUp - dt * 2.5);
     draw(dt, now);
-    const left = Math.max(0, Math.ceil(DURATION - el));
-    if (!ended) g.clock(DURATION - el);
-    g.hudL.textContent = `⭐ ${shown}${st.combo >= 2 ? `  🔥${st.combo}` : ''}`;
-    g.hudR.textContent = `⏱ ${left}`;
-    g.hudR.classList.toggle('hurry', left <= 10 && left > 0 && !ended);
+    const sec = Math.max(0, Math.ceil(left));
+    if (!ended && !frozen) g.clock(left);
+    g.hudL.textContent = `⭐ ${shown}${st.combo >= 2 && !gone ? `  🔥${st.combo}` : ''}`;
+    g.hudR.textContent = gone ? `раунд ${st.round}` : `⏱ ${sec}`; // the end: how far it came, in place of the 0
+    g.hudR.classList.toggle('hurry', sec <= 10 && sec > 0 && !ended && !frozen);
     requestAnimationFrame(frame);
   }
 
   if (dev) { // DEV: a test reads the box and plays it (scripts, the QA bot)
     globalThis.__tetris = {
-      st: () => st, busy: () => busy, running: () => running && !ended, layout, best: () => bestMove(st), sounds: dev.sounds,
+      st: () => st, busy: () => busy, left: () => left, setLeft: (v) => { left = v; }, running: () => running && !ended, layout, best: () => bestMove(st), sounds: dev.sounds,
       act, load(rows) { loadRows(st, rows); sync(); },
     };
   }
 
   return {
-    preview() { g.hudL.textContent = '⭐ 0'; g.hudR.textContent = `⏱ ${DURATION}`; draw(0); },
+    preview() { g.hudL.textContent = '⭐ 0'; g.hudR.textContent = `⏱ ${ROUND_SEC}`; draw(0); },
     start() {
-      running = true; t0 = performance.now(); last = t0;
+      running = true; t0 = performance.now(); last = t0; lastNow = t0;
       globalThis.addEventListener?.('keydown', onKey); keyOn = true;
       next();
       requestAnimationFrame(frame);

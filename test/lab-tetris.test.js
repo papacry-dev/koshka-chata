@@ -15,9 +15,9 @@ const { COLS, ROWS } = T;
 const EMPTY = '.'.repeat(COLS);
 
 /** A game with a board of strings (from the top; the last one the floor) and a piece of our choosing in it. */
-function box(rows = [], piece = null, level = 1) {
+function box(rows = [], piece = null, round = 1) {
   const st = T.loadRows(T.newGame(7), rows);
-  st.level = level;
+  st.round = round;
   if (piece) st.piece = { rot: 0, c: 0, k: 'cat', ball: -1, ...piece };
   return st;
 }
@@ -35,10 +35,11 @@ test('«Котопад» is in the lab and keeps its contract: the rules card, i
   assert.equal(m.def, T.def);
   assert.equal(T.def.name, 'Котопад');
   assert.ok(T.def.rules.length <= 3 && T.def.how.length <= 60, 'a card that fits on 320 px');
-  assert.deepEqual(T.def.rules[0], ['ряд', `+${T.LINE_PTS[1]}`], 'the card says what a row gives at the first level');
+  assert.deepEqual(T.def.rules[0], ['ряд', `+${T.LINE_PTS[1]}`], 'the card says what a row gives in the first round');
   assert.deepEqual(T.def.rules[1], ['один окрас', `×${T.MURR_X}`]);
   assert.match(T.def.rules[2].join(' '), /клубок.*уводит/, 'the ball\'s chip says in words what it does, not in emoji only');
-  assert.match(T.def.desc, new RegExp(`${T.DURATION} секунд`));
+  assert.match(T.def.desc, new RegExp(`${T.ROUND_SEC} секунд`), 'the card tells the round');
+  assert.match(T.def.desc, /быстрее/);
   assert.match(T.def.desc, new RegExp(`×${T.MURR_X}`));
   assert.equal(typeof T.play, 'function');
 });
@@ -111,18 +112,20 @@ test('a turn against a wall pushes off it (SRS kicks); a shift stops at walls an
   assert.equal(T.shift(c, 1), false, 'a cat in the way');
 });
 
-test('time: a row every fallSec(level); on the ground half a second, a move there starts it over 15 times at most', () => {
-  assert.deepEqual([0, 14.9, 15, 44, 75, 89.9, 200].map(T.levelAt), [1, 1, 2, 3, 6, 6, 6]);
-  for (let l = 2; l <= T.LEVELS; l++) assert.ok(T.fallSec(l) < T.fallSec(l - 1), `level ${l} is faster`);
-  assert.ok(T.fallSec(1) * ROWS > 10 && T.fallSec(T.LEVELS) * ROWS < 4, 'across the box: 13 s at first, about 3 at the end');
+test('time: a row every fallSec(round), each round faster, the last speed stays; on the ground half a second, 15 moves', () => {
+  assert.ok(T.FALL.length >= 7, 'more rounds than the old six levels');
+  for (let r = 2; r <= T.FALL.length; r++) assert.ok(T.fallSec(r) < T.fallSec(r - 1), `round ${r} is faster`);
+  assert.equal(T.fallSec(T.FALL.length + 5), T.fallSec(T.FALL.length), 'after the last speed the rounds stay at the fastest');
+  assert.ok(T.fallSec(1) * ROWS > 10, 'round 1 calm: 13 s across the box');
+  assert.ok(T.fallSec(7) * ROWS < 3, 'round 7 hard: under 3 s across');
   const st = box([], { type: 'T', x: 3, y: 0 });
   assert.equal(T.tick(st, T.fallSec(1) - 0.01), null);
   assert.equal(st.piece.y, 0);
   T.tick(st, 0.02);
   assert.equal(st.piece.y, 1, 'a row down');
-  st.level = 6;
+  st.round = 6;
   T.tick(st, T.fallSec(6) * 3 + 0.001);
-  assert.equal(st.piece.y, 4, 'three rows at level 6');
+  assert.equal(st.piece.y, 4, 'three rows in round 6');
   st.piece = { ...st.piece, y: T.dropY(st) };
   assert.ok(T.grounded(st));
   assert.equal(T.tick(st, T.LOCK_DELAY - 0.01), null, 'it waits on the ground');
@@ -136,14 +139,14 @@ test('time: a row every fallSec(level); on the ground half a second, a move ther
   assert.equal(res.placed.length, 4);
 });
 
-test('rows go and pay 10·30·50·80 × the level, the rows above come down; a row of one fur ×3', () => {
+test('rows go and pay 10·30·50·80 × the round, the rows above come down; a row of one fur ×3', () => {
   const left = { 1: ['........0', '........0', '1.......0'], 2: ['........0', '1.......0'], 3: ['1.......0'], 4: ['1........'] };
   for (const [n, pts] of [[1, 10], [2, 30], [3, 50], [4, 80]]) {
     const rows = Array.from({ length: n }, (_, i) => gap8(String(i % 2 ? 1 : 2)));
     const st = box(['1........', ...rows], { ...I_LAST, c: 0 }, 2);
     const res = T.slam(st);
     assert.equal(res.lines, n);
-    assert.equal(res.points, pts * 2, `${n} rows at level 2`);
+    assert.equal(res.points, pts * 2, `${n} rows in round 2`);
     assert.equal(st.score, pts * 2);
     assert.deepEqual(T.boardRows(st), floor(left[n]), `${n}: the rows above came down`);
   }
@@ -155,7 +158,7 @@ test('rows go and pay 10·30·50·80 × the level, the rows above come down; a r
   assert.equal(T.slam(box(['12121212.'], { ...I_LAST, c: 1 })).waves[0].murr.length, 0, 'of two furs: no purr');
 });
 
-test('two rows of one fur ×9; a streak of clearing pieces +5 each, over when one clears nothing; an empty box +100 × level', () => {
+test('two rows of one fur ×9; a streak of clearing pieces +5 each, over when one clears nothing; an empty box +100 × round', () => {
   const two = box(['4444444..', '4444444..'], { type: 'O', x: COLS - 2, y: 0, c: 4 }, 2);
   const r2 = T.slam(two);
   assert.equal(r2.lines, 2);
@@ -234,6 +237,31 @@ test('the box full at the top does not end the game: the top half runs away and 
   assert.equal(res.placed.length, 1);
 });
 
+test('rounds: a goal of rows each (5, then +2), the rows of a round counted, the seconds left paid, the next one anew', () => {
+  assert.deepEqual([1, 2, 3, 6].map(T.roundGoal), [5, 7, 9, 15]);
+  assert.equal(T.ROUND_SEC, 60);
+  const st = box(Array.from({ length: 4 }, () => gap8('1')), { ...I_LAST, c: 2 });
+  assert.deepEqual([st.round, st.roundLines], [1, 0], 'a new game is in round 1');
+  const a = T.slam(st);
+  assert.deepEqual([a.lines, st.roundLines, a.goal], [4, 4, false], '4 of 5');
+  st.cells.fill(null);
+  const b = drop(st, { type: 'I', x: 0, y: 0, c: 3 }); // nothing
+  assert.deepEqual([b.lines, b.goal], [0, false]);
+  T.loadRows(st, [gap8('2'), gap8('1')]);
+  const c = drop(st, { ...I_LAST, c: 0 });
+  assert.deepEqual([c.lines, st.roundLines, c.goal], [2, 6, true], 'the goal met (more rows are fine)');
+  const score = st.score;
+  assert.equal(T.speedBonus(23.4, 1), 23 * T.BONUS_PTS, 'whole seconds left × BONUS_PTS × the round');
+  assert.equal(T.speedBonus(0.6, 3), 0);
+  const bonus = T.nextRound(st, 23.4);
+  assert.equal(bonus, T.speedBonus(23.4, 1));
+  assert.deepEqual([st.round, st.roundLines, st.score, st.rounds], [2, 0, score + bonus, 1], 'round 2 from zero rows, the bonus counted');
+  assert.equal(T.nextRound(st, 0), 0);
+  assert.equal(st.round, 3);
+  const r3 = box([gap8('1')], { ...I_LAST, c: 2 }, 3);
+  assert.equal(T.slam(r3).points, T.LINE_PTS[1] * 3, 'points × the round');
+});
+
 test('the basket: once a piece; the first swap takes the shelf\'s next, then gives back its own, as it came', () => {
   const st = T.newGame(99);
   T.spawn(st);
@@ -249,37 +277,50 @@ test('the basket: once a piece; the first swap takes the shelf\'s next, then giv
   assert.deepEqual([st.piece.type, st.piece.c, st.piece.rot, st.piece.x, st.piece.y], [first.type, first.c, 0, first.x, first.y], 'in its first turn, at the top');
 });
 
-// A player of the tests: `think` s a piece (the clock drives the level), bestMove's place or a random one, dropped at once.
+// A player of the tests: `think` s a piece, bestMove's place or a random one, dropped at once. Rounds of ROUND_SEC: the goal met,
+// the seconds left are paid and the next round (faster) starts; the time out, the game is over. When a piece falls on its own
+// sooner than `think` (the fast rounds), the player is late: the later, the likelier the piece goes wrong (a random place).
 function game(seed, { think = 1.4, random = false } = {}) {
   const st = T.newGame(seed);
-  let t = 0, r = seed;
+  let left = T.ROUND_SEC, r = seed;
+  st.time = 0;
   const rand = () => ((r = (r * 1103515245 + 12345) >>> 0) / 4294967296);
   if (!T.spawn(st)) T.scatter(st);
-  while (t < T.DURATION) {
-    st.level = T.levelAt(t);
-    const m = random ? { rot: Math.floor(rand() * 4), x: Math.floor(rand() * COLS) - 1 } : T.bestMove(st);
+  for (;;) {
+    const own = T.fallSec(st.round) * (T.dropY(st) - st.piece.y) + T.LOCK_DELAY; // s the piece takes to set by itself
+    const spent = Math.min(think, own), late = think > own && rand() < (think - own) / think;
+    if (spent >= left) { st.time += left; break; }
+    left -= spent; st.time += spent;
+    const m = random || late ? { rot: Math.floor(rand() * 4), x: Math.floor(rand() * COLS) - 1 } : T.bestMove(st);
     for (let i = 0; i < m.rot; i++) T.turn(st, 1);
     for (let k = 0; k < COLS && st.piece.x < m.x; k++) T.shift(st, 1);
     for (let k = 0; k < COLS && st.piece.x > m.x; k++) T.shift(st, -1);
     const res = T.slam(st);
-    t += think + (res.lines ? 0.5 : 0) + (res.waves.some((w) => w.ran.length) ? 1.2 : 0);
-    if (res.over) { T.scatter(st); t += 1; }
-    if (!T.spawn(st)) { T.scatter(st); t += 1; }
+    const show = (res.lines ? 0.5 : 0) + (res.waves.some((w) => w.ran.length) ? 1.2 : 0);
+    if (res.goal) { T.nextRound(st, left); left = T.ROUND_SEC; st.time += show + T.ROUND_PAUSE; }
+    else { left -= show; st.time += show; }
+    if (res.over) { T.scatter(st); left -= 1; st.time += 1; }
+    if (!T.spawn(st)) { T.scatter(st); left -= 1; st.time += 1; }
+    if (left <= 0) break;
   }
   return st;
 }
 
-test('90 seconds of play: a careful player reaches about par, a fast one more, a random one little; a full box never ends it', () => {
+test('rounds of play: a careful player clears 4–6 and reaches about par, a fast one more, a random one not round 1; a full box never ends it', () => {
   const avg = (games, f) => games.reduce((a, s) => a + f(s), 0) / games.length;
   const careful = Array.from({ length: 12 }, (_, i) => game(i + 1, { think: 1.4 }));
   const fast = Array.from({ length: 12 }, (_, i) => game(i + 1, { think: 1.0 }));
   const wild = Array.from({ length: 12 }, (_, i) => game(i + 1, { random: true }));
-  const par = T.def.par, c = avg(careful, (s) => s.score);
+  const par = T.def.par, c = avg(careful, (s) => s.score), cleared = avg(careful, (s) => s.rounds);
+  assert.ok(cleared >= 4 && cleared <= 6, `careful: ${cleared.toFixed(1)} rounds cleared`);
+  assert.ok(careful.every((s) => s.rounds >= 2), 'everyone careful gets past round 2');
+  assert.ok(avg(careful, (s) => s.time) > 3 * 60, `careful: ${avg(careful, (s) => s.time).toFixed(0)} s of play`);
   assert.ok(c > par * 0.7 && c < par * 1.4, `careful: ${c}`);
   assert.ok(avg(fast, (s) => s.score) > c, 'faster is more');
-  assert.ok(avg(wild, (s) => s.score) < par * 0.2, `random: ${avg(wild, (s) => s.score)}`);
+  assert.ok(avg(fast, (s) => s.rounds) >= cleared, 'a faster one gets further');
+  assert.ok(wild.every((s) => s.rounds === 0), 'a random player does not clear round 1');
+  assert.ok(avg(wild, (s) => s.score) < par * 0.05, `random: ${avg(wild, (s) => s.score)}`);
   assert.ok(avg(wild, (s) => s.scatters) >= 1, 'a random player fills the box, and the game goes on');
-  assert.ok(avg(careful, (s) => s.lines) >= 15, 'rows go');
   assert.ok(avg(careful, (s) => s.yarns) >= 1, 'a ball takes its fur now and then');
   assert.ok(careful.some((s) => s.murrs > 0), 'a row of one fur comes even to a bot blind to furs');
 });
