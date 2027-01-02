@@ -5,7 +5,7 @@
 
 import { catHeadSVG } from './pet.js';
 import { headPicture, pawPicture } from './cat-live.js';
-import { GAMES, PLAY_GAMES, GAME_COIN_STEPS, gamePoints, gameCoinSteps, isNewGame, REWARDED_GAMES_PER_DAY, TRAIT_PERKS, WEEK_PRIZES, WEEK_PRIZE_REST, PAIR_LEAGUE_MEDALS_MIN, PAIR_PURRS, leagueMedals, plural, purrRule } from './shared.js';
+import { ITEMS, GAMES, PLAY_GAMES, GAME_COIN_STEPS, gamePoints, gameCoinSteps, isNewGame, REWARDED_GAMES_PER_DAY, TRAIT_PERKS, WEEK_PRIZES, WEEK_PRIZE_REST, PAIR_LEAGUE_MEDALS_MIN, PAIR_PURRS, leagueMedals, plural, purrRule } from './shared.js';
 import { COLS, ROWS, WHITE, BLAST, newBoard, play, findMoves, adjacent, boardFrom, boardRows } from './match3.js';
 import * as art from './games-art.js';
 
@@ -1817,6 +1817,20 @@ export function wantLine(w, pet = {}) {
 /** The result sheet: score, record, the cat's «мяу» it answered, coin steps (got filled, next dashed), rewards, the chat and how far
  *  its next place is, games with a reward left, the buttons; under them the group's records of all time (a short screen keeps both
  *  buttons in sight, the records are a scroll away). */
+/** What this game's coins put in reach (idea 25): things for 🪙 of the shop the home could not buy with the coins it had before the
+ *  game and can now, not owned for good, not too young for; the ones that stay first, the dearer first; two at most. The box
+ *  has none: its coins go to the kitten's piggy bank. `pet` is the state before the game (its coins without `won`). */
+export function nowAffordable(pet, won) {
+  if (pet?.status !== 'alive' || !(won > 0) || typeof pet.coins !== 'number') return [];
+  const before = pet.coins, after = before + won, days = pet.age?.days ?? 0;
+  const stays = (it) => ['wear', 'home', 'tray'].includes(it.kind) || (it.kind === 'toy' && it.uses === 0);
+  const owned = (id, it) => (['wear', 'home', 'tray'].includes(it.kind) && (pet.items || []).includes(id)) || (it.kind === 'toy' && pet.toys?.[id] === -1);
+  return Object.entries(ITEMS)
+    .filter(([id, it]) => it.price?.coins > before && it.price.coins <= after && !it.section && !(it.day > days) && !owned(id, it))
+    .sort(([, a], [, b]) => stays(b) - stays(a) || b.price.coins - a.price.coins)
+    .slice(0, 2);
+}
+
 export function resultSheet(r, name, { left = 0, pet = {} } = {}) {
   const def = GAMES[name], rw = r.rewards;
   const { steps, at, next } = coinLadder(r.score, pet.traits?.includes('playful') ? TRAIT_PERKS.playfulGames : 1, name);
@@ -1829,11 +1843,13 @@ export function resultSheet(r, name, { left = 0, pet = {} } = {}) {
     gain ? `<span>${gain} ${rw.stat === 'strength' ? '💪 силы' : '🐾 ловкости'}</span>` : '', rw.mood ? `<span>+${rw.mood} 😸</span>` : ''].join('') : '';
   const chat = chatLine(r, name), gap = gapLine(r);
   const egg = pet.status === 'egg';
+  const afford = nowAffordable(pet, rw?.coins);
+  const shop = afford.length ? `<button class="rs-shop" data-x="shop" data-v="${afford[0][1].kind === 'boost' ? 'tray' : afford[0][1].kind}"><span class="em">🛍️</span><span>теперь хватает<b>${afford.map(([, it]) => `<em>${it.emoji} ${it.name}</em>`).join(' · ')}</b></span><i>›</i></button>` : '';
   return `<h3>${def.emoji} ${def.name}</h3>
     <div class="result-big">${r.score}</div>
     <p class="rs-rec">${rec}</p>
     ${wantLine(r.want, pet)}
-    ${rw ? `<div class="coin-steps">${steps.map(tile).join('')}</div><p class="coin-next">${next ? `ещё ${next.score - r.score} ${points(next.score - r.score)} — и 🪙 ${next.coins} за игру` : 'высшая ступень 🎉'}</p><div class="rewards">${chips}</div>` : ''}
+    ${rw ? `<div class="coin-steps">${steps.map(tile).join('')}</div><p class="coin-next">${next ? `ещё ${next.score - r.score} ${points(next.score - r.score)} — и 🪙 ${next.coins} за игру` : 'высшая ступень 🎉'}</p><div class="rewards">${chips}</div>${shop}` : ''}
     ${egg && rw?.coins > 0 ? '<p class="muted center">🪙 копятся в копилке котёнка: потратите, когда его приютят 🐾</p>' : ''}
     ${chat ? `<p class="rs-chat">${chat}${gap ? `<span class="rs-gap">${gap}</span>` : ''}</p>` : ''}
     <p class="rs-left">${rewardDots(left)}${left > 0 ? `с наградой ещё ${left} из ${REWARDED_GAMES_PER_DAY}` : 'награды завтра'}</p>

@@ -413,6 +413,13 @@ input { font: inherit; }
 .coin-steps .next { background: #fff; border: 2px dashed #efc04f; color: #8a6100; }
 .coin-next { margin: 0 0 4px; text-align: center; color: #a87400; font-size: 13px; font-weight: 800; }
 .rewards span.coin { background: #fff3c4; color: #8a6100; }
+/* «🛍️ теперь хватает: 🛏️ Лежанка · 🏠 Лоток-домик ›» under the rewards, opens the shop (games.js resultSheet, idea 25) */
+.rs-shop { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; margin: 2px 0 8px; padding: 7px 14px; border: 0; border-radius: 16px; background: #fff6d6; color: #8a6100; font: inherit; text-align: left; cursor: pointer; }
+.rs-shop .em { font-size: 24px; line-height: 1; }
+.rs-shop span:not(.em) { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 12px; font-weight: 800; line-height: 1.25; }
+.rs-shop b { color: #6b4a00; font-size: 14.5px; font-weight: 900; }
+.rs-shop b em { font-style: normal; white-space: nowrap; }
+.rs-shop i { font-style: normal; color: #c9a24a; font-size: 22px; font-weight: 900; line-height: 1; }
 .rs-chat { margin: 6px 0 0; text-align: center; font-size: 15px; }
 .rs-chat .up { color: #1f9d63; font-weight: 800; white-space: nowrap; }
 .rs-chat .rs-gap { display: block; margin-top: 2px; color: #8a6100; font-size: 13px; font-weight: 800; } /* «ещё 41 — и 2-е» */

@@ -1632,6 +1632,7 @@ async function startGame(game) {
   let sid, records;
   try { ({ sid, records } = await api('/api/game/start', { chat: S.chat, game })); } catch (e) { toast(e.message); return; }
   S.gameOpen = game; // back on «Игры», the game just played stays open
+  const coins = S.state.pet.coins; // before the game: «теперь хватает» in the result is what its coins put in reach (idea 25)
   Promise.resolve(runGame(game, {
     load: lazy, // a game of its own module (games.js GAME_MODULES) comes as it opens
     color: S.state.pet.look.fur,
@@ -1643,10 +1644,12 @@ async function startGame(game) {
       try {
         const r = await api('/api/game/finish', { sid, score });
         if (r.want?.done) catSfx.pet(S.state.pet); // the play «мяу» is answered: she purrs
-        openSheet(resultSheet(r, game, { left: r.gamesLeft ?? Math.max(0, S.state.me.limits.games - 1), pet: S.state.pet }), (el) => {
+        openSheet(resultSheet(r, game, { left: r.gamesLeft ?? Math.max(0, S.state.me.limits.games - 1), pet: { ...S.state.pet, coins: Math.min(coins, S.state.pet.coins) } }), (el) => {
           fillAvatars(el, faceOf);
           el.querySelector('[data-x=again]').onclick = () => { closeSheet(); startGame(game); };
           el.querySelector('[data-x=share]').onclick = () => shareCard('brag', { game, score: r.score }, bragText(r, game, S.state.chat?.title));
+          const shop = el.querySelector('[data-x=shop]'); // «🛍️ теперь хватает…»: the shop on the first thing's tab
+          if (shop) shop.onclick = () => { closeSheet(); S.tab = 'shop'; S.shopTab = shop.dataset.v; render(); window.scrollTo(0, 0); };
         });
         S.state = await api(`/api/state?chat=${S.chat}`);
         render();
