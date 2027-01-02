@@ -22,6 +22,10 @@ export const def = {
 /** Its own sounds (public/sfx/), loaded as it opens; the shell's (count, tick, sparkle, chord, wow, fanfare…) come anyway. */
 export const sfx = ['line-star', 'line-pick', 'line-undo', 'line-stuck', 'line-done', 'swoosh', 'mew', 'ding', 'harp'];
 
+/** How far the figure keeps from the screen's sides: an edge star out of Android's back-gesture zone (about 24–32 px), where a
+ *  stroke started at the edge could close the game (designer, 2.01, idea 37). The sky and the roofs stay the whole width. */
+export const edgePad = (W) => Math.max(36, W * 0.1);
+
 const TAU = Math.PI * 2;
 const rnd = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -63,7 +67,7 @@ export function play(g) {
     const { W, H } = g, top = 46;
     if (lastL && lastL.W === W && lastL.H === H) return lastL;
     const sill = Math.round(clamp(H * 0.15, 92, 132)), sillY = H - sill, roofY = sillY;
-    const memoY = top + 14, nameY = top + 66, boxTop = top + 92, boxBot = sillY - 30, pad = Math.max(20, W * 0.06);
+    const memoY = top + 14, nameY = top + 66, boxTop = top + 92, boxBot = sillY - 30, pad = edgePad(W);
     const s = Math.floor(Math.min(W - 2 * pad, boxBot - boxTop));
     const fx = Math.round((W - s) / 2), fy = Math.round(boxTop + (boxBot - boxTop - s) / 2);
     const R0 = clamp(s * 0.043, 11, 17); // a star's size on the screen
