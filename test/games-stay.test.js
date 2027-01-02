@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const app = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+const css = fs.readFileSync(new URL('../public/style.css', import.meta.url), 'utf8');
 
 /** loadTour() of app.js with a server, a screen and a chat of the test's own. */
 function tours() {
@@ -52,6 +53,9 @@ test('«Игры» and the end of a game refresh the tournament instead of dropp
   assert.match(tab, /if \(v === 'games'\) \{ S\.league = null; if \(S\.tour\) loadTour\(\); \}/);
   const end = app.slice(app.indexOf('    onEnd: async (score) => {'), app.indexOf('\nboot();'));
   assert.doesNotMatch(end, /S\.tour = null/);
-  assert.match(end, /render\(\);\n[^\n]*\n\s*if \(S\.tab === 'games'\) \$app\.querySelector\(`\.game-item\[data-game="\$\{game\}"\]`\)\?\.scrollIntoView\(\{ block: 'nearest' \}\);\n\s*loadTour\(\);/);
+  // the played row's «▶ Играть» (not the row: an open row can be taller than the screen) in sight now and again once the fresh
+  // tournament has grown its records (t173: it went under the tab bar)
+  assert.match(end, /const inSight = \(\) => \{ if \(S\.tab === 'games' && S\.gameOpen === game\) \$app\.querySelector\(`\.game-item\[data-game="\$\{game\}"\] \.gp-play`\)\?\.scrollIntoView\(\{ block: 'nearest' \}\); \};\n\s*inSight\(\);\n\s*loadTour\(\)\.then\(inSight\);/);
+  assert.match(css, /\.game-item, \.gp-play \{ scroll-margin-bottom: calc\(var\(--tabbar\)/, 'the button clears the tab bar');
   assert.ok((app.match(/S\.tour = S\.fair = S\.pair = null/g) || []).length >= 3, 'moving to another home starts its tournament afresh');
 });

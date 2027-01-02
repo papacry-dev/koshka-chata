@@ -4,7 +4,7 @@ import { config } from './src/config.js';
 import { openDb } from './src/db.js';
 import { Game, GameError } from './src/game.js';
 import { fail } from './src/util.js';
-import { validateInitData, decodeChat, getBotUsername, appLink, inviteLink, boxLink } from './src/telegram.js';
+import { validateInitData, staleInitData, STALE_LOGIN, decodeChat, getBotUsername, appLink, inviteLink, boxLink } from './src/telegram.js';
 import { createIO, startBot, verifyMembership, memberOf, checkGroupAdmin, isAdminStatus } from './src/bot.js';
 import { tg } from './src/telegram.js';
 import { log, captureConsole } from './src/log.js';
@@ -547,7 +547,11 @@ const server = http.createServer(async (req, res) => {
       route = routes[`${req.method} ${url.pathname}`] || (config.dev ? devRoutes[`${req.method} ${url.pathname}`] : null);
       if (!route) return send(res, 404, { error: 'Не найдено' });
       const a = auth(req);
-      if (!a) return send(res, 401, { error: 'Открой игру из Telegram' });
+      if (!a) {
+        const h = req.headers.authorization || '';
+        // a day-old login (the app stayed open): the game says to open it again and stops asking (public/app.js staleLogin)
+        return send(res, 401, h.startsWith('tma ') && staleInitData(h.slice(4)) ? { error: STALE_LOGIN, stale: true } : { error: 'Открой игру из Telegram' });
+      }
       if (rateLimited(a.user.id)) return send(res, 429, { error: 'Слишком быстро 🙂' });
       const body = req.method === 'POST' ? await readBody(req, url.pathname === '/api/wish' ? WISH_BODY : 64e3) : {};
       const result = await route({ ...a, body, q: Object.fromEntries(url.searchParams) });
