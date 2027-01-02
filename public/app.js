@@ -1576,7 +1576,8 @@ const handlers = {
       if (!on) continue;
       fillAvatars(panel, faceOf);
       const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-      setTimeout(() => item.scrollIntoView({ block: 'nearest', behavior: still ? 'auto' : 'smooth' }), still ? 0 : 260); // «▶ Играть» in sight
+      // «▶ Играть» in sight: the button, not the row, is what must clear the tab bar (an open row can be taller than the screen)
+      setTimeout(() => item.querySelector('.gp-play')?.scrollIntoView({ block: 'nearest', behavior: still ? 'auto' : 'smooth' }), still ? 0 : 260);
     }
   },
   buy: (id) => guarded(async () => { const r = await api('/api/buy', { chat: S.chat, item: id }); S.state = r.state; hapticN('success'); toast(`Куплено: ${r.got} ✨`); render(); }),
@@ -1648,9 +1649,12 @@ async function startGame(game) {
         });
         S.state = await api(`/api/state?chat=${S.chat}`);
         render();
-        // the played row stays where it was, in sight (as a fold-out opens); the fresh tournament comes under the sheet
-        if (S.tab === 'games') $app.querySelector(`.game-item[data-game="${game}"]`)?.scrollIntoView({ block: 'nearest' });
-        loadTour();
+        // the played row stays where it was, in sight (as a fold-out opens); the fresh tournament comes under the sheet. Its
+        // records may have a row more (my first score of the week), the open panel grows down: in sight again, or «▶ Играть»
+        // goes under the tab bar
+        const inSight = () => { if (S.tab === 'games' && S.gameOpen === game) $app.querySelector(`.game-item[data-game="${game}"] .gp-play`)?.scrollIntoView({ block: 'nearest' }); };
+        inSight();
+        loadTour().then(inSight);
       } catch (e) { toast(e.message); }
     },
   });

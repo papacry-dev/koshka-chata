@@ -178,7 +178,7 @@ input { font: inherit; }
 .game-crown .who { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* «🏅 Мои рекорды» opens like an accordion (S.gameOpen): «540 ▾» opens the records and «▶ Играть» under the row. The panel slides
    0fr → 1fr (no heights measured), the ▾ turns over; the opened row stays clear of the tab bar when scrolled into sight */
-.game-item { scroll-margin-bottom: calc(var(--tabbar) + env(safe-area-inset-bottom) + 12px); }
+.game-item, .gp-play { scroll-margin-bottom: calc(var(--tabbar) + env(safe-area-inset-bottom) + 12px); }
 .gi-rec .chev { flex: none; width: 16px; color: #a3a5b8; font-size: 15px; line-height: 1; text-align: center; transition: transform .25s ease; }
 .game-item.open .gi-rec .chev { transform: rotate(180deg); color: #bc2459; }
 .game-panel { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .25s ease; }
