@@ -88,11 +88,11 @@ test('«всё в зачёт»: a game I have not played this week and fewer tha
   ];
   const t = { players, myBest: players[5] };
   // catch: five of ours already there, my points would only push the fifth out; laser: four, mine go in whole; match3: nobody yet
-  assert.deepEqual(wholeGames(t), ['match3', 'laser'], 'the games that can be played (PLAY_GAMES)');
+  assert.deepEqual(wholeGames(t), ['match3', 'laser', 'tetris', 'blocks', 'snake', 'yarn'], 'the games that can be played (PLAY_GAMES)');
   assert.deepEqual(wholeGames(t, ['catch', 'laser']), ['laser'], 'of the games open to the cat only');
-  assert.deepEqual(wholeGames({ ...t, myBest: { ...players[5], laser: 10 } }), ['match3'], 'played once: only the gain goes in');
+  assert.deepEqual(wholeGames({ ...t, myBest: { ...players[5], laser: 10 } }), ['match3', 'tetris', 'blocks', 'snake', 'yarn'], 'played once: only the gain goes in');
   // a game played for 0 holds no place: it is still whole
-  assert.deepEqual(wholeGames({ players: [...players, person(7, 'Оля', { match3: 0 })], myBest: players[5] }), ['match3', 'laser']);
+  assert.deepEqual(wholeGames({ players: [...players, person(7, 'Оля', { match3: 0 })], myBest: players[5] }), ['match3', 'laser', 'tetris', 'blocks', 'snake', 'yarn']);
   // every game so (nobody played yet, or only I have not and few others have): a mark on all of them says nothing
   assert.deepEqual(wholeGames({ players: [], myBest: zero }), []);
   assert.deepEqual(wholeGames({ players: [person(2, 'Боря', { catch: 100 })], myBest: zero }), []);

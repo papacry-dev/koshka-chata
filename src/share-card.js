@@ -21,6 +21,7 @@ const fish = (x, y, rot, body, fin) => `<g transform="translate(${x} ${y}) rotat
 const drop = (x, y) => `<path d="M${x} ${y} l-7 14" stroke="#74c0fc" stroke-width="5" stroke-linecap="round"/>`;
 const paw = (x, y, s, fill) => `<g transform="translate(${x} ${y}) scale(${s})" fill="${fill}"><ellipse cx="0" cy="8" rx="17" ry="14"/>
   <circle cx="-19" cy="-10" r="8"/><circle cx="-7" cy="-21" r="8"/><circle cx="8" cy="-21" r="8"/><circle cx="20" cy="-10" r="8"/></g>`;
+const cell = (x, y, fill, edge, size = 28) => `<rect x="${x}" y="${y}" width="${size}" height="${size}" rx="7" fill="${fill}" stroke="${edge}" stroke-width="4"/>`;
 const card = (x, y, rot, face, edge, inner) => `<g transform="translate(${x} ${y}) rotate(${rot})">
   <rect x="-36" y="-50" width="72" height="100" rx="12" fill="${face}" stroke="${edge}" stroke-width="5"/>${inner}</g>`;
 
@@ -55,6 +56,26 @@ const PROPS = {
   // «Кошачья память»: a card face down and its pair face up
   memory: () => `${card(76, 104, -12, '#845ef7', '#5f3dc4', paw(0, 4, 0.9, '#e5dbff'))}
     ${card(130, 96, 10, '#fff', '#ced4da', '<path d="M0 22 C-30 4 -34 -20 -17 -27 C-8 -30 -2 -24 0 -17 C2 -24 8 -30 17 -27 C34 -20 30 4 0 22 Z" fill="#ff5d8f" stroke="#c2255c" stroke-width="4"/>')}`,
+  // «Котопад»: a piece falling onto the pile
+  tetris: () => `${[[74, 20], [106, 20], [138, 20], [106, 52]].map(([x, y]) => cell(x, y, '#ffa94d', '#d9480f')).join('')}
+    <path d="M122 92 v14 m-8 -7 l8 8 l8 -8" fill="none" stroke="#d9480f" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/>
+    ${[[10, 148, '#74c0fc', '#1c7ed6'], [42, 148, '#74c0fc', '#1c7ed6'], [42, 116, '#69db7c', '#2f9e44'], [74, 148, '#69db7c', '#2f9e44'],
+    [138, 148, '#b197fc', '#6741d9'], [170, 148, '#b197fc', '#6741d9'], [170, 116, '#b197fc', '#6741d9']].map(([x, y, f, e]) => cell(x, y, f, e)).join('')}`,
+  // «Котики на пледе»: the checked plaid, a line of it full
+  blocks: () => `<rect x="14" y="14" width="172" height="172" rx="18" fill="#ffe3e3" stroke="#e8590c" stroke-width="5"/>
+    <path d="M14 71 H186 M14 129 H186 M71 14 V186 M129 14 V186" stroke="#ffa8a8" stroke-width="8" opacity=".8"/>
+    ${[[24, 81], [81, 81], [138, 81], [24, 138]].map(([x, y]) => cell(x + 2, y + 2, '#ffd43b', '#e67700', 34)).join('')}`,
+  // «Кошачий паровозик»: the little engine and its puff
+  snake: () => `<circle cx="54" cy="34" r="14" fill="#dee2e6"/><circle cx="76" cy="22" r="10" fill="#e9ecef"/><circle cx="36" cy="18" r="8" fill="#f1f3f5"/>
+    <rect x="40" y="56" width="22" height="34" rx="4" fill="#495057" stroke="#212529" stroke-width="5"/>
+    <rect x="24" y="86" width="100" height="58" rx="14" fill="#ff6b6b" stroke="#c92a2a" stroke-width="5"/>
+    <rect x="116" y="58" width="62" height="86" rx="10" fill="#ff8787" stroke="#c92a2a" stroke-width="5"/>
+    <rect x="130" y="72" width="34" height="26" rx="6" fill="#d0ebff" stroke="#c92a2a" stroke-width="4"/>
+    ${[52, 102, 154].map((x) => `<circle cx="${x}" cy="156" r="20" fill="#343a40"/><circle cx="${x}" cy="156" r="7" fill="#ced4da"/>`).join('')}`,
+  // «Клубочки»: two balls of one colour and the thread between them
+  yarn: () => `<path d="M52 56 H100 V144 H150" fill="none" stroke="#f06595" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+    ${[[50, 56], [150, 144]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="30" fill="#f783ac" stroke="#c2255c" stroke-width="5"/>
+    <path d="M${x - 22} ${y - 8} Q${x} ${y + 14} ${x + 22} ${y - 10} M${x - 18} ${y + 14} Q${x + 2} ${y - 4} ${x + 20} ${y + 16}" fill="none" stroke="#c2255c" stroke-width="4" opacity=".55"/>`).join('')}`,
 };
 
 // the part of the 200 × 200 square a prop takes, where it is not the whole square: the row of tiles is wide and low

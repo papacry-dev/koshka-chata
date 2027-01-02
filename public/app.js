@@ -4,7 +4,7 @@ import { runGame, STAT_LABEL, leftTime, tourStatus, rewardsLine, playerRows, res
 import { createClicker, clickHud, clickRow } from './clicker.js';
 import { catSfx, sound } from './sfx.js';
 import {
-  LOOK, LOOK_LABELS, randomLook, randomName, randomGender, g, MOVE, ITEMS, SHOP_TABS, RARITY, WANTS, LIMITS, STAGES, HABITS, habitName, GAMES, PLAY_GAMES, GROW_DAYS, breedInfo, FAIR_CATEGORIES, FAIR_WEIGHTS, fairCategoryName, plural, itemEffects, CLICK_REWARD_COINS,
+  LOOK, LOOK_LABELS, randomLook, randomName, randomGender, g, MOVE, ITEMS, SHOP_TABS, RARITY, WANTS, LIMITS, STAGES, HABITS, habitName, GAMES, PLAY_GAMES, gamePoints, GROW_DAYS, breedInfo, FAIR_CATEGORIES, FAIR_WEIGHTS, fairCategoryName, plural, itemEffects, CLICK_REWARD_COINS,
   homeRow, warmRule, WAIT_GAMES, purrRule,
 } from './shared.js';
 import { V3_TOYS } from './wardrobe-v2/toys.js';
@@ -880,7 +880,7 @@ function gamesTab() {
   const pet = S.state.pet, days = pet.age.days;
   const open = Object.entries(PLAY_GAMES).filter(([, x]) => days >= x.day);
   const later = Object.entries(PLAY_GAMES).filter(([, x]) => days < x.day);
-  const mine = open.reduce((a, [k]) => a + (t.myBest[k] || 0), 0);
+  const mine = open.reduce((a, [k]) => a + gamePoints(k, t.myBest[k] || 0), 0); // as the tournament counts (shared.js gamePoints)
   const whole = wholeGames(t, open.map(([k]) => k));
   // two leagues: groups and pairs «на двоих»; the own one is open at first, the toggle shows the other
   const own = t.league || 'groups', shown = ['groups', 'pairs'].includes(S.league) ? S.league : own;
@@ -1632,7 +1632,8 @@ async function startGame(game) {
   let sid, records;
   try { ({ sid, records } = await api('/api/game/start', { chat: S.chat, game })); } catch (e) { toast(e.message); return; }
   S.gameOpen = game; // back on «Игры», the game just played stays open
-  runGame(game, {
+  Promise.resolve(runGame(game, {
+    load: lazy, // a game of its own module (games.js GAME_MODULES) comes as it opens
     color: S.state.pet.look.fur,
     pet: S.state.pet,
     records, // «👑 Аня — 1240» over the rules
@@ -1657,7 +1658,7 @@ async function startGame(game) {
         loadTour().then(inSight);
       } catch (e) { toast(e.message); }
     },
-  });
+  })).catch((e) => toast(e.message)); // lazy's own words: «Нет связи с игрой…»
 }
 
 boot();

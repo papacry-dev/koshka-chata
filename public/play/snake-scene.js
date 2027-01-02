@@ -1,9 +1,9 @@
-// «Кошачий паровозик»: the look round the rules (public/lab/snake.js draws the board and the train, this the rest). Each room
+// «Кошачий паровозик»: the look round the rules (public/play/snake.js draws the board and the train, this the rest). Each room
 // is a scene of its own and the time of day goes on with them: the kitchen in the morning sun, the living room at midday, the
 // garden golden in the afternoon, the roof at sunset going into night. What stays still is baked into a canvas once a room and
 // a size (the backdrop, the light on the floor, the glow of the open edges); what moves is a few dozen cheap dots at most
 // (dust in the sunbeam, leaves, stars). The pure bits (which scene, the iris between rooms, how big the logo is, the intro's
-// path) are tested in node: test/lab-snake.test.js.
+// path) are tested in node: test/snake.test.js.
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const EMOJI = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", system-ui, sans-serif';

@@ -1,10 +1,10 @@
-// «Клубочки», a thread puzzle of «🧪 Лаборатория» (the owner, 2.01: «нужно линии соединить между точками… тоже сделай всё в
+// «Клубочки», a thread puzzle of «Игры» (GAMES.yarn; first in «🧪 Лаборатория», open to all since 2.01; the owner, 2.01: «нужно линии соединить между точками… тоже сделай всё в
 // кошачьем виде, звуки, оформление»). The classic: pairs of balls of one colour on a grid, a thread from each ball to its
 // twin, threads never cross, the board is done when every pair is joined and no cell is left empty. Ours: balls of yarn on a
 // knitted plaid, a woollen thread pulled cell by cell; a joined pair lets out a kitten of that wool, the whole board knits into
 // a pattern and the player's cat stretches over it. A round on the clock (75 s, every board solved adds seconds): as many
 // boards as you can, bigger as you go, 5×5 up to 8×8, points for the size, for speed and for a board with no thread broken.
-// The board and its rules: ./yarn-board.js (test/lab-yarn.test.js plays it in node, with bots at a human pace). The room, the
+// The board and its rules: ./yarn-board.js (test/yarn.test.js plays it in node, with bots at a human pace). The room, the
 // plaid, the balls, the knit, the title: ./yarn-art.js (another time of day and plaid for every board size, sceneFor).
 import { catHeadSVG } from '../pet.js';
 import {

@@ -1,8 +1,8 @@
-// «Клубочки»: a player at a human pace, for test/lab-yarn.test.js (what the clock, the points and def.par are chosen from).
+// «Клубочки»: a player at a human pace, for test/yarn.test.js (what the clock, the points and def.par are chosen from).
 // It pulls every thread through the board's rules (grab, pull, release) cell by cell, along the board's own answer, and
 // counts the seconds a person would spend: a look at the board first, a think before each thread (longer on a bigger board,
 // shorter for a short thread), the pull itself cell by cell; now and then a thread pulled the wrong way first and let go.
-import * as Y from '../public/lab/yarn-board.js';
+import * as Y from '../public/play/yarn-board.js';
 
 /** Paces in seconds: look (the first look at a board), think (before a thread on a 5×5), cell (a cell of the pull), miss
  *  (how often a thread goes the wrong way first). */

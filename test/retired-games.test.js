@@ -25,9 +25,9 @@ function home() {
   return { game, score };
 }
 
-test('the retired games keep their ids, the games to play are the other three', () => {
+test('the retired games keep their ids, the games to play are the other three and the three out of the lab (2.01)', () => {
   for (const k of RETIRED) assert.ok(GAMES[k]?.retired, k);
-  assert.deepEqual(Object.keys(PLAY_GAMES), ['match3', 'catch', 'laser']);
+  assert.deepEqual(Object.keys(PLAY_GAMES), ['match3', 'catch', 'laser', 'tetris', 'blocks', 'snake', 'yarn']);
 });
 
 test('no tile and no row for a retired game', () => {
@@ -46,7 +46,7 @@ test('the records and the «всё в зачёт» hint leave the retired games 
   const { game, score } = home();
   score(1, 'mice', 500);
   assert.deepEqual(Object.keys(game.gameRecords(-1, 1)), Object.keys(PLAY_GAMES));
-  assert.deepEqual(wholeGames({ myBest: { catch: 10 }, players: [{ user_id: 1, catch: 10 }] }).sort(), ['laser', 'match3']);
+  assert.deepEqual(wholeGames({ myBest: { catch: 10 }, players: [{ user_id: 1, catch: 10 }] }).sort(), ['blocks', 'laser', 'match3', 'snake', 'tetris', 'yarn']);
 });
 
 test('this week\'s points of a retired game stay in the tournament', () => {

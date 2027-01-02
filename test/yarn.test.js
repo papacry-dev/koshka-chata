@@ -1,16 +1,16 @@
-// «Клубочки» (🧪 Лаборатория): the board of public/lab/yarn-board.js played in node — the boards are whole and always have an
+// «Клубочки» (GAMES.yarn, first in «🧪 Лаборатория»; public/play/yarn.js): the board of public/play/yarn-board.js played in node — the boards are whole and always have an
 // answer, the pull (a step, back along the thread, over another thread, the twin ball, blocked), a tap, the clock and the
-// points, and bots at a human pace over whole rounds (what the clock, the points and def.par are chosen from). The lab's own
+// points, and bots at a human pace over whole rounds (what the clock, the points and def.par are chosen from). The module's
 // contract (def, sfx files, play) is test/game-lab.test.js.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
-import * as Y from '../public/lab/yarn-board.js';
-import { def, sfx } from '../public/lab/yarn.js';
-import { sceneFor, YARNS } from '../public/lab/yarn-art.js';
+import * as Y from '../public/play/yarn-board.js';
+import { def, sfx } from '../public/play/yarn.js';
+import { sceneFor, YARNS } from '../public/play/yarn-art.js';
 import { LAB_GAMES } from '../public/lab.js';
 import { GAMES } from '../public/shared.js';
-import { playRound, solveBoard, PACES } from './lab-yarn-bot.js';
+import { playRound, solveBoard, PACES } from './yarn-bot.js';
 
 /** A board is whole: every cell in exactly one thread of the answer, a thread from its ball to its twin, step by step. */
 function whole(b) {
@@ -206,10 +206,11 @@ test('bots at a human pace: a beginner solves 2–3 boards, a good player stays 
   assert.ok(res.strong.score < 3 * GAMES.match3.max, 'a good round is of the order of the other games');
 });
 
-test('the game: in the lab, named on its own, its rules of its numbers, its sounds small and in the manifest; a scene a board size', async () => {
-  assert.ok(LAB_GAMES.some((x) => x.id === 'yarn'));
-  const names = [...Object.values(GAMES).map((x) => x.name)];
-  for (const x of LAB_GAMES.filter((y) => y.id !== 'yarn')) names.push((await x.load()).def.name);
+test('the game: in «Игры» (GAMES.yarn), named on its own, its rules of its numbers, its sounds small and in the manifest; a scene a board size', async () => {
+  assert.ok(!LAB_GAMES.some((x) => x.id === 'yarn'), 'out of the lab');
+  assert.equal(GAMES.yarn.name, def.name);
+  assert.equal(GAMES.yarn.par, def.par);
+  const names = Object.entries(GAMES).filter(([k]) => k !== 'yarn').map(([, x]) => x.name);
   assert.ok(!names.includes(def.name), 'a name of its own');
   assert.ok(def.rules.length <= 3);
   assert.match(def.desc, new RegExp(`${Y.START_SEC} с`));
@@ -220,7 +221,7 @@ test('the game: in the lab, named on its own, its rules of its numbers, its soun
     if (n.startsWith('yarn-')) for (const ext of ['webm', 'mp3']) assert.ok(statSync(new URL(`../public/sfx/${n}.${ext}`, import.meta.url)).size < 20_000, `${n}.${ext} small`);
   }
   assert.ok(sfx.some((n) => n.startsWith('yarn-')), 'sounds of its own');
-  const src = readFileSync(new URL('../public/lab/yarn.js', import.meta.url), 'utf8');
+  const src = readFileSync(new URL('../public/play/yarn.js', import.meta.url), 'utf8');
   for (const n of sfx) assert.ok(src.includes(`'${n}'`), `plays ${n}`);
   for (const m of src.matchAll(/\bsound\('([\w-]+)'/g)) assert.ok([...sfx, 'sparkle', 'chord', 'wow', 'tick'].includes(m[1]), `«${m[1]}» loads with it`);
   assert.ok(YARNS.length >= Y.COLORS, 'a colour for every pair');

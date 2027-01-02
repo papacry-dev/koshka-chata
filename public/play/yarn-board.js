@@ -1,4 +1,4 @@
-// «Клубочки» (🧪 Лаборатория): the board and its rules, no DOM (test/lab-yarn.test.js plays it in node). A square of the plaid
+// «Клубочки» (GAMES.yarn): the board and its rules, no DOM (test/yarn.test.js plays it in node). A square of the plaid
 // with pairs of balls of yarn, two of each colour; the player pulls a thread from a ball to its twin cell by cell. Threads never
 // cross, and a board is done when every pair is joined and every cell of the plaid is under a thread.
 // A board is made whole first: one path through every cell (a snake, shuffled by «backbite» moves), cut into pieces; a piece
