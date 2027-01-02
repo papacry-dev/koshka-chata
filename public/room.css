@@ -358,6 +358,8 @@ button.need-ring:focus-visible { outline: 2px solid #f1537d; outline-offset: 2px
 /* the name keeps its width and stays centred over its tile: «Прыжок» may pass its column a little, into the room its
    shorter neighbours leave; the size follows the screen (10 px at 320, 11.5 px from 390) so names never touch */
 .cg-tile small { color: #6b5b66; font-size: clamp(10px, 2.95cqw, 11.5px); font-weight: 800; letter-spacing: -.1px; white-space: nowrap }
+/* seven games and more: the columns get narrower, so the names get a little smaller and tighter («Лазер» and «Падают» side by side) */
+.cg-tiles:has(> :nth-child(7)) small { font-size: clamp(9px, 2.7cqw, 11px); letter-spacing: -.35px }
 .cg-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin-top: 8px; padding-top: 9px; border-top: 1px dashed var(--line); color: #68677c; font-size: 12.5px; font-weight: 800 }
 @media (max-width: 359px) {
   .cat-games { padding: 12px 10px 10px }

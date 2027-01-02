@@ -76,6 +76,10 @@ const PROPS = {
   yarn: () => `<path d="M52 56 H100 V144 H150" fill="none" stroke="#f06595" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
     ${[[50, 56], [150, 144]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="30" fill="#f783ac" stroke="#c2255c" stroke-width="5"/>
     <path d="M${x - 22} ${y - 8} Q${x} ${y + 14} ${x + 22} ${y - 10} M${x - 18} ${y + 14} Q${x + 2} ${y - 4} ${x + 20} ${y + 16}" fill="none" stroke="#c2255c" stroke-width="4" opacity=".55"/>`).join('')}`,
+  // «Одной лапкой»: a figure of stars on the night, drawn in one golden line
+  line: () => `<rect x="10" y="10" width="180" height="180" rx="40" fill="#1b2a62"/>
+    <path d="M40 150 L62 52 L100 100 L140 44 L162 150 L100 100 Z" fill="none" stroke="#ffc95e" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+    ${[[40, 150], [62, 52], [100, 100], [140, 44], [162, 150]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="13" fill="#fff3c8" stroke="#ffb54a" stroke-width="4"/>`).join('')}`,
 };
 
 // the part of the 200 × 200 square a prop takes, where it is not the whole square: the row of tiles is wide and low
